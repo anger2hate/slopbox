@@ -1,0 +1,26 @@
+{
+  "name": "slopbox",
+  "version": "0.1.0",
+  "description": "Give a folder to a sandboxed dsh agent.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "imports": {
+    "#eslint/*": "./eslint/*",
+    "#lib/*": "./lib/*"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "yaml": "^2.5.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@stylistic/eslint-plugin": "^2.0.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-n": "^17.0.0",
+    "globals": "^15.0.0",
+    "vitest": "^2.0.0"
+  }
+}
