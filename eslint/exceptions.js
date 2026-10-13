@@ -1,11 +1,11 @@
 
 export default [{
-  files: ['eslint.config.js', 'eslint/**/*.js'],
+  files: ['eslint.config.js', 'eslint/**/*.js', 'vitest.config.js'],
   rules: {
     'n/no-unpublished-import': 'off'
   }
 }, {
-  files: ['**/*.test.js'],
+  files: ['**/*.test.js', 'test/**/*.js'],
   rules: {
     'n/no-unpublished-import': 'off'
   }
