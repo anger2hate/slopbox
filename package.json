@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Give a folder to a sandboxed dsh agent.",
   "type": "module",
+  "bin": {
+    "slopbox": "./bin/slopbox.js"
+  },
   "scripts": {
     "lint": "eslint .",
     "test": "vitest run"
@@ -13,6 +16,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "commander": "^12.1.0",
     "yaml": "^2.5.0"
   },
   "devDependencies": {
