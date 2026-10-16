@@ -2,4 +2,7 @@
 
 import {run} from '#lib/index.js'
 
-run()
+run().catch((err) => {
+  console.error(err)
+  process.exitCode = 1
+})
