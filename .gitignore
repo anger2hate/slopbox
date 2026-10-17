@@ -2,5 +2,5 @@
 node_modules
 .dsh
 build
-.slopbox/agent-repo
 .slopbox
+.slopbox/agent-repo
