@@ -11,7 +11,7 @@ services:
 
     volumes:
       - ./build/.dsh:/root/.dsh
-      - ./.slopbox/agent-repo:/repo
+      - ~/Code/slopbox/.slopbox/agent-repo:/slopbox
 
     env_file:
       - .env
