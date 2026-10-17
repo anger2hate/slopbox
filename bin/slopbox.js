@@ -1,9 +1,39 @@
 #!/usr/bin/env node
 
+import {spawn} from 'node:child_process'
+import {statSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {Command} from 'commander'
+const upSh = fileURLToPath(new URL('./up.sh', import.meta.url))
 
 function resolvePath(value) {
-  return value
+  return resolve(value)
+}
+function isDirectory(value) {
+  try {
+    return statSync(value).isDirectory()
+  } catch {
+    return false
+  }
+}
+// Start the agent stack by delegating to bin/up.sh: it builds, starts, and
+// prints the host URL. The resolved box path travels as SLOPBOX_PATH so
+// docker-compose.yml can interpolate it into the workspace mount once
+// dir/repo mode lands.
+function runUp(box, {logs = false} = {}) {
+  return new Promise((finish, reject) => {
+    const args = logs ? [upSh, '--logs'] : [upSh]
+    const child = spawn('sh', args, {
+      stdio: 'inherit',
+      env: {...process.env, SLOPBOX_PATH: box}
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      process.exitCode = code ?? 1
+      finish()
+    })
+  })
 }
 
 function buildProgram() {
@@ -29,9 +59,15 @@ function buildProgram() {
     .command('start')
     .description('start the agent (resume if one already exists)')
     .argument('[path]', 'path to launch the agent on', '.')
+    .option('--logs', 'follow the agent\'s output after the URL prints')
     .allowExcessArguments(false)
-    .action((path) => {
-      console.error(`launch: ${resolvePath(path)} (not implemented)`)
+    .action(async (path, options) => {
+      const box = resolvePath(path)
+      if (!isDirectory(box)) {
+        throw new Error(`slopbox: no directory at ${box}`)
+      }
+      console.log(`starting agent on ${box}`)
+      await runUp(box, {logs: options.logs})
     })
 
   program

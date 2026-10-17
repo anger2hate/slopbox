@@ -3,25 +3,15 @@ services:
   agent:
     build:
       context: ./agent/.
-    image: agent
-    container_name: agent
 
     ports:
-      - "127.0.0.1:3080:3090"
+      - "127.0.0.1::3090"
 
     volumes:
       - ./build/.dsh:/root/.dsh
       - ~/Code/slopbox/.slopbox/agent-repo:/slopbox
 
-    env_file:
-      - .env
-
     privileged: true
-
     stdin_open: true
     tty: true
     init: true
-
-volumes:
-  dsh-home:
-    name: dsh-home

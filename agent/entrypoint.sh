@@ -2,8 +2,8 @@
 
 set -eu
 
-DSH_PORT="${DSH_PORT:-3080}"
-RELAY_PORT="${RELAY_PORT:-3090}"
+DSH_PORT=3080
+RELAY_PORT=3090
 
 # dockerd needs a read-write cgroup2 fs to create cgroups for spawned
 # containers. The OUTER runtime mounts /sys/fs/cgroup read-only, so remount
