@@ -9,4 +9,9 @@ export default [{
   rules: {
     'n/no-unpublished-import': 'off'
   }
+}, {
+  files: ['bin/slopbox.js'],
+  rules: {
+    'no-console': 'off'
+  }
 }]
