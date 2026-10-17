@@ -77,6 +77,7 @@ function buildProgram() {
 }
 
 function run(argv = process.argv) {
+  console.log()
   return buildProgram().parseAsync(argv)
 }
 
