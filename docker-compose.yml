@@ -1,31 +1,21 @@
 
 services:
-  dsh-web:
+  agent:
     build:
-      context: ./slopbox/.
-      args:
-        DSH_VERSION: 0.2.0-rc.2
-    image: dsh-web:0.2.0-rc.2
-    container_name: dsh-web
+      context: ./agent/.
+    image: agent
+    container_name: agent
 
     ports:
       - "127.0.0.1:3080:3090"
 
     volumes:
-      - .dsh:/root/.dsh
-      - ../slop:/slop
+      - ./build/.dsh:/root/.dsh
+      - ./.slopbox/agent-repo:/repo
 
     env_file:
       - .env
 
-    # Docker-in-Docker requires `privileged: true` in this environment.
-    #
-    # A capability-scoped ("cap_drop: ALL") DinD was attempted (see git
-    # history / SECURITY.md) but is impossible here: runc needs CAP_BPF to
-    # load the cgroup-v2 device-filter eBPF program when starting any
-    # container, and CAP_BPF is not in this container's bounding set under
-    # the nested Docker-Desktop/linuxkit runtime. The only working option is
-    # `privileged: true`, which grants the full bounding set.
     privileged: true
 
     stdin_open: true
