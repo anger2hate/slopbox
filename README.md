@@ -142,9 +142,9 @@ mount:
 gets the directory (dir mode) or a clone (repo mode), with sensible defaults.
 You only write a `config.yml` when you want to sharpen the behavior.
 
-### 2. Session state — `.slopbox/repo` (repo mode)
+### 2. Session state — `.slopbox/agent-repo` (repo mode)
 
-In repo mode, the agent's working clone lives at `path/.slopbox/repo`. This
+In repo mode, the agent's working clone lives at `path/.slopbox/agent-repo`. This
 directory:
 
 - is **git-ignored** in *your* repository (add `.slopbox/` to `.gitignore`),

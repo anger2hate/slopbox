@@ -12,15 +12,32 @@ Before you start:
 * Recently implemented the following cli commands for `slopbox`:
     * `slopbox start <path>`
     * `slopbox stop <path>`
+* `<path>` now drives the whole session (branch `feat/path-mounts`):
+    * **dir/repo mode**: literal `.git` detection in `<path>` (`lib/mode.js`).
+      Repo mode clones the box into `<path>/.slopbox/agent-repo` and mounts
+      the clone; dir mode mounts `<path>` itself. The mode is written to
+      `<path>/.slopbox/config.yml` when absent; an existing config's `mode`
+      is respected.
+    * **Mount + WORKDIR**: `docker-compose.yml` mounts `${SLOPBOX_MOUNT}` at
+      `/slopbox` and `agent/Dockerfile` sets `WORKDIR /slopbox`, so the box
+      is the agent's working directory.
+    * **One path → one agent**: every `docker compose` call targets the box's
+      own project (`slopbox-<slug>-<hash>` from the normalized path), so
+      multiple boxes can run at once and `stop` only touches its own box.
+      The clone persists across stop/start, so agents resume their work.
+    * Tests for detection, config precedence, clone/resume, and project
+      names in `test/suites/mode.js`; verified end to end with real
+      docker-in-docker (both modes, two boxes at once, stop isolation).
+    * Also fixed `npm run lint` (eslint config pointed at the wrong
+      `.gitignore` path and had style violations; `node_modules` was stale
+      and re-synced from the lockfile).
 
 ## Next Steps
 
-The current `<path>` parameter is not being used currently. Our goal for this session is to get that working.
-
-* We need to make sure that `<path>` is mounted in the agent docker container and set as the `WORKDIR` (check `docker-compose.yml` and `agent/Dockerfile`)
-* Need to make sure that the calls to `docker compose` target the proper directory.
-* You also need to implement the `mode` parameter, where if `<path>` contains a `.git` folder it is treated as a repo and mounts `.slopbox/agent-repo`, otherwise it mounts all of `<path>`.
-* Make sure you write the `mode` to the `.slopbox/config.yml` file (unless it already exists in which case respect the `mode` requested in the `.slopbox/config.yml`)
-* If it makes sense, it would be nice to get some tests, but do not make major concessions on code setup to accomodate tests.
+* `status`, `logs`, `rm`, and `list` are still unimplemented stubs in
+  `bin/slopbox.js`.
+* Remaining config.yml knobs from the README (`runtime`, `mount.read_only`,
+  `mount.ignore`) are not honored yet.
+* `slopbox rm` should also clean up `.slopbox/` session state.
 
 Now get started!
