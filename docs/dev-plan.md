@@ -19,8 +19,9 @@ Before you start:
       `<path>/.slopbox/config.yml` when absent; an existing config's `mode`
       is respected.
     * **Mount + WORKDIR**: `docker-compose.yml` mounts `${SLOPBOX_MOUNT}` at
-      `/slopbox` and `agent/Dockerfile` sets `WORKDIR /slopbox`, so the box
-      is the agent's working directory.
+      the box's own directory name and `agent/Dockerfile` takes a `WORKDIR`
+      build arg, so the agent works at `/<dirname>` (e.g. `/my-new-repo`).
+      `slopbox start` resolves both from `containerWorkdir(box)`.
     * **One path → one agent**: every `docker compose` call targets the box's
       own project (`slopbox-<slug>-<hash>` from the normalized path), so
       multiple boxes can run at once and `stop` only touches its own box.

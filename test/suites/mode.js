@@ -12,7 +12,8 @@ import {
   mountSource,
   repoClonePath,
   ensureRepoClone,
-  projectName
+  projectName,
+  containerWorkdir
 } from '#lib/index.js'
 
 async function tempDir() {
@@ -142,6 +143,22 @@ describe('mountSource', () => {
   it('is the agent clone in repo mode', () => {
     expect(repoClonePath('/data/repo')).toBe('/data/repo/.slopbox/agent-repo')
     expect(mountSource('/data/repo', 'repo')).toBe('/data/repo/.slopbox/agent-repo')
+  })
+})
+
+describe('containerWorkdir', () => {
+  it('is the original directory name, rooted at /', () => {
+    expect(containerWorkdir('/Users/me/Code/slopbox')).toBe('/slopbox')
+    expect(containerWorkdir('/data/my-new-repo')).toBe('/my-new-repo')
+  })
+
+  it('keeps the full name including dots and dashes', () => {
+    expect(containerWorkdir('/a/.config')).toBe('/.config')
+    expect(containerWorkdir('/a/my-repo-2.0')).toBe('/my-repo-2.0')
+  })
+
+  it('falls back for the filesystem root', () => {
+    expect(containerWorkdir('/')).toBe('/slopbox')
   })
 })
 
