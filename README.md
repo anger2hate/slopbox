@@ -31,7 +31,7 @@ cases, `slopbox` is a one-liner.
 **Expose a folder to an agent (no code):**
 
 ```sh
-slopbox /data
+slopbox start /data
 ```
 
 `slopbox` detects that `/data` is a plain directory (not a git repository) and
@@ -40,7 +40,7 @@ starts an agent with access to *only* that directory.
 **Run an agent on a code repository:**
 
 ```sh
-slopbox ~/my-repo
+slopbox start ~/my-repo
 ```
 
 `slopbox` sees a git repository, so it gives the agent a **clone** of the repo
@@ -66,9 +66,9 @@ The mode is chosen automatically from the path you give. You never pass a
 The mode is decided by **one thing only**: is there a `.git` **directly inside
 the path you passed?**
 
-- `slopbox /data` → no `.git` → **dir mode**.
-- `slopbox ~/repo` → `.git` is right there → **repo mode**.
-- `slopbox ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **dir mode**.
+- `slopbox start /data` → no `.git` → **dir mode**.
+- `slopbox start ~/repo` → `.git` is right there → **repo mode**.
+- `slopbox start ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **dir mode**.
 
 `slopbox` never walks up the tree to look for a repository. This is deliberate:
 the directory you name is the exact boundary of what gets exposed. If you want
@@ -78,10 +78,10 @@ Every session prints which mode was chosen and exactly what got mounted, so
 there is no ambiguity about what the agent can reach:
 
 ```
-slopbox /data
+slopbox start /data
   → dir mode — mounting /data directly (read + write)
 
-slopbox ~/repo
+slopbox start ~/repo
   → repo mode — working on a clone at ~/repo/.slopbox/repo
 ```
 
