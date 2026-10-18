@@ -4,6 +4,7 @@ import {Command} from 'commander'
 
 import {resolvePath} from '#lib/util/path.js'
 import {start} from '#lib/actions/start.js'
+import {stop} from '#lib/actions/stop.js'
 
 function buildProgram() {
   const program = new Command()
@@ -52,9 +53,7 @@ function buildProgram() {
     .command('stop')
     .description('stop the agent')
     .argument('[path]', 'path of the box', '.')
-    .action((path) => {
-      console.error(`stop: ${resolvePath(path)} (not implemented)`)
-    })
+    .action(stop)
 
   program
     .command('rm')
