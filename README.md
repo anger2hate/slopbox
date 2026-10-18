@@ -82,7 +82,7 @@ slopbox start /data
   → dir mode — mounting /data directly (read + write)
 
 slopbox start ~/repo
-  → repo mode — working on a clone at ~/repo/.slopbox/repo
+  → repo mode — working on a clone at ~/repo/.slopbox/agent-repo
 ```
 
 ---
@@ -93,29 +93,17 @@ slopbox start ~/repo
 default to the current working directory.
 
 ```sh
-slopbox [path]          # start the agent (resume if one already exists)
+slopbox start [path]    # start the agent (resume if one already exists)
+slopbox stop   [path]   # stop the agent
 slopbox status [path]   # show the session, mode, mounted scope, and config
 slopbox logs   [path]   # tail the agent's output
-slopbox stop   [path]   # stop the agent
 slopbox rm     [path]   # delete the agent and its session
 slopbox list            # list all boxes on this machine
 ```
 
-### `slopbox [path]` is the launch shortcut
-
-`slopbox` with no verb is the one path-first command. If the first argument is
-a known verb (`status`, `logs`, `stop`, `rm`, `list`), it is treated as a verb;
-anything else is treated as a path to launch.
-
-```sh
-slopbox /data            # launch an agent on /data
-slopbox status /data     # check on that agent
-slopbox stop   /data     # stop it
-```
-
 ### One path → one agent
 
-A box is keyed by the path you gave. Run `slopbox /data` again and you get the
+A box is keyed by the path you gave. Run `slopbox start /data` again and you get the
 *same* agent back, resumed — not a new one. `slopbox list` shows every box on
 the machine; `slopbox rm` removes one for good.
 
