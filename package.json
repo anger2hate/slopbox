@@ -17,15 +17,15 @@
   },
   "license": "MIT",
   "dependencies": {
-    "commander": "^12.1.0",
-    "yaml": "^2.5.0"
+    "commander": "^15.0.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
-    "@stylistic/eslint-plugin": "^2.0.0",
-    "eslint": "^9.0.0",
-    "eslint-plugin-n": "^17.0.0",
-    "globals": "^15.0.0",
-    "vitest": "^2.0.0"
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "eslint": "^10.6.0",
+    "eslint-plugin-n": "^18.2.1",
+    "globals": "^17.13.0",
+    "vitest": "^5.0.5"
   }
 }

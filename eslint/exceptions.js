@@ -1,5 +1,14 @@
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
+import { fileURLToPath } from 'node:url';
 
-export default [{
+// Get the absolute path to your .gitignore
+const gitignorePath = fileURLToPath(new URL('.gitignore', import.meta.url));
+
+export default [
+  // Include the gitignore patterns, resolving them relative to the .gitignore location
+  includeIgnoreFile(gitignorePath, { gitignoreResolution: true })
+
+,{
   files: ['eslint.config.js', 'eslint/**/*.js', 'vitest.config.js'],
   rules: {
     'n/no-unpublished-import': 'off'
