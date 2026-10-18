@@ -26,7 +26,9 @@ ENV DSH_HOME=/root/.dsh
 RUN mkdir -p ${DSH_HOME}/profiles/web \
  && chmod 700 ${DSH_HOME}
 
-WORKDIR /slop
+# Where the box is mounted (see docker-compose.yml); dsh treats the
+# working directory as its workspace.
+WORKDIR /slopbox
 
 # Expose the socat port (3090) as the dsh port (3080)
 EXPOSE 3080 3090

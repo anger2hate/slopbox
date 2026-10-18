@@ -9,7 +9,11 @@ services:
 
     volumes:
       - ./build/.dsh:/root/.dsh
-      - ~/Code/slopbox/.slopbox/agent-repo:/slopbox
+      # The box being sandboxed, mounted at the container's WORKDIR
+      # (/slopbox, see agent/Dockerfile). SLOPBOX_MOUNT is set by
+      # `slopbox start <path>`: the box path itself in dir mode, or
+      # <box>/.slopbox/agent-repo (the clone) in repo mode.
+      - "${SLOPBOX_MOUNT:?SLOPBOX_MOUNT must be set; run slopbox start <path>}:/slopbox"
 
     privileged: true
     stdin_open: true
