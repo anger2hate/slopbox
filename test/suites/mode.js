@@ -14,7 +14,7 @@ import {
   ensureRepoClone,
   projectName,
   containerWorkdir
-} from '#lib/index.js'
+} from '#runner/lib/index.js'
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-mode-'))
@@ -192,15 +192,33 @@ describe('ensureRepoClone', () => {
 })
 
 describe('projectName', () => {
+  const PATTERN = /^slopbox_[a-z0-9_-]{1,30}-[0-9a-f]{8}$/
+
   it('is stable for the same path', () => {
     expect(projectName('/data/box')).toBe(projectName('/data/box'))
   })
 
-  it('differs for different paths', () => {
+  it('uses the base directory name, not the full path', () => {
+    expect(projectName('/Users/me/Code/my-new-repo')).toMatch(/^slopbox_my-new-repo-[0-9a-f]{8}$/)
+  })
+
+  it('differs for different paths, even with the same base name', () => {
+    expect(projectName('/data/box')).not.toBe(projectName('/other/box'))
     expect(projectName('/data/box-a')).not.toBe(projectName('/data/box-b'))
   })
 
-  it('only contains safe characters', () => {
-    expect(projectName('/My/Box/ Name!')).toMatch(/^slopbox-[a-z0-9-]+$/)
+  it('only contains safe, compose-legal characters', () => {
+    expect(projectName('/My/Box/ Name!')).toMatch(PATTERN)
+    expect(projectName('/x/MY BOX.')).toMatch(PATTERN)
+    expect(projectName('/a/b_c-2.0')).toMatch(PATTERN)
+  })
+
+  it('caps an overlong directory name', () => {
+    expect(projectName(`/data/${'x'.repeat(100)}`)).toMatch(PATTERN)
+  })
+
+  it('falls back to "box" when the base name has no safe characters', () => {
+    expect(projectName('/')).toMatch(/^slopbox_box-[0-9a-f]{8}$/)
+    expect(projectName('/x/!!!')).toMatch(/^slopbox_box-[0-9a-f]{8}$/)
   })
 })

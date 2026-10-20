@@ -1,11 +1,11 @@
-import {SERVICE, RELAY_PORT, projectName, up, hostPort, waitForToken, followLogs} from '#lib/compose.js'
-import {resolvePath, isDirectory} from '#lib/util/path.js'
-import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#lib/mode.js'
+import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {resolvePath, isDirectory} from '#runner/util/path.js'
+import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 
 // `slopbox start [path] [--logs]` — resolve the box (mode + what gets
 // mounted), build and start its agent stack, then print the working GUI
 // URL. The resolved box travels as SLOPBOX_PATH / SLOPBOX_MOUNT /
-// SLOPBOX_WORKDIR so docker-compose.yml can interpolate the workspace
+// SLOPBOX_WORKDIR so docker/compose.yml can interpolate the workspace
 // mount and the container's working directory.
 export async function start(path, {logs = false} = {}) {
   const box = resolvePath(path)
@@ -25,6 +25,9 @@ export async function start(path, {logs = false} = {}) {
   }
 
   const project = projectName(box)
+  // The full `docker compose` prefix for hints, so they work when pasted
+  // from any directory (the compose file lives at docker/compose.yml).
+  const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
   const env = {
     ...process.env,
     SLOPBOX_PATH: box,
@@ -40,7 +43,7 @@ export async function start(path, {logs = false} = {}) {
   const host = await hostPort(opts)
   if (!host) {
     console.error(`up: the container is up but port ${RELAY_PORT} is not published.`)
-    console.error(`    check: docker compose -p ${project} ps && docker compose -p ${project} logs ${SERVICE}`)
+    console.error(`    check: ${compose} ps && ${compose} logs ${SERVICE}`)
     process.exitCode = 1
     return
   }
@@ -58,12 +61,12 @@ export async function start(path, {logs = false} = {}) {
   } else {
     console.log(`  agent UI : http://${host}/?token=<not printed yet>`)
     console.log('              no dsh web: line found — dsh may still be booting.')
-    console.log(`              check: docker compose -p ${project} logs ${SERVICE}`)
+    console.log(`              check: ${compose} logs ${SERVICE}`)
     console.log('              or simply re-run this command once it\'s up (it\'s quick).')
   }
   console.log()
-  console.log(`  logs     : docker compose -p ${project} logs -f ${SERVICE}   (Ctrl-C keeps it running)`)
-  console.log(`  stop     : docker compose -p ${project} down`)
+  console.log(`  logs     : ${compose} logs -f ${SERVICE}   (Ctrl-C keeps it running)`)
+  console.log(`  stop     : ${compose} down`)
   console.log()
 
   if (!logs) return

@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {parse} from 'yaml'
 
-import {swapCredentialsForProxy, swapBaseUrlsForProxy} from '#lib/index.js'
+import {swapCredentialsForProxy, swapBaseUrlsForProxy} from '#runner/lib/index.js'
 
 const CREDENTIALS = `
 version: 1

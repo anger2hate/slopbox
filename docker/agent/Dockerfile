@@ -26,7 +26,7 @@ ENV DSH_HOME=/root/.dsh
 RUN mkdir -p ${DSH_HOME}/profiles/web \
  && chmod 700 ${DSH_HOME}
 
-# Where the box is mounted (see docker-compose.yml); dsh treats the
+# Where the box is mounted (see docker/compose.yml); dsh treats the
 # working directory as its workspace. The box's own directory name is
 # injected per box so the agent works at /<dirname>.
 ARG WORKDIR=/slopbox

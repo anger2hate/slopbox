@@ -1,33 +1,62 @@
 import {createHash} from 'node:crypto'
 import {execFile, spawn} from 'node:child_process'
+import {basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-// The agent service in docker-compose.yml, and the relay port the stack
+// The agent service in docker/compose.yml, and the relay port the stack
 // publishes on a random free host port.
 export const SERVICE = 'agent'
 export const RELAY_PORT = 3090
 
-// The repo root (the parent of this file's directory), where
-// docker-compose.yml lives. All compose commands run from here.
-const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+// The compose file for every box stack lives at <repo>/docker/compose.yml.
+// It is passed to every `docker compose` invocation via -f, so the commands
+// work from any working directory.
+export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yml', import.meta.url))
+
+// All compose commands run from the repo root (the parent of runner/).
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
 // One path → one agent (see README): the compose project is derived from
 // the normalized box path, so different boxes get disjoint container sets
 // and the same box always resumes the same stack.
+//
+// The name is `slopbox_<dirname>-<hash>`: the box's own (sanitized) base
+// directory name for humans reading `docker ps`, plus a hash prefix of the
+// full normalized path so that same-named boxes in different parents stay
+// distinct. Project names must match [a-z0-9_-]+ and start with a letter
+// or digit, so the dirname segment is lowercased, invalid characters are
+// collapsed to '-', and its length is capped.
 export function projectName(box) {
-  const slug = box
+  const slug = basename(box)
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
+    .slice(0, 30)
     .replace(/-+$/g, '')
   const digest = createHash('sha256').update(box).digest('hex').slice(0, 8)
-  return `slopbox-${slug || 'box'}-${digest}`
+  return `slopbox_${slug || 'box'}-${digest}`
 }
 
-// Builds `docker compose [-p <project>] <args...>`.
+// Builds `docker compose -f <file> [-p <project>] <args...>`.
 function composeArgs(project, args) {
-  return project ? ['compose', '-p', project, ...args] : ['compose', ...args]
+  const base = ['compose', '-f', COMPOSE_FILE]
+  return project ? [...base, '-p', project, ...args] : [...base, ...args]
+}
+
+// The compose file guards its tunables with `:?`, so ANY command — even
+// `ps` or `down`, which locate the stack purely by project labels — fails
+// when SLOPBOX_* is unset (e.g. `slopbox stop` in a fresh shell). Fill in
+// placeholders; real values from the caller always win, and `up` still
+// requires the caller's env to be correct.
+const PLACEHOLDER_ENV = {
+  SLOPBOX_PATH: '/slopbox',
+  SLOPBOX_MODE: 'dir',
+  SLOPBOX_MOUNT: '/slopbox',
+  SLOPBOX_WORKDIR: '/slopbox'
+}
+
+function composeEnv(env) {
+  return {...PLACEHOLDER_ENV, ...env}
 }
 
 // Runs `docker compose <args>` from the repo root, streaming output to the
@@ -36,7 +65,7 @@ function composeVisible(args, {env = process.env, project} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('docker', composeArgs(project, args), {
       cwd: repoRoot,
-      env,
+      env: composeEnv(env),
       stdio: 'inherit'
     })
     child.on('error', reject)
@@ -54,7 +83,7 @@ function composeVisible(args, {env = process.env, project} = {}) {
 // On failure, rejects with the command's stderr (if any) as the message.
 function composeOutput(args, {env = process.env, project} = {}) {
   return new Promise((resolve, reject) => {
-    execFile('docker', composeArgs(project, args), {cwd: repoRoot, env}, (err, stdout, stderr) => {
+    execFile('docker', composeArgs(project, args), {cwd: repoRoot, env: composeEnv(env)}, (err, stdout, stderr) => {
       if (err) {
         const detail = String(stderr).trim()
         const base = `docker compose ${args.join(' ')} failed`
@@ -132,7 +161,7 @@ export function followLogs({env, project} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('docker', composeArgs(project, ['logs', '-f', SERVICE]), {
       cwd: repoRoot,
-      env,
+      env: composeEnv(env),
       stdio: 'inherit'
     })
     child.on('error', reject)

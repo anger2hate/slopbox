@@ -20,7 +20,7 @@ export default [
       'n/no-unpublished-import': 'off'
     }
   }, {
-    files: ['bin/slopbox.js', 'lib/actions/**/*.js'],
+    files: ['bin/slopbox.js', 'runner/actions/**/*.js'],
     rules: {
       'no-console': 'off'
     }

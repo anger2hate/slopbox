@@ -2,9 +2,9 @@
 
 import {Command} from 'commander'
 
-import {resolvePath} from '#lib/util/path.js'
-import {start} from '#lib/actions/start.js'
-import {stop} from '#lib/actions/stop.js'
+import {resolvePath} from '#runner/util/path.js'
+import {start} from '#runner/actions/start.js'
+import {stop} from '#runner/actions/stop.js'
 
 function buildProgram() {
   const program = new Command()

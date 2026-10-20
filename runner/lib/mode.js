@@ -3,7 +3,7 @@ import {existsSync, statSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
 import {basename, join} from 'node:path'
 
-import {readYaml, writeYaml} from '#lib/util/yaml.js'
+import {readYaml, writeYaml} from '#runner/util/yaml.js'
 
 export const CONFIG_DIR = '.slopbox'
 export const CONFIG_FILE = 'config.yml'

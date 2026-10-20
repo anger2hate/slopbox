@@ -9,7 +9,41 @@ Before you start:
 
 ## Latest Developments
 
-* Recently implemented the following cli commands for `slopbox`:
+* Project-layout refactor (branch `refactor/project-structure`):
+    * `docker/compose.yml` — moved from root `docker-compose.yml`; every
+      `docker compose` call now passes `-f` explicitly (exported as
+      `COMPOSE_FILE` from `runner/lib/compose.js`), and the printed
+      copy-paste hints include it, so they work from any directory.
+    * `docker/agent/` and `docker/guard/` — moved from the project root.
+    * `runner/actions/`, `runner/lib/`, `runner/util/` — moved from
+      `lib/actions`, `lib/*.js`, `lib/util`. The single `#lib/*` import
+      alias became `#runner/*` (eslint forbids `../**` imports, so all
+      cross-directory imports go through the alias).
+    * `./build/.dsh:/root/.dsh` volume pinned to `../build/.dsh` — compose
+      resolves relative host paths against the compose file's directory,
+      and the shared dsh home stays at the repo root.
+    * Fixed `slopbox stop` (and any non-`up` compose call) failing on the
+      compose file's `:?` interpolation guards whenever SLOPBOX_* wasn't
+      exported in the current shell: `runner/lib/compose.js` now fills in
+      placeholder SLOPBOX_* values that the caller's real env always
+      overrides — `ps`/`down` find the stack by project labels and never
+      read those values.
+* Docker stack naming: `slopbox-<full-path-slug>-<hash>` →
+  `slopbox_<base_dirname>-<hash>`.
+    * Human part: the box's sanitized base directory name (lowercased,
+      invalid chars collapsed to `-`, capped at 30 chars, `box` fallback).
+    * Uniqueness part: unchanged — first 8 hex of sha256 over the full
+      normalized path, so same-named boxes in different parents stay
+      distinct.
+    * Compose project names allow `[a-z0-9_-]+`; verified against the
+      installed compose (v5.6.0) and end to end with docker-in-docker on
+      a box literally named `My Box!` → `slopbox_my-box-<hash>`.
+    * Tests in `test/suites/mode.js` cover basename extraction, same-name
+      disambiguation, sanitization, the length cap, and the fallback.
+
+### Previously
+
+* Implemented the following cli commands for `slopbox`:
     * `slopbox start <path>`
     * `slopbox stop <path>`
 * `<path>` now drives the whole session (branch `feat/path-mounts`):
@@ -35,21 +69,4 @@ Before you start:
 
 ## Next Steps
 
-It's refactor time! I'd like to make the following adjustments so that project structure is cleaner.
-
-This is the new structure:
-* `docker/`
-    * `compose.yml` - from `docker-compose.yml` at root.
-    * `agent` - moved from the project root
-    * `guard` - moved from the project root 
-* `runner/`
-    * `actions/` - move from `lib/actions`
-    * `lib/` - should contain the js files in `lib` (but not sub dirs)
-    * `util/` - move from `lib/util`
-
-Also, I fucking hate your naming convention for the Docker `stack`. Can we go ahead and switch that to something like:
-
-* `slopbox_<base_dirname>-<full_dir_hash_prefix>`
-
-
-Before you get started, I want you to think about these name changes and give me your feedback if they sound fucking awesome. Or if there are some alternatives you would suggest.
+*(nothing queued — add the next task here)*

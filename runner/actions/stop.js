@@ -1,5 +1,5 @@
-import {down, isRunning, projectName} from '#lib/compose.js'
-import {resolvePath, isDirectory} from '#lib/util/path.js'
+import {down, isRunning, projectName} from '#runner/lib/compose.js'
+import {resolvePath, isDirectory} from '#runner/util/path.js'
 
 // `slopbox stop [path]` — stop the agent for this box. Idempotent: if
 // nothing is running, it says so and exits cleanly.

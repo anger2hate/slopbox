@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto'
-import {readYaml, writeYaml} from './util/yaml.js'
+import {readYaml, writeYaml} from '#runner/util/yaml.js'
 
 export const PROXY_BASE_URL = 'http://localhost:8080'
 
