@@ -6,6 +6,7 @@ import {resolvePath} from '#runner/util/path.js'
 import {start} from '#runner/actions/start.js'
 import {stop} from '#runner/actions/stop.js'
 import {list} from '#runner/actions/list.js'
+import {clear} from '#runner/actions/clear.js'
 
 function buildProgram() {
   const program = new Command()
@@ -57,12 +58,12 @@ function buildProgram() {
     .action(stop)
 
   program
-    .command('rm')
-    .description('delete the agent and its session')
-    .argument('[path]', 'path of the box', '.')
-    .action((path) => {
-      console.error(`rm: ${resolvePath(path)} (not implemented)`)
-    })
+    .command('clear')
+    .description('remove the agent and slopbox state for a box')
+    .argument('[scope]', 'what to clear: docker, agent-repo, or omit for everything')
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .allowExcessArguments(false)
+    .action(clear)
 
   program
     .command('list')

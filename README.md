@@ -93,12 +93,13 @@ slopbox start ~/repo
 default to the current working directory.
 
 ```sh
-slopbox start [path]    # start the agent (resume if one already exists)
+slopbox start  [path]   # start the agent (resume if one already exists)
 slopbox stop   [path]   # stop the agent
 slopbox status [path]   # show the session, mode, mounted scope, and config
 slopbox logs   [path]   # tail the agent's output
-slopbox rm     [path]   # delete the agent and its session
-slopbox list            # list all boxes on this machine
+slopbox clear  [scope]  # remove the agent and all slopbox state for the box
+                        #   scope: 'docker', 'agent-repo', or omit for everything
+slopbox list           # list all boxes on this machine
 ```
 
 `slopbox list` shows running boxes as a table (`NAME`, `STATUS`, `DISK`, and
@@ -110,11 +111,38 @@ slopbox list -a         # include stopped boxes too
 slopbox list -q         # one box name per line, for scripts
 ```
 
+### `clear` — remove a box for good
+
+`slopbox clear` tears a box down so it's like `slopbox` was never here. It's
+the "delete my box" verb (there is deliberately no `rm`, which reads like
+"delete this directory" and is too easy to fire off by mistake).
+
+By default it removes everything for the box — scoped to the current
+directory, or `--path <path>` — including the `.slopbox` directory: Docker
+stack, agent clone, and config alike:
+
+```sh
+slopbox clear                # remove the box and all of its slopbox state
+slopbox clear --path /data   # target a box other than the current directory
+```
+
+For a more surgical cleanup, name a scope instead of deleting everything:
+
+```sh
+slopbox clear docker     # stop and remove only the Docker stack
+slopbox clear agent-repo # delete only <box>/.slopbox/agent-repo (repo mode clones)
+```
+
+`clear docker` and `clear agent-repo` leave the rest of the box — including
+`.slopbox/config.yml` — untouched, so you can clean up one part without losing
+your configuration. In dir mode there is no agent clone, so
+`slopbox clear agent-repo` is a no-op.
+
 ### One path → one agent
 
 A box is keyed by the path you gave. Run `slopbox start /data` again and you get the
 *same* agent back, resumed — not a new one. `slopbox list` shows every box on
-the machine; `slopbox rm` removes one for good.
+the machine; `slopbox clear` removes one for good.
 
 The path is normalized before it is used as the key, so `slopbox /data` and
 `slopbox /var/../data` refer to the same box.
