@@ -35,10 +35,21 @@ Before you start:
 
 ## Next Steps
 
-* `status`, `logs`, `rm`, and `list` are still unimplemented stubs in
-  `bin/slopbox.js`.
-* Remaining config.yml knobs from the README (`runtime`, `mount.read_only`,
-  `mount.ignore`) are not honored yet.
-* `slopbox rm` should also clean up `.slopbox/` session state.
+It's refactor time! I'd like to make the following adjustments so that project structure is cleaner.
 
-Now get started!
+This is the new structure:
+* `docker/`
+    * `compose.yml` - from `docker-compose.yml` at root.
+    * `agent` - moved from the project root
+    * `guard` - moved from the project root 
+* `runner/`
+    * `actions/` - move from `lib/actions`
+    * `lib/` - should contain the js files in `lib` (but not sub dirs)
+    * `util/` - move from `lib/util`
+
+Also, I fucking hate your naming convention for the Docker `stack`. Can we go ahead and switch that to something like:
+
+* `slopbox_<base_dirname>-<full_dir_hash_prefix>`
+
+
+Before you get started, I want you to think about these name changes and give me your feedback if they sound fucking awesome. Or if there are some alternatives you would suggest.
