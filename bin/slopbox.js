@@ -7,6 +7,8 @@ import {start} from '#runner/actions/start.js'
 import {stop} from '#runner/actions/stop.js'
 import {list} from '#runner/actions/list.js'
 import {clear} from '#runner/actions/clear.js'
+import {status} from '#runner/actions/status.js'
+import {showHelp} from '#runner/actions/help.js'
 
 function buildProgram() {
   const program = new Command()
@@ -17,14 +19,16 @@ function buildProgram() {
     .version('0.1.0')
     .allowExcessArguments(false)
 
-  // Explicit help command so `slopbox help` behaves git-like.
+  // Explicit `help` command so `slopbox help` behaves git-like. The action
+  // hands the named verb to `showHelp`, which defers to the program's own help
+  // machinery (via `cmd.parent`) so the output stays in sync with the CLI.
   program
     .command('help')
     .description('display help for a command')
     .argument('[command]', 'command to show help for')
     .allowExcessArguments(false)
-    .action((command) => {
-      console.error('help (not implemented)')
+    .action((command, _options, cmd) => {
+      showHelp(command, cmd.parent)
     })
 
   program
@@ -39,9 +43,8 @@ function buildProgram() {
     .command('status')
     .description('show the session, mode, mounted scope, and config')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
-    .action(({path = '.'} = {}) => {
-      console.error(`status: ${resolvePath(path)} (not implemented)`)
-    })
+    .allowExcessArguments(false)
+    .action(status)
 
   program
     .command('logs')
@@ -55,6 +58,7 @@ function buildProgram() {
     .command('stop')
     .description('stop the agent')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .allowExcessArguments(false)
     .action(stop)
 
   program
@@ -70,6 +74,7 @@ function buildProgram() {
     .description('list all boxes on this machine')
     .option('-a, --all', 'include stopped boxes')
     .option('-q, --quiet', 'print one box name per line')
+    .allowExcessArguments(false)
     .action(list)
 
   return program
