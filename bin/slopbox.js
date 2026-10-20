@@ -30,7 +30,7 @@ function buildProgram() {
   program
     .command('start')
     .description('start the agent (resume if one already exists)')
-    .argument('[path]', 'path to launch the agent on', '.')
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .option('--logs', 'follow the agent\'s output after the URL prints')
     .allowExcessArguments(false)
     .action(start)
@@ -38,23 +38,23 @@ function buildProgram() {
   program
     .command('status')
     .description('show the session, mode, mounted scope, and config')
-    .argument('[path]', 'path of the box', '.')
-    .action((path) => {
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .action(({path = '.'} = {}) => {
       console.error(`status: ${resolvePath(path)} (not implemented)`)
     })
 
   program
     .command('logs')
     .description('tail the agent\'s output')
-    .argument('[path]', 'path of the box', '.')
-    .action((path) => {
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .action(({path = '.'} = {}) => {
       console.error(`logs: ${resolvePath(path)} (not implemented)`)
     })
 
   program
     .command('stop')
     .description('stop the agent')
-    .argument('[path]', 'path of the box', '.')
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .action(stop)
 
   program

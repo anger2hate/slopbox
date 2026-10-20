@@ -2,12 +2,13 @@ import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForTok
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 
-// `slopbox start [path] [--logs]` — resolve the box (mode + what gets
-// mounted), build and start its agent stack, then print the working GUI
-// URL. The resolved box travels as SLOPBOX_PATH / SLOPBOX_MOUNT /
+// `slopbox start [--path <path>] [--logs]` — resolve the box (mode + what
+// gets mounted), build and start its agent stack, then print the working
+// GUI URL. The box defaults to the current directory; `--path` overrides it.
+// The resolved box travels as SLOPBOX_PATH / SLOPBOX_MOUNT /
 // SLOPBOX_WORKDIR so docker/compose.yml can interpolate the workspace
 // mount and the container's working directory.
-export async function start(path, {logs = false} = {}) {
+export async function start({path = '.', logs = false} = {}) {
   const box = resolvePath(path)
   if (!isDirectory(box)) {
     throw new Error(`slopbox: no directory at ${box}`)
