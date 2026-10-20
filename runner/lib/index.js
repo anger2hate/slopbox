@@ -8,7 +8,11 @@ export {
 export {
   SERVICE,
   RELAY_PORT,
+  PROJECT_NAME_PATTERN,
   projectName,
+  isBoxProject,
+  composeLs,
+  projectDiskAndMemory,
   up,
   down,
   hostPort,
@@ -17,6 +21,12 @@ export {
   extractToken,
   followLogs
 } from './compose.js'
+
+export {
+  formatBytes,
+  formatMemoryGB,
+  parseMemUsageBytes
+} from '#runner/util/format.js'
 
 export {
   CONFIG_DIR,

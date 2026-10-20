@@ -101,6 +101,15 @@ slopbox rm     [path]   # delete the agent and its session
 slopbox list            # list all boxes on this machine
 ```
 
+`slopbox list` shows running boxes as a table (`NAME`, `STATUS`, `DISK`, and
+`MEMORY (GB)`):
+
+```sh
+slopbox list            # running boxes, table with details
+slopbox list -a         # include stopped boxes too
+slopbox list -q         # one box name per line, for scripts
+```
+
 ### One path → one agent
 
 A box is keyed by the path you gave. Run `slopbox start /data` again and you get the

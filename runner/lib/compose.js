@@ -3,10 +3,25 @@ import {execFile, spawn} from 'node:child_process'
 import {basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
+import {parseMemUsageBytes} from '#runner/util/format.js'
+
 // The agent service in docker/compose.yml, and the relay port the stack
 // publishes on a random free host port.
 export const SERVICE = 'agent'
 export const RELAY_PORT = 3090
+
+// Every box's compose project name starts with this prefix (see projectName).
+const PROJECT_PREFIX = 'slopbox_'
+
+// A box project name is `slopbox_<dirname>-<hash8>` (see projectName below).
+// `slopbox list` matches this exact shape so it only reports box stacks and
+// never a user's unrelated compose project that happens to share the prefix.
+export const PROJECT_NAME_PATTERN = /^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/
+
+// True when `name` looks like one of our box project names.
+export function isBoxProject(name) {
+  return PROJECT_NAME_PATTERN.test(name)
+}
 
 // The compose file for every box stack lives at <repo>/docker/compose.yml.
 // It is passed to every `docker compose` invocation via -f, so the commands
@@ -34,7 +49,7 @@ export function projectName(box) {
     .slice(0, 30)
     .replace(/-+$/g, '')
   const digest = createHash('sha256').update(box).digest('hex').slice(0, 8)
-  return `slopbox_${slug || 'box'}-${digest}`
+  return `${PROJECT_PREFIX}${slug || 'box'}-${digest}`
 }
 
 // Builds `docker compose -f <file> [-p <project>] <args...>`.
@@ -167,4 +182,82 @@ export function followLogs({env, project} = {}) {
     child.on('error', reject)
     child.on('close', (code, signal) => resolve({code, signal}))
   })
+}
+
+// Runs a raw `docker <args...>` invocation (no compose file / project plumbing)
+// and resolves with its stdout. Used by the list command, which talks to the
+// daemon directly rather than through this repo's compose file.
+function dockerExec(args, {env = process.env} = {}) {
+  return new Promise((resolve, reject) => {
+    execFile('docker', args, {env}, (err, stdout, stderr) => {
+      if (err) {
+        const detail = String(stderr).trim()
+        reject(new Error(detail || `docker ${args.join(' ')} failed`))
+        return
+      }
+      resolve(String(stdout))
+    })
+  })
+}
+
+// Lists compose projects via `docker compose ls --format json`. Mirrors the
+// upstream JSON shape: an array of {Name, Status, ConfigFiles}. `all` passes
+// `--all` so stopped/exited projects are included too. Resolves to [] when the
+// daemon reports nothing (the JSON is an empty array).
+export async function composeLs({all = false, env = process.env} = {}) {
+  const args = ['compose', 'ls', '--format', 'json', ...(all ? ['--all'] : [])]
+  const out = String(await dockerExec(args, {env})).trim()
+  if (!out) return []
+  return JSON.parse(out)
+}
+
+// Gathers per-box resource usage for `slopbox list`'s DISK / MEMORY columns.
+//
+// DISK is how much space the box occupies on disk: the sum of every
+// container's writable layer (SizeRw) plus the size of each distinct image the
+// project's containers use. MEMORY is the aggregate live memory of the box's
+// running containers (from `docker stats --no-stream`).
+//
+// Every probe is best-effort: if the project has no containers, or any docker
+// call fails, the corresponding value is 0 rather than aborting the listing.
+export async function projectDiskAndMemory(project, {env = process.env} = {}) {
+  const empty = {diskBytes: 0, memoryBytes: 0}
+  try {
+    const idsOut = await dockerExec(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${project}`], {env})
+    const ids = idsOut.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (ids.length === 0) return empty
+
+    const containers = JSON.parse(await dockerExec(['inspect', ...ids], {env}))
+    const imageIds = new Set()
+    let diskBytes = 0
+    const runningIds = []
+    for (const container of containers) {
+      diskBytes += container.SizeRw ?? 0
+      if (container.Image) imageIds.add(container.Image)
+      if (container.State?.Running) runningIds.push(container.Id)
+    }
+
+    if (imageIds.size > 0) {
+      const images = JSON.parse(await dockerExec(['inspect', ...imageIds], {env}))
+      diskBytes += images.reduce((sum, image) => sum + (image.Size ?? 0), 0)
+    }
+
+    let memoryBytes = 0
+    if (runningIds.length > 0) {
+      const stats = await dockerExec(['stats', '--no-stream', '--format', '{{json .}}', ...runningIds], {env})
+      for (const line of stats.split('\n')) {
+        const text = line.trim()
+        if (!text) continue
+        try {
+          memoryBytes += parseMemUsageBytes(JSON.parse(text).MemUsage)
+        } catch {
+          // A malformed stats line should not fail the whole listing.
+        }
+      }
+    }
+
+    return {diskBytes, memoryBytes}
+  } catch {
+    return empty
+  }
 }

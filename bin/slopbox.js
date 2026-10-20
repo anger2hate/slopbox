@@ -5,6 +5,7 @@ import {Command} from 'commander'
 import {resolvePath} from '#runner/util/path.js'
 import {start} from '#runner/actions/start.js'
 import {stop} from '#runner/actions/stop.js'
+import {list} from '#runner/actions/list.js'
 
 function buildProgram() {
   const program = new Command()
@@ -66,9 +67,9 @@ function buildProgram() {
   program
     .command('list')
     .description('list all boxes on this machine')
-    .action(() => {
-      console.error('list (not implemented)')
-    })
+    .option('-a, --all', 'include stopped boxes')
+    .option('-q, --quiet', 'print one box name per line')
+    .action(list)
 
   return program
 }
