@@ -69,4 +69,8 @@ Before you start:
 
 ## Next Steps
 
-*(nothing queued — add the next task here)*
+I'd like to get the `list` command working. I think the implementation should use `docker compose ls` to look for names that match our project name structure. I don't think it needs to be any more complicated than that.
+
+So I'd like two versions, one where it just lists one name for each line. Then another version that mimics `docker compose ls` and shows `NAME`, `STATUS` and then these would be nice to haves `DISK` (how much space on disk), `MEMORY (GB)` memory used in GB.
+
+I'm thinking the one with more info sholud be the default and the plain name list should be available via a flag for programmatic access. We are not going to provide in bulk start or stop functionality. I think that gets kind of confusing. If they need something like that they can create use a simple script off of `list`.

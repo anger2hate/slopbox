@@ -4,4 +4,3 @@ node_modules
 .dsh
 build
 .slopbox
-.slopbox/agent-repo
