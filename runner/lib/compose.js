@@ -44,22 +44,10 @@ function composeArgs(project, args) {
   return project ? [...base, '-p', project, ...args] : [...base, ...args]
 }
 
-// The compose file guards its tunables with `:?`; any command fails until placeholders fill in SLOPBOX_*.
-const PLACEHOLDER_ENV = {
-  SLOPBOX_PATH: '/slopbox',
-  SLOPBOX_MODE: 'dir',
-  SLOPBOX_MOUNT: '/slopbox',
-  SLOPBOX_WORKDIR: '/slopbox'
-}
-
-function composeEnv(env) {
-  return {...PLACEHOLDER_ENV, ...env}
-}
-
 // Runs `docker <args>` from the repo root; with `capture` resolves stdout, else streams and resolves undefined.
 function runDocker(args, {capture = false, project, env = process.env} = {}) {
   const dockerArgs = project ? composeArgs(project, args) : args
-  const opts = {cwd: repoRoot, env: composeEnv(env), stdio: capture ? 'pipe' : 'inherit'}
+  const opts = {cwd: repoRoot, env, stdio: capture ? 'pipe' : 'inherit'}
 
   if (capture) {
     return new Promise((resolve, reject) => {
@@ -146,7 +134,7 @@ export function followLogs({env, project} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn('docker', composeArgs(project, ['logs', '-f', SERVICE]), {
       cwd: repoRoot,
-      env: composeEnv(env),
+      env,
       stdio: 'inherit'
     })
     child.on('error', reject)

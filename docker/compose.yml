@@ -6,7 +6,7 @@ services:
       args:
         # The box's own directory name, baked into the image's WORKDIR
         # (see docker/agent/Dockerfile) and used as the mount target below.
-        WORKDIR: ${SLOPBOX_WORKDIR:?SLOPBOX_WORKDIR must be set; run slopbox start --path <path>}
+        WORKDIR: ${SLOPBOX_WORKDIR:-/slopbox}
 
     ports:
       - "127.0.0.1::3090"
@@ -16,10 +16,8 @@ services:
       # dsh home stays at <repo>/build/.dsh (shared by every box).
       - ../build/.dsh:/root/.dsh
       # The box being sandboxed, mounted at its own directory name
-      # (the container's WORKDIR). SLOPBOX_MOUNT is set by
-      # `slopbox start --path <path>`: the box path itself in dir mode, or
-      # <box>/.slopbox/agent-repo (the clone) in repo mode.
-      - "${SLOPBOX_MOUNT:?SLOPBOX_MOUNT must be set; run slopbox start --path <path>}:${SLOPBOX_WORKDIR}"
+      # (the container's WORKDIR).
+      - "${SLOPBOX_MOUNT:-/slopbox}:${SLOPBOX_WORKDIR:-/slopbox}"
 
     privileged: true
     stdin_open: true
