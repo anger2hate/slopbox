@@ -1,8 +1,7 @@
 import {includeIgnoreFile} from 'eslint/config'
 import {fileURLToPath} from 'node:url'
 
-// Get the absolute path to the repo's .gitignore (one level up from this
-// config directory)
+// Absolute path to the repo's .gitignore (one level up from this config directory).
 const gitignorePath = fileURLToPath(new URL('../.gitignore', import.meta.url))
 
 export default [

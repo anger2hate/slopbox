@@ -56,8 +56,7 @@ function composeEnv(env) {
   return {...PLACEHOLDER_ENV, ...env}
 }
 
-// Runs `docker <args>` from the repo root. With `capture` it resolves with stdout; otherwise it
-// streams output to the user and resolves undefined. `project` prefixes the compose plumbing.
+// Runs `docker <args>` from the repo root; with `capture` resolves stdout, else streams and resolves undefined.
 function runDocker(args, {capture = false, project, env = process.env} = {}) {
   const dockerArgs = project ? composeArgs(project, args) : args
   const opts = {cwd: repoRoot, env: composeEnv(env), stdio: capture ? 'pipe' : 'inherit'}

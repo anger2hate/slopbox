@@ -3,12 +3,19 @@ import globals from 'globals'
 import stylistic from '@stylistic/eslint-plugin'
 import nodePlugin from 'eslint-plugin-n'
 
+import noMultilineLineComments from '#eslint/rules/no-multiline-line-comments.js'
+
 export default {
   files: ['**/*.js'],
 
   plugins: {
     '@stylistic': stylistic,
-    'n': nodePlugin
+    'n': nodePlugin,
+    'slopbox': {
+      rules: {
+        'no-multiline-line-comments': noMultilineLineComments
+      }
+    }
   },
 
   languageOptions: {
@@ -49,6 +56,9 @@ export default {
     '@stylistic/no-multiple-empty-lines': ['error', {max: 1}],
     '@stylistic/no-trailing-spaces': 'error',
     '@stylistic/comma-dangle': ['error', 'never'],
+
+    // Custom: multi-line `//` comments must be consolidated to one line
+    'slopbox/no-multiline-line-comments': 'warn',
 
     // Logic & code quality overrides
     'one-var': 0,
