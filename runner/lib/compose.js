@@ -56,36 +56,35 @@ function composeEnv(env) {
   return {...PLACEHOLDER_ENV, ...env}
 }
 
-// Runs `docker compose <args>` from the repo root, streaming output to the user.
-function composeVisible(args, {env = process.env, project} = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', composeArgs(project, args), {
-      cwd: repoRoot,
-      env: composeEnv(env),
-      stdio: 'inherit'
+// Runs `docker <args>` from the repo root. With `capture` it resolves with stdout; otherwise it
+// streams output to the user and resolves undefined. `project` prefixes the compose plumbing.
+function runDocker(args, {capture = false, project, env = process.env} = {}) {
+  const dockerArgs = project ? composeArgs(project, args) : args
+  const opts = {cwd: repoRoot, env: composeEnv(env), stdio: capture ? 'pipe' : 'inherit'}
+
+  if (capture) {
+    return new Promise((resolve, reject) => {
+      execFile('docker', dockerArgs, opts, (err, stdout, stderr) => {
+        if (err) {
+          const detail = String(stderr).trim()
+          const base = `docker ${args.join(' ')} failed`
+          reject(new Error(detail ? `${base}:\n${detail}` : base))
+          return
+        }
+        resolve(String(stdout).trim())
+      })
     })
+  }
+
+  return new Promise((resolve, reject) => {
+    const child = spawn('docker', dockerArgs, opts)
     child.on('error', reject)
     child.on('close', (code) => {
       if (code === 0) {
         resolve()
       } else {
-        reject(new Error(`docker compose ${args.join(' ')} exited with code ${code}`))
+        reject(new Error(`docker ${args.join(' ')} exited with code ${code}`))
       }
-    })
-  })
-}
-
-// Runs `docker compose <args>` from the repo root and captures stdout.
-function composeOutput(args, {env = process.env, project} = {}) {
-  return new Promise((resolve, reject) => {
-    execFile('docker', composeArgs(project, args), {cwd: repoRoot, env: composeEnv(env)}, (err, stdout, stderr) => {
-      if (err) {
-        const detail = String(stderr).trim()
-        const base = `docker compose ${args.join(' ')} failed`
-        reject(new Error(detail ? `${base}:\n${detail}` : base))
-        return
-      }
-      resolve(String(stdout).trim())
     })
   })
 }
@@ -102,24 +101,24 @@ export function extractToken(logs) {
 
 // Builds and starts the agent stack.
 export function up({env, project} = {}) {
-  return composeVisible(['up', '-d', '--build'], {env, project})
+  return runDocker(['up', '-d', '--build'], {env, project})
 }
 
 // Stops and removes the agent stack.
 export function down({env, project} = {}) {
-  return composeVisible(['down'], {env, project})
+  return runDocker(['down'], {env, project})
 }
 
 // Returns true if the agent service has a running container.
 export async function isRunning({env, project} = {}) {
-  const out = await composeOutput(['ps', '-q', SERVICE], {env, project})
+  const out = await runDocker(['ps', '-q', SERVICE], {capture: true, env, project})
   return out.length > 0
 }
 
 // Returns the published host address (e.g. "127.0.0.1:52186") for the relay port, or null.
 export async function hostPort({env, project} = {}) {
   try {
-    const out = await composeOutput(['port', SERVICE, String(RELAY_PORT)], {env, project})
+    const out = await runDocker(['port', SERVICE, String(RELAY_PORT)], {capture: true, env, project})
     return out.split('\n').map((line) => line.trim()).find(Boolean) ?? null
   } catch {
     return null
@@ -128,7 +127,7 @@ export async function hostPort({env, project} = {}) {
 
 // Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline.
 export async function waitForToken({env, project, timeoutMs = 90000, intervalMs = 500, logs} = {}) {
-  const readLogs = logs ?? (async () => composeOutput(['logs', '--no-color', SERVICE], {env, project}))
+  const readLogs = logs ?? (async () => runDocker(['logs', '--no-color', SERVICE], {capture: true, env, project}))
   const deadline = Date.now() + timeoutMs
   for (;;) {
     let token = null
@@ -156,24 +155,10 @@ export function followLogs({env, project} = {}) {
   })
 }
 
-// Runs a raw `docker <args...>` and resolves with stdout. Used by list, which talks to the daemon directly.
-function dockerExec(args, {env = process.env} = {}) {
-  return new Promise((resolve, reject) => {
-    execFile('docker', args, {env}, (err, stdout, stderr) => {
-      if (err) {
-        const detail = String(stderr).trim()
-        reject(new Error(detail || `docker ${args.join(' ')} failed`))
-        return
-      }
-      resolve(String(stdout))
-    })
-  })
-}
-
 // Lists compose projects via `docker compose ls --format json`. `all` includes stopped projects.
 export async function composeLs({all = false, env = process.env} = {}) {
   const args = ['compose', 'ls', '--format', 'json', ...(all ? ['--all'] : [])]
-  const out = String(await dockerExec(args, {env})).trim()
+  const out = String(await runDocker(args, {capture: true, env})).trim()
   if (!out) return []
   return JSON.parse(out)
 }
@@ -182,11 +167,11 @@ export async function composeLs({all = false, env = process.env} = {}) {
 export async function projectDiskAndMemory(project, {env = process.env} = {}) {
   const empty = {diskBytes: 0, memoryBytes: 0}
   try {
-    const idsOut = await dockerExec(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${project}`], {env})
+    const idsOut = await runDocker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${project}`], {capture: true, env})
     const ids = idsOut.split('\n').map((line) => line.trim()).filter(Boolean)
     if (ids.length === 0) return empty
 
-    const containers = JSON.parse(await dockerExec(['inspect', ...ids], {env}))
+    const containers = JSON.parse(await runDocker(['inspect', ...ids], {capture: true, env}))
     const imageIds = new Set()
     let diskBytes = 0
     const runningIds = []
@@ -197,13 +182,13 @@ export async function projectDiskAndMemory(project, {env = process.env} = {}) {
     }
 
     if (imageIds.size > 0) {
-      const images = JSON.parse(await dockerExec(['inspect', ...imageIds], {env}))
+      const images = JSON.parse(await runDocker(['inspect', ...imageIds], {capture: true, env}))
       diskBytes += images.reduce((sum, image) => sum + (image.Size ?? 0), 0)
     }
 
     let memoryBytes = 0
     if (runningIds.length > 0) {
-      const stats = await dockerExec(['stats', '--no-stream', '--format', '{{json .}}', ...runningIds], {env})
+      const stats = await runDocker(['stats', '--no-stream', '--format', '{{json .}}', ...runningIds], {capture: true, env})
       for (const line of stats.split('\n')) {
         const text = line.trim()
         if (!text) continue
