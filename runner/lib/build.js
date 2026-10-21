@@ -8,9 +8,7 @@ export function generateProxyToken() {
   return randomBytes(24).toString('base64url')
 }
 
-// Recursively walks the parsed YAML and rewrites every key named `baseUrl`
-// (case-insensitive) to the proxy URL. Works whether `baseUrl` appears at the
-// top level, under `refs`, or nested arbitrarily deep.
+// Recursively rewrites every key named `baseUrl` to the proxy URL.
 function rewriteBaseUrls(value) {
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -30,10 +28,7 @@ function rewriteBaseUrls(value) {
   }
 }
 
-// Reads a `.credentials.yml` file, replaces the entire `refs` map with a
-// single `proxy_token` entry, and writes the result to `outputPath`.
-//
-// Returns the generated token.
+// Reads a `.credentials.yml`, replaces `refs` with a single `proxy_token`, writes to `outputPath`.
 export async function swapCredentialsForProxy(inputPath, outputPath) {
   const data = await readYaml(inputPath)
   const token = generateProxyToken()
@@ -44,8 +39,7 @@ export async function swapCredentialsForProxy(inputPath, outputPath) {
   return token
 }
 
-// Reads a YAML file, swaps every `baseUrl` for the proxy URL, and writes the
-// result to `outputPath`.
+// Reads YAML, swaps every `baseUrl` for the proxy URL, writes to `outputPath`.
 export async function swapBaseUrlsForProxy(inputPath, outputPath) {
   const data = await readYaml(inputPath)
 

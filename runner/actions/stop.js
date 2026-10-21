@@ -1,8 +1,7 @@
 import {down, isRunning, projectName} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
-// `slopbox stop [--path <path>]` — stop the agent for this box. Idempotent:
-// if nothing is running, it says so and exits cleanly.
+// Stop the agent for this box. Idempotent: reports and exits cleanly if nothing is running.
 export async function stop({path = '.'} = {}) {
   const box = resolvePath(path)
   if (!isDirectory(box)) {

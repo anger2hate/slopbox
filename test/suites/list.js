@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest'
 
-import {isBoxProject} from '#runner/lib/index.js'
-import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/lib/index.js'
+import {isBoxProject} from '#runner/lib/compose.js'
+import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
 import {list} from '#runner/actions/list.js'
 
 describe('formatBytes', () => {

@@ -10,9 +10,7 @@ export const CONFIG_FILE = 'config.yml'
 export const CLONE_DIR = 'agent-repo'
 export const MODES = ['dir', 'repo']
 
-// The detection rule is literal (see README): a `.git` entry (directory or
-// file, e.g. worktrees) directly inside the path means repo mode; anything
-// else is dir mode. slopbox never walks up the tree.
+// The detection rule is literal: a `.git` entry directly in the path means repo mode; slopbox never walks up.
 export function detectMode(box) {
   try {
     statSync(join(box, '.git'))
@@ -26,8 +24,7 @@ export function configPath(box) {
   return join(box, CONFIG_DIR, CONFIG_FILE)
 }
 
-// Reads <box>/.slopbox/config.yml. Returns null when the file does not
-// exist, or an object (possibly empty) when it does.
+// Reads <box>/.slopbox/config.yml. Returns null when absent, else an object.
 export async function readConfig(box) {
   try {
     const data = await readYaml(configPath(box))
@@ -37,13 +34,7 @@ export async function readConfig(box) {
   }
 }
 
-// Resolves the effective mode for a box, persisting it when config.yml
-// does not exist yet.
-//
-// Precedence: an explicit `mode` in <box>/.slopbox/config.yml wins (the
-// requested mode is respected); otherwise the mode is auto-detected from
-// the path. When config.yml is absent it is created with the detected
-// mode; an existing config.yml is left untouched.
+// Resolves the effective mode, persisting it when config.yml is missing. An explicit `mode` wins; otherwise auto-detect.
 export async function resolveMode(box) {
   const exists = existsSync(configPath(box))
   const config = exists ? await readConfig(box) : null
@@ -67,10 +58,7 @@ export async function resolveMode(box) {
   return mode
 }
 
-// The container WORKDIR for a box: the original directory's name, e.g.
-// /Users/me/Code/my-new-repo → /my-new-repo. The box (or its clone) is
-// mounted at this path, so the agent works in a path that matches the
-// repo/directory name.
+// The container WORKDIR: the box's directory name, rooted at /.
 export function containerWorkdir(box) {
   return `/${basename(box) || 'slopbox'}`
 }
@@ -79,17 +67,12 @@ export function repoClonePath(box) {
   return join(box, CONFIG_DIR, CLONE_DIR)
 }
 
-// The host path that gets mounted into the agent container at
-// containerWorkdir(box): the box itself in dir mode, the agent clone in
-// repo mode.
+// The host path mounted at containerWorkdir(box): the box in dir mode, the clone in repo mode.
 export function mountSource(box, mode) {
   return mode === 'repo' ? repoClonePath(box) : box
 }
 
-// Makes sure the agent clone exists for a repo-mode box and returns its
-// path. The clone lives at <box>/.slopbox/agent-repo and persists across
-// stop/start (it is git-ignored in the box), so a restarted agent resumes
-// its previous work.
+// Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
 export async function ensureRepoClone(box) {
   const clone = repoClonePath(box)
   if (existsSync(join(clone, '.git'))) return clone

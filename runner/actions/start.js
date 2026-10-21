@@ -2,12 +2,7 @@ import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForTok
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 
-// `slopbox start [--path <path>] [--logs]` — resolve the box (mode + what
-// gets mounted), build and start its agent stack, then print the working
-// GUI URL. The box defaults to the current directory; `--path` overrides it.
-// The resolved box travels as SLOPBOX_PATH / SLOPBOX_MOUNT /
-// SLOPBOX_WORKDIR so docker/compose.yml can interpolate the workspace
-// mount and the container's working directory.
+// Resolve the box, build/start its agent stack, then print the GUI URL.
 export async function start({path = '.', logs = false} = {}) {
   const box = resolvePath(path)
   if (!isDirectory(box)) {
@@ -26,8 +21,7 @@ export async function start({path = '.', logs = false} = {}) {
   }
 
   const project = projectName(box)
-  // The full `docker compose` prefix for hints, so they work when pasted
-  // from any directory (the compose file lives at docker/compose.yml).
+  // The full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
   const env = {
     ...process.env,
@@ -49,13 +43,11 @@ export async function start({path = '.', logs = false} = {}) {
     return
   }
 
-  // dsh prints its URL line (with token) some time after boot — on a cold
-  // start this can take well over 30s, so wait up to 90s.
+  // dsh prints its URL line some time after boot — up to 90s on a cold start.
   console.log('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
   const token = await waitForToken(opts)
 
-  // The URL is the deliverable — exit right after printing it so it stays
-  // the last thing on screen. --logs opts into tailing the agent after.
+  // The URL is the deliverable — print it last, then optionally tail logs.
   console.log()
   if (token) {
     console.log(`  agent UI : http://${host}/?token=${token}`)

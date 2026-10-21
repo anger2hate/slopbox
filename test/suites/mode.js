@@ -12,9 +12,9 @@ import {
   mountSource,
   repoClonePath,
   ensureRepoClone,
-  projectName,
   containerWorkdir
-} from '#runner/lib/index.js'
+} from '#runner/lib/mode.js'
+import {projectName} from '#runner/lib/compose.js'
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-mode-'))
