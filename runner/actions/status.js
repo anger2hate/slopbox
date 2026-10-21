@@ -3,7 +3,6 @@ import {existsSync} from 'node:fs'
 import {isRunning as composeIsRunning, hostPort as composeHostPort, projectName} from '#runner/lib/compose.js'
 import {configPath, readConfig, mountSource} from '#runner/lib/mode.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
-import {stringify} from 'yaml'
 
 // `slopbox status [--path <path>]` — show a box's session state: whether the
 // agent is running (and where), the resolved mode, what gets mounted, and the
@@ -34,10 +33,5 @@ export async function status({path = '.', isRunning = composeIsRunning, hostPort
     log(`Status  running${host ? ` — ${host}` : ''}`)
   } else {
     log('Status  stopped')
-  }
-
-  if (config !== null) {
-    const yaml = stringify(config).trimEnd()
-    if (yaml) log(yaml)
   }
 }

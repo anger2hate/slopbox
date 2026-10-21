@@ -2,7 +2,6 @@
 
 import {Command} from 'commander'
 
-import {resolvePath} from '#runner/util/path.js'
 import {start} from '#runner/actions/start.js'
 import {stop} from '#runner/actions/stop.js'
 import {list} from '#runner/actions/list.js'
@@ -19,9 +18,6 @@ function buildProgram() {
     .version('0.1.0')
     .allowExcessArguments(false)
 
-  // Explicit `help` command so `slopbox help` behaves git-like. The action
-  // hands the named verb to `showHelp`, which defers to the program's own help
-  // machinery (via `cmd.parent`) so the output stays in sync with the CLI.
   program
     .command('help')
     .description('display help for a command')
@@ -45,14 +41,6 @@ function buildProgram() {
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .allowExcessArguments(false)
     .action(status)
-
-  program
-    .command('logs')
-    .description('tail the agent\'s output')
-    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
-    .action(({path = '.'} = {}) => {
-      console.error(`logs: ${resolvePath(path)} (not implemented)`)
-    })
 
   program
     .command('stop')

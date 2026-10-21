@@ -53,7 +53,6 @@ describe('status', () => {
       expect(out).toContain('Mode    repo')
       expect(out).toContain(`Mount   ${join(dir, '.slopbox', 'agent-repo')}`)
       expect(out).toContain(join(dir, '.slopbox', 'config.yml'))
-      expect(out).toContain('mode: repo')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
