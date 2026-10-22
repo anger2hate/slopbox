@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y curl \
 
 # Install prereqs for dsh.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git socat \
+ && apt-get install -y --no-install-recommends ca-certificates git \
  && rm -rf /var/lib/apt/lists/*
 
 # Install dsh.
@@ -32,8 +32,10 @@ RUN mkdir -p ${DSH_HOME}/profiles/web \
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
-# Expose the socat port (3090) as the dsh port (3080)
-EXPOSE 3080 3090
+COPY relay.patch.yml /usr/local/etc/dsh-relay.patch.yml
+
+# dsh listens on 3090 directly (no socat relay).
+EXPOSE 3090
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

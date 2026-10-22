@@ -2,8 +2,10 @@
 
 set -eu
 
-DSH_PORT=3080
-RELAY_PORT=3090
+# dsh binds the web server to all interfaces inside the container (via
+# docker/agent/relay.patch.yml); the compose port map gates access on the host.
+# No socat relay is needed — dsh listens on 3090 directly.
+PATCH=/usr/local/etc/dsh-relay.patch.yml
 
 # dockerd needs a read-write cgroup2 fs to create cgroups for spawned
 # containers. The OUTER runtime mounts /sys/fs/cgroup read-only, so remount
@@ -18,7 +20,4 @@ dockerd --storage-driver=vfs &
 # Wait a few seconds for the daemon to fully initialize
 sleep 3
 
-socat "TCP-LISTEN:${RELAY_PORT},fork,reuseaddr,bind=0.0.0.0" "TCP:127.0.0.1:${DSH_PORT}" 2>/dev/null &
-echo "dsh-entrypoint: relay 0.0.0.0:${RELAY_PORT} -> 127.0.0.1:${DSH_PORT}"
-
-exec dsh --profile web --no-open --port "${DSH_PORT}" "$@"
+exec dsh --profile web --no-open --patch "${PATCH}" "$@"
