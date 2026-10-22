@@ -22,19 +22,15 @@ RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
 # Run as root to allow docker in docker.
 ENV DSH_HOME=/root/.dsh
 
-# Setup the credentials directory for dsh.
 RUN mkdir -p ${DSH_HOME}/profiles/web \
  && chmod 700 ${DSH_HOME}
 
-# Where the box is mounted (see docker/compose.yml); dsh treats the
-# working directory as its workspace. The box's own directory name is
-# injected per box so the agent works at /<dirname>.
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
 COPY relay.patch.yml /usr/local/etc/dsh-relay.patch.yml
 
-# dsh listens on 3090 directly (no socat relay).
+
 EXPOSE 3090
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -1,15 +1,4 @@
-# slopbox agent: bind the dsh web server to all interfaces inside the
-# container so the compose port map can reach it without a socat relay.
-#
-# This is a `--patch` overlay (applied after the profile's cordis.patch.yml),
-# so it overrides the shipped `webserver` row's loopback-only default.
-#
-# SAFETY NOTE: dsh's own `--host 0.0.0.0` flag is rejected on purpose because
-# binding all interfaces would normally expose remote code execution to the
-# network. Here that exposure is NOT created, because docker/compose.yml
-# publishes the port as "127.0.0.1::3090" (host loopback only). The container's
-# 0.0.0.0 bind is only reachable through that loopback-gated host mapping, so
-# the Mac host surface is unchanged from the previous socat relay.
+
 - id: webserver
   config:
     host: 0.0.0.0
