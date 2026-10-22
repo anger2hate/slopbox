@@ -20,4 +20,8 @@ dockerd --storage-driver=vfs &
 # Wait a few seconds for the daemon to fully initialize
 sleep 3
 
-exec dsh --profile web --no-open --patch "${PATCH}" "$@"
+# Launcher flags (--profile, --patch) must precede app flags (--no-open): the
+# launcher forwards everything after the first unrecognized token to the app,
+# so an app flag before --patch would hand --patch to the web app, which rejects
+# it ("unknown option '--patch'").
+exec dsh --profile web --patch "${PATCH}" --no-open "$@"
