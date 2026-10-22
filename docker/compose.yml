@@ -12,11 +12,10 @@ services:
       - "127.0.0.1::3090"
 
     volumes:
-      # Relative paths resolve against this compose file's directory; the
-      # dsh home stays at <repo>/build/.dsh (shared by every box).
-      - ../build/.dsh:/root/.dsh
-      # The box being sandboxed, mounted at its own directory name
-      # (the container's WORKDIR).
+      - ${SLOPBOX_PATH}/.slopbox/.dsh/sessions:/root/.dsh/sessions
+      - ${SLOPBOX_PATH}/.slopbox/.dsh/logs:/root/.dsh/logs
+      - ${SLOPBOX_PATH}/.slopbox/.dsh/.credentails.yaml:/root/.dsh/.credentails.yaml:ro
+      - ${DSH_HOME_MASTER}/profiles:/root/.dsh/profiles:ro
       - "${SLOPBOX_MOUNT:-/slopbox}:${SLOPBOX_WORKDIR:-/slopbox}"
 
     privileged: true
