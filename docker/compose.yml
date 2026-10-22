@@ -14,6 +14,7 @@ services:
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/.dsh/sessions:/root/.dsh/sessions
       - ${SLOPBOX_PATH}/.slopbox/.dsh/logs:/root/.dsh/logs
+      - ${SLOPBOX_PATH}/.slopbox/.dsh/storages:/root/.dsh/storages
       - ${SLOPBOX_PATH}/.slopbox/.dsh/.credentails.yaml:/root/.dsh/.credentails.yaml:ro
       - ${DSH_HOME_MASTER}/profiles:/root/.dsh/profiles:ro
       - "${SLOPBOX_MOUNT:-/slopbox}:${SLOPBOX_WORKDIR:-/slopbox}"
