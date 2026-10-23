@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
+import {seedDshHome} from '#runner/lib/dsh-seed.js'
 
 // Resolve the box, build/start its agent stack, then print the GUI URL.
 export async function start({path = '.', logs = false} = {}) {
@@ -16,6 +17,11 @@ export async function start({path = '.', logs = false} = {}) {
   const mount = mode === 'repo' ? await ensureRepoClone(box) : mountSource(box, mode)
   const workdir = containerWorkdir(box)
 
+  // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
+  const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
+
+  await seedDshHome(box, workdir, dshHomeMaster)
+
   console.log(`starting agent on ${box}`)
   if (mode === 'repo') {
     console.log(`  → repo mode — working on a clone at ${mount} (mounted at ${workdir})`)
@@ -26,9 +32,6 @@ export async function start({path = '.', logs = false} = {}) {
   const project = projectName(box)
   // The full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
-  // The shared "master" dsh home: profiles + credentials every box reads
-  // read-only. Defaults to the host's ~/.dsh; overridable via DSH_HOME_MASTER.
-  const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const env = {
     ...process.env,
     SLOPBOX_PATH: box,
