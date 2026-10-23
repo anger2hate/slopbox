@@ -12,11 +12,7 @@ services:
       - "127.0.0.1::3090"
 
     volumes:
-      - ${SLOPBOX_PATH}/.slopbox/.dsh/sessions:/root/.dsh/sessions
-      - ${SLOPBOX_PATH}/.slopbox/.dsh/logs:/root/.dsh/logs
-      - ${SLOPBOX_PATH}/.slopbox/.dsh/storages:/root/.dsh/storages
-      - ${SLOPBOX_PATH}/.slopbox/.dsh/.credentials.yaml:/root/.dsh/.credentials.yaml:ro
-      - ${DSH_HOME_MASTER}/profiles:/root/.dsh/profiles:ro
+      - ${SLOPBOX_PATH}/.slopbox/.dsh:/root/.dsh
       - "${SLOPBOX_MOUNT:-/slopbox}:${SLOPBOX_WORKDIR:-/slopbox}"
 
     privileged: true
