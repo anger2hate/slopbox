@@ -1,3 +1,6 @@
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+
 import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
@@ -23,9 +26,13 @@ export async function start({path = '.', logs = false} = {}) {
   const project = projectName(box)
   // The full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
+  // The shared "master" dsh home: profiles + credentials every box reads
+  // read-only. Defaults to the host's ~/.dsh; overridable via DSH_HOME_MASTER.
+  const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const env = {
     ...process.env,
     SLOPBOX_PATH: box,
+    DSH_HOME_MASTER: dshHomeMaster,
     SLOPBOX_MODE: mode,
     SLOPBOX_MOUNT: mount,
     SLOPBOX_WORKDIR: workdir
