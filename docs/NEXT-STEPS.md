@@ -73,15 +73,11 @@ alongside the existing HTTP proxy:
   credential (DB password, third-party API key, etc.) stays in the guard's
   environment, symmetric to how `UPSTREAM_API_KEY` works today.
 
-### Open design questions to settle first
+### Decisions
 
-1. **Same process or sidecar?** Options:
-   - *(a)* Run the MCP server as a new route inside the existing Express guard
-     process (simplest, one container, shares config).
-   - *(b)* A separate MCP sidecar service in `compose.yml` that the guard routes
-     to (cleaner separation, independently scalable, more moving parts).
-   Recommend *(a)* first — the guard is tiny and the trust boundary is the same —
-   and split later only if isolation of capabilities demands it.
+1. **Same process (decided).** Run the MCP server as a new route inside the
+   existing Express guard process — one container, shared config. Split into a
+   sidecar later only if capability isolation demands it.
 
 2. **Where does the allow-list live?** The README already sketches a
    `.slopbox/config.yml` `proxy.allow` block. That is the right home: the user
@@ -116,11 +112,9 @@ to the right upstream — none of which the current single-key design expresses.
 
 ### The core decision: route by provider vs. route by token
 
-Two plausible directions, with different implications:
-
-**Option A — one proxy key, infer provider from the request (recommended).**
-The agent still holds a single proxy token, but the request itself carries
-enough signal for the guard to pick the upstream. Roughly:
+**Decided: Option A — one proxy key, infer provider from the request.**
+The agent holds a single proxy token, and the request itself carries enough
+signal for the guard to pick the upstream:
 
 - The guard inspects the **requested model id** (e.g. `deepseek-ai/...`,
   `anthropic/claude-...`, `google/gemini-...`) and, via a model→provider map,
@@ -132,18 +126,12 @@ Pros: one token stays sufficient; no per-provider keys leak to the agent; the
 agent's credential story is unchanged. Cons: the guard needs a model→provider
 map it must stay in sync with.
 
-**Option B — one proxy token per provider.**
-Give each provider its own ref under a distinct name (`refs.PROVIDER_A`,
-`refs.PROVIDER_B`) and its own proxy token; the guard authenticates the token
-and maps it to the provider.
-
-Pros: explicit, unambiguous routing. Cons: the agent now holds N tokens (one per
-provider), which is a larger secret surface and reopens the "agent must know
-which key to use" problem the single-key design solved.
-
-Recommend **Option A** — it preserves the strongest property of the current
-design (the agent holds exactly one secret total) and pushes all routing up to
-the guard, where the secrets already live.
+This wins over **Option B — one proxy token per provider** (distinct ref and
+proxy token per provider), which is explicit but makes the agent hold N tokens —
+a larger secret surface that reopens the "agent must know which key to use"
+problem the single-key design solved. Option A preserves the strongest property
+of the current design (the agent holds exactly one secret total) and pushes all
+routing up to the guard, where the secrets already live.
 
 ### Also worth separating: base URL vs. key
 
@@ -160,7 +148,7 @@ vice versa, can be expressed without reworking everything.
 ### Concrete changes implied
 
 1. **`build.js`** — `buildFakeCredentials()` writes one ref with the single proxy
-   token (unchanged if Option A); drop the hardcoded `DEEPINFRA_API_KEY` name in
+   token (unchanged under Option A); drop the hardcoded `DEEPINFRA_API_KEY` name in
    favor of a neutral `GUARD_CREDENTIAL_REF` the user can override (the env var
    `SLOPBOX_UPSTREAM_KEY_REF` already partially does this — make it first-class).
 2. **`dsh-seed.js`** — `readUpstreamKey()` generalizes to read a **map** of
@@ -200,8 +188,8 @@ Suggested order:
 
 ## Definition of done (for both)
 
-- [ ] If Option A: agent still holds exactly one secret (the proxy token) across
-      any number of providers.
+- [ ] Agent still holds exactly one secret (the proxy token) across any number
+      of providers.
 - [ ] Real keys never appear in the box's seeded `.credentials.yaml` or env.
 - [ ] Adding a provider is a config change, not a code change.
 - [ ] `npm test` and `npm run lint` pass from the project root.
@@ -212,9 +200,6 @@ Suggested order:
 
 ## Not decided yet (bring to the user before coding)
 
-- MCP in-process vs. sidecar (stream 1, Q1).
-- Route by model id (Option A) vs. per-provider proxy token (Option B) — this
-  document recommends A.
 - Whether the credential map should live in the master `.credentials.yaml`
   (seeded, like today) or move to a guard-only secret source (env/secret file
   never mounted into the box).
