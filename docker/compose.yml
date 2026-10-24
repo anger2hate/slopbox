@@ -19,3 +19,27 @@ services:
     stdin_open: true
     tty: true
     init: true
+
+    depends_on:
+      - guard
+
+  # The trusted credential-swapping gateway. The agent reaches its model
+  # through this service with only a fake proxy key; the guard validates it and
+  # substitutes the real upstream key before forwarding. The real key never
+  # reaches the agent container.
+  guard:
+    build:
+      context: ./guard/.
+
+    environment:
+      # The fake key the agent authenticates with (generated per box at seed).
+      PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
+      # The real upstream key the guard swaps in (injected from the host, never
+      # written into the box).
+      UPSTREAM_API_KEY: ${SLOPBOX_UPSTREAM_KEY}
+      UPSTREAM_TARGET: ${SLOPBOX_UPSTREAM_TARGET:-https://api.deepinfra.com/v1/openai}
+
+    expose:
+      - "3000"
+
+    init: true

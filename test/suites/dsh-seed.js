@@ -4,6 +4,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
 
+import {parse} from 'yaml'
+
 import {seedDshHome, boxDshHome} from '#runner/lib/dsh-seed.js'
 
 async function tempDir() {
@@ -17,19 +19,28 @@ describe('boxDshHome', () => {
 })
 
 describe('seedDshHome', () => {
-  it('copies master profiles and credentials and seeds a default workspace', async () => {
+  it('copies master profiles, seeds a fake credential, and returns the proxy + upstream keys', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
       await mkdir(join(master, 'profiles', 'web'), {recursive: true})
       await writeFile(join(master, 'profiles', 'web', 'cordis.yml'), '[]\n')
-      await writeFile(join(master, '.credentials.yaml'), 'version: 1\n')
+      await writeFile(join(master, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-upstream-key\n')
 
-      await seedDshHome(box, '/my-box', master)
+      const {proxyKey, upstreamKey} = await seedDshHome(box, '/my-box', master)
+
+      // The real upstream key is handed back for the guard, never copied into the box.
+      expect(upstreamKey).toBe('real-upstream-key')
+      expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
+      expect(proxyKey).not.toBe('real-upstream-key')
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.yml'))).toBe(true)
-      expect(existsSync(join(box, '.slopbox', '.dsh', '.credentials.yaml'))).toBe(true)
+
+      // The box sees only the fake proxy token, not the real key.
+      const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
+      expect(creds.version).toBe(1)
+      expect(creds.refs).toEqual({DEEPINFRA_API_KEY: proxyKey})
 
       const ws = JSON.parse(await readFile(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'), 'utf8'))
       expect(ws.unit).toEqual({name: 'workspace', version: 2})
@@ -47,16 +58,21 @@ describe('seedDshHome', () => {
     }
   })
 
-  it('skips missing master profiles and credentials without error', async () => {
+  it('seeds a fake credential even when the master has no profiles or credentials', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
-      await seedDshHome(box, '/my-box', master)
+      const {proxyKey, upstreamKey} = await seedDshHome(box, '/my-box', master)
+
+      expect(upstreamKey).toBeUndefined()
+      expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
-      expect(existsSync(join(box, '.slopbox', '.dsh', '.credentials.yaml'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
+
+      const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
+      expect(creds.refs).toEqual({DEEPINFRA_API_KEY: proxyKey})
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
