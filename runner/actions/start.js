@@ -5,7 +5,7 @@ import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForTok
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
-import {error, out} from '#runner/util/logger.js'
+import {err, out} from '#runner/util/logger.js'
 
 // Resolve the box, build/start its agent stack, then print the GUI URL.
 export async function start({path = '.', logs = false} = {}) {
@@ -48,8 +48,7 @@ export async function start({path = '.', logs = false} = {}) {
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
   const host = await hostPort(opts)
   if (!host) {
-    error(`up: the container is up but port ${RELAY_PORT} is not published.`)
-    error(`    check: ${compose} ps && ${compose} logs ${SERVICE}`)
+    errNoRelayPort(SERVICE, compose)
     process.exitCode = 1
     return
   }
@@ -60,17 +59,7 @@ export async function start({path = '.', logs = false} = {}) {
 
   // The URL is the deliverable — print it last, then optionally tail logs.
   out()
-  if (token) {
-    out(`  agent UI : http://${host}/?token=${token}`)
-  } else {
-    out(`  agent UI : http://${host}/?token=<not printed yet>`)
-    out('              no dsh web: line found — dsh may still be booting.')
-    out(`              check: ${compose} logs ${SERVICE}`)
-    out('              or simply re-run this command once it\'s up (it\'s quick).')
-  }
-  out()
-  out(`  logs     : ${compose} logs -f ${SERVICE}   (Ctrl-C keeps it running)`)
-  out(`  stop     : ${compose} down`)
+  outUrlSection(host, token, compose, SERVICE)
   out()
 
   if (!logs) return
@@ -78,4 +67,25 @@ export async function start({path = '.', logs = false} = {}) {
   const {code, signal} = await followLogs(opts)
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
+}
+
+// Print the reason the relay port was never published, plus the command to diagnose it.
+function errNoRelayPort(service, compose) {
+  err(`up: the container is up but port ${RELAY_PORT} is not published.`)
+  err(`    check: ${compose} ps && ${compose} logs ${service}`)
+}
+
+// Print the agent UI URL and hints for tailing/stopping the stack.
+function outUrlSection(host, token, compose, service) {
+  if (token) {
+    out(`  agent UI : http://${host}/?token=${token}`)
+  } else {
+    out(`  agent UI : http://${host}/?token=<not printed yet>`)
+    out('              no dsh web: line found — dsh may still be booting.')
+    out(`              check: ${compose} logs ${service}`)
+    out('              or simply re-run this command once it\'s up (it\'s quick).')
+  }
+  out()
+  out(`  logs     : ${compose} logs -f ${service}   (Ctrl-C keeps it running)`)
+  out(`  stop     : ${compose} down`)
 }

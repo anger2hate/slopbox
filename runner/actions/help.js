@@ -1,11 +1,11 @@
 // git-like help. `showHelp` delegates to the commander Command owning the verb.
-import {error, out} from '#runner/util/logger.js'
+import {err, out} from '#runner/util/logger.js'
 
 export function showHelp(command, program) {
   if (command) {
     const target = program.commands.find((cmd) => cmd.name() === command)
     if (!target) {
-      error(`slopbox: no help for unknown command "${command}"`)
+      err(`slopbox: no help for unknown command "${command}"`)
       out(program.helpInformation())
       process.exitCode = 1
       return

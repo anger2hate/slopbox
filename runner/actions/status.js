@@ -17,10 +17,7 @@ export async function status({path = '.'} = {}) {
   const config = existsSync(file) ? await readConfig(box) : null
   const mode = typeof config?.mode === 'string' ? config.mode : null
 
-  out(`Box     ${box}`)
-  out(`Mode    ${mode ?? 'auto (detected on start)'}`)
-  out(`Mount   ${mode ? mountSource(box, mode) : '<resolved on start>'}`)
-  out(`Config  ${existsSync(file) ? file : '(not written yet)'}`)
+  outBoxDetails(box, mode, file)
 
   const running = await isRunning({project})
   if (running) {
@@ -29,4 +26,12 @@ export async function status({path = '.'} = {}) {
   } else {
     out('Status  stopped')
   }
+}
+
+// Print the static box details: path, mode, mount, and config file.
+function outBoxDetails(box, mode, file) {
+  out(`Box     ${box}`)
+  out(`Mode    ${mode ?? 'auto (detected on start)'}`)
+  out(`Mount   ${mode ? mountSource(box, mode) : '<resolved on start>'}`)
+  out(`Config  ${existsSync(file) ? file : '(not written yet)'}`)
 }
