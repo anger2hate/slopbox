@@ -8,10 +8,12 @@
     compressionThresholdBytes: 1024
 
 # Route every model call through the guard gateway. The agent presents the fake
-# proxy key (refs.DEEPINFRA_API_KEY) over the same OpenAI-completions seam a
-# real key would use; the guard validates it and swaps in the real upstream key
-# before forwarding to DeepInfra. This row replaces the profile's `llm-pi-ai`
-# config wholesale, so the full provider list is restated here.
+# proxy key over the same OpenAI-completions seam a real key would use; the
+# guard validates it and swaps in the real upstream key before forwarding to
+# DeepInfra. `apiKeyEnv: DEEPINFRA_API_KEY` is a credential-ref that resolves
+# from the agent's process env first (compose exports it as the proxy token),
+# so no credentials-file read is required. This row replaces the profile's
+# `llm-pi-ai` config wholesale, so the full provider list is restated here.
 - id: llm-pi-ai
   name: "@deepseek-ai/dsh-llm-pi-ai"
   config:

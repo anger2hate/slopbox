@@ -8,6 +8,13 @@ services:
         # (see docker/agent/Dockerfile) and used as the mount target below.
         WORKDIR: ${SLOPBOX_WORKDIR:-/slopbox}
 
+    environment:
+      # The fake proxy token, injected straight into the agent's process env so
+      # the credential-ref (apiKeyEnv: DEEPINFRA_API_KEY) resolves from "env"
+      # (the highest-precedence source in dsh-credentials-local) — no reliance on
+      # the seeded refs file loading in time or at all.
+      DEEPINFRA_API_KEY: ${SLOPBOX_PROXY_KEY}
+
     ports:
       - "127.0.0.1::3090"
 
