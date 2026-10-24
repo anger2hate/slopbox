@@ -1,9 +1,13 @@
 
 FROM node:22-slim
 
-WORKDIR /slop
+WORKDIR /usr/local/guard
 
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY package*.json ./
+RUN npm install --omit=dev
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+COPY . .
+
+EXPOSE 3000
+
+CMD ["npm", "start"]
