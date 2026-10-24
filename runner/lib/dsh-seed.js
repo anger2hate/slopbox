@@ -37,9 +37,22 @@ async function seedProfiles(box, master) {
 // The ref name the agent's model route resolves; it gets a fake value (the proxy token) under this same name.
 const FAKE_REF = process.env.SLOPBOX_UPSTREAM_KEY_REF || GUARD_CREDENTIAL_REF
 
+// Reuses the box's existing proxy token so the agent and guard keep agreeing across restarts; returns it or null.
+async function existingProxyToken(box) {
+  const file = join(boxDshHome(box), '.credentials.yaml')
+  if (!existsSync(file)) return null
+  try {
+    const data = await readYaml(file)
+    const key = data?.refs?.[FAKE_REF]
+    return typeof key === 'string' && key.length > 0 ? key : null
+  } catch {
+    return null
+  }
+}
+
 // Writes a fake credentials file: the agent sees only a proxy token, never the real upstream key.
 async function seedFakeCredentials(box) {
-  const token = generateProxyToken()
+  const token = await existingProxyToken(box) || generateProxyToken()
   const file = join(boxDshHome(box), '.credentials.yaml')
   await mkdir(boxDshHome(box), {recursive: true, mode: 0o700})
   await writeYaml(file, buildFakeCredentials(token, FAKE_REF))

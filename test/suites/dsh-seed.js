@@ -100,4 +100,22 @@ describe('seedDshHome', () => {
       await rm(master, {recursive: true, force: true})
     }
   })
+
+  it('reuses the seeded proxy token on re-run instead of regenerating', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      const first = await seedDshHome(box, '/my-box', master)
+      const second = await seedDshHome(box, '/my-box', master)
+
+      expect(second.proxyKey).toBe(first.proxyKey)
+
+      const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
+      expect(creds.refs.DEEPINFRA_API_KEY).toBe(first.proxyKey)
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
 })
