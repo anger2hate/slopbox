@@ -4,6 +4,7 @@ import {mkdir} from 'node:fs/promises'
 import {basename, join} from 'node:path'
 
 import {readYaml, writeYaml} from '#runner/util/yaml.js'
+import {out} from '#runner/util/logger.js'
 
 export const CONFIG_DIR = '.slopbox'
 export const CONFIG_FILE = 'config.yml'
@@ -88,13 +89,18 @@ export async function ensureRepoClone(box) {
 
 function gitClone(src, dest) {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', ['clone', src, dest], {stdio: 'inherit'})
+    const child = spawn('git', ['clone', src, dest])
+    let stderr = ''
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk
+    })
     child.on('error', reject)
     child.on('close', (code) => {
       if (code === 0) {
+        out(`cloned agent repo to ${dest}`)
         resolve()
       } else {
-        reject(new Error(`git clone ${src} ${dest} exited with code ${code}`))
+        reject(new Error(`git clone ${src} ${dest} exited with code ${code}${stderr ? `:\n${stderr.trim()}` : ''}`))
       }
     })
   })

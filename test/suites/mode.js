@@ -4,7 +4,7 @@ import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {parse} from 'yaml'
-import {describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 import {
   detectMode,
@@ -15,6 +15,10 @@ import {
   containerWorkdir
 } from '#runner/lib/mode.js'
 import {projectName} from '#runner/lib/compose.js'
+import {setEnabled} from '#runner/util/logger.js'
+
+beforeEach(() => setEnabled(false))
+afterEach(() => setEnabled(true))
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-mode-'))
