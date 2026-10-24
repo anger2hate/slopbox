@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {existsSync} from 'node:fs'
-import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises'
+import {chmod, mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises'
 import {basename, dirname, join} from 'node:path'
 
 import {generateProxyToken, buildFakeCredentials, GUARD_CREDENTIAL_REF} from '#runner/lib/build.js'
@@ -43,7 +43,8 @@ async function seedFakeCredentials(box) {
   const file = join(boxDshHome(box), '.credentials.yaml')
   await mkdir(boxDshHome(box), {recursive: true, mode: 0o700})
   await writeYaml(file, buildFakeCredentials(token, FAKE_REF))
-  await writeFile(file, await readFile(file, 'utf8'), {mode: 0o600})
+  // `writeYaml` creates the file 644; DSH's credentials provider refuses to load a key readable by others, so chmod after writing.
+  await chmod(file, 0o600)
   return token
 }
 

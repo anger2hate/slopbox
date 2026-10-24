@@ -1,4 +1,4 @@
-import {existsSync} from 'node:fs'
+import {existsSync, statSync} from 'node:fs'
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -41,6 +41,9 @@ describe('seedDshHome', () => {
       const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
       expect(creds.version).toBe(1)
       expect(creds.refs).toEqual({DEEPINFRA_API_KEY: proxyKey})
+
+      // The credentials file must be owner-only (0o600) or DSH refuses to load it.
+      expect(statSync(join(box, '.slopbox', '.dsh', '.credentials.yaml')).mode & 0o777).toBe(0o600)
 
       const ws = JSON.parse(await readFile(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'), 'utf8'))
       expect(ws.unit).toEqual({name: 'workspace', version: 2})
