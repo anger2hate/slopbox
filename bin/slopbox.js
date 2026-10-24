@@ -8,6 +8,7 @@ import {list} from '#runner/actions/list.js'
 import {clear} from '#runner/actions/clear.js'
 import {status} from '#runner/actions/status.js'
 import {showHelp} from '#runner/actions/help.js'
+import {error, out} from '#runner/util/logger.js'
 
 function buildProgram() {
   const program = new Command()
@@ -69,11 +70,11 @@ function buildProgram() {
 }
 
 function run(argv = process.argv) {
-  console.log()
+  out()
   return buildProgram().parseAsync(argv)
 }
 
 run().catch((err) => {
-  console.error(err)
+  error(err)
   process.exitCode = 1
 })

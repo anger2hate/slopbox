@@ -1,8 +1,8 @@
 import {Command} from 'commander'
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, describe, expect, it} from 'vitest'
 
 import {showHelp} from '#runner/actions/help.js'
-import {setOutput} from '#runner/util/logger.js'
+import {setError, setOutput} from '#runner/util/logger.js'
 
 function buildProgram() {
   const program = new Command()
@@ -15,22 +15,18 @@ function buildProgram() {
 }
 
 let lines
+let errors
 
 describe('showHelp', () => {
   beforeEach(() => {
     lines = []
+    errors = []
     setOutput((...args) => lines.push(...args))
+    setError((...args) => errors.push(...args))
   })
 
   it('prints general help when no command is named', () => {
-    const errors = []
-    const error = vi.spyOn(console, 'error').mockImplementation((msg) => errors.push(msg))
-
-    try {
-      showHelp(undefined, buildProgram())
-    } finally {
-      error.mockRestore()
-    }
+    showHelp(undefined, buildProgram())
 
     expect(lines.join('\n')).toContain('Usage: slopbox')
     expect(lines.join('\n')).toContain('start the agent')
@@ -45,14 +41,7 @@ describe('showHelp', () => {
   })
 
   it('flags an unknown command and falls back to general help', () => {
-    const errors = []
-    const error = vi.spyOn(console, 'error').mockImplementation((msg) => errors.push(msg))
-
-    try {
-      showHelp('bogus', buildProgram())
-    } finally {
-      error.mockRestore()
-    }
+    showHelp('bogus', buildProgram())
 
     expect(errors[0]).toContain('no help for unknown command "bogus"')
     expect(lines.join('\n')).toContain('Usage: slopbox')

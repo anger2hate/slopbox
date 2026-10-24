@@ -5,7 +5,7 @@ import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForTok
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
-import {out} from '#runner/util/logger.js'
+import {error, out} from '#runner/util/logger.js'
 
 // Resolve the box, build/start its agent stack, then print the GUI URL.
 export async function start({path = '.', logs = false} = {}) {
@@ -48,8 +48,8 @@ export async function start({path = '.', logs = false} = {}) {
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
   const host = await hostPort(opts)
   if (!host) {
-    console.error(`up: the container is up but port ${RELAY_PORT} is not published.`)
-    console.error(`    check: ${compose} ps && ${compose} logs ${SERVICE}`)
+    error(`up: the container is up but port ${RELAY_PORT} is not published.`)
+    error(`    check: ${compose} ps && ${compose} logs ${SERVICE}`)
     process.exitCode = 1
     return
   }

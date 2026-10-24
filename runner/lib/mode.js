@@ -4,7 +4,7 @@ import {mkdir} from 'node:fs/promises'
 import {basename, join} from 'node:path'
 
 import {readYaml, writeYaml} from '#runner/util/yaml.js'
-import {out} from '#runner/util/logger.js'
+import {out, warn} from '#runner/util/logger.js'
 
 export const CONFIG_DIR = '.slopbox'
 export const CONFIG_FILE = 'config.yml'
@@ -46,7 +46,7 @@ export async function resolveMode(box) {
   }
 
   if (typeof requested === 'string' && exists) {
-    console.warn(`slopbox: unknown mode "${requested}" in ${configPath(box)}; auto-detecting instead`)
+    warn(`slopbox: unknown mode "${requested}" in ${configPath(box)}; auto-detecting instead`)
   }
 
   const mode = detectMode(box)
