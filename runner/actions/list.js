@@ -1,8 +1,9 @@
 import {composeLs, projectDiskAndMemory, isBoxProject} from '#runner/lib/compose.js'
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
+import {out} from '#runner/util/logger.js'
 
 // Enumerate box stacks on this machine. `ls` / `resources` / `log` are injectable for tests.
-export async function list({all = false, quiet = false, ls = composeLs, resources = projectDiskAndMemory, log = console.log} = {}) {
+export async function list({all = false, quiet = false, ls = composeLs, resources = projectDiskAndMemory, log = out} = {}) {
   const stacks = await ls({all})
   const boxes = stacks.filter((stack) => isBoxProject(stack.Name))
 

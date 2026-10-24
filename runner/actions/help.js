@@ -1,5 +1,7 @@
 // git-like help. `showHelp` delegates to the commander Command owning the verb.
-export function showHelp(command, program, {out = console.log} = {}) {
+import {out as logOut} from '#runner/util/logger.js'
+
+export function showHelp(command, program, {out = logOut} = {}) {
   if (command) {
     const target = program.commands.find((cmd) => cmd.name() === command)
     if (!target) {

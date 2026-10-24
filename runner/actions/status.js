@@ -2,10 +2,11 @@ import {existsSync} from 'node:fs'
 
 import {isRunning as composeIsRunning, hostPort as composeHostPort, projectName} from '#runner/lib/compose.js'
 import {configPath, readConfig, mountSource} from '#runner/lib/mode.js'
+import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
 // Show a box's session state: running status, mode, mount, and config.
-export async function status({path = '.', isRunning = composeIsRunning, hostPort = composeHostPort, log = console.log} = {}) {
+export async function status({path = '.', isRunning = composeIsRunning, hostPort = composeHostPort, log = out} = {}) {
   const box = resolvePath(path)
   if (!isDirectory(box)) {
     throw new Error(`slopbox: no directory at ${box}`)

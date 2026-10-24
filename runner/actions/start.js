@@ -5,6 +5,7 @@ import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForTok
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
+import {out} from '#runner/util/logger.js'
 
 // Resolve the box, build/start its agent stack, then print the GUI URL.
 export async function start({path = '.', logs = false} = {}) {
@@ -22,11 +23,11 @@ export async function start({path = '.', logs = false} = {}) {
 
   await seedDshHome(box, workdir, dshHomeMaster)
 
-  console.log(`starting agent on ${box}`)
+  out(`starting agent on ${box}`)
   if (mode === 'repo') {
-    console.log(`  → repo mode — working on a clone at ${mount} (mounted at ${workdir})`)
+    out(`  → repo mode — working on a clone at ${mount} (mounted at ${workdir})`)
   } else {
-    console.log(`  → dir mode — mounting ${mount} directly at ${workdir} (read + write)`)
+    out(`  → dir mode — mounting ${mount} directly at ${workdir} (read + write)`)
   }
 
   const project = projectName(box)
@@ -54,23 +55,23 @@ export async function start({path = '.', logs = false} = {}) {
   }
 
   // dsh prints its URL line some time after boot — up to 90s on a cold start.
-  console.log('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
+  out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
   const token = await waitForToken(opts)
 
   // The URL is the deliverable — print it last, then optionally tail logs.
-  console.log()
+  out()
   if (token) {
-    console.log(`  agent UI : http://${host}/?token=${token}`)
+    out(`  agent UI : http://${host}/?token=${token}`)
   } else {
-    console.log(`  agent UI : http://${host}/?token=<not printed yet>`)
-    console.log('              no dsh web: line found — dsh may still be booting.')
-    console.log(`              check: ${compose} logs ${SERVICE}`)
-    console.log('              or simply re-run this command once it\'s up (it\'s quick).')
+    out(`  agent UI : http://${host}/?token=<not printed yet>`)
+    out('              no dsh web: line found — dsh may still be booting.')
+    out(`              check: ${compose} logs ${SERVICE}`)
+    out('              or simply re-run this command once it\'s up (it\'s quick).')
   }
-  console.log()
-  console.log(`  logs     : ${compose} logs -f ${SERVICE}   (Ctrl-C keeps it running)`)
-  console.log(`  stop     : ${compose} down`)
-  console.log()
+  out()
+  out(`  logs     : ${compose} logs -f ${SERVICE}   (Ctrl-C keeps it running)`)
+  out(`  stop     : ${compose} down`)
+  out()
 
   if (!logs) return
 

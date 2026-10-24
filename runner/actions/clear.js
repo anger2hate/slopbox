@@ -3,6 +3,7 @@ import {join} from 'node:path'
 
 import {down as composeDown, isRunning as composeIsRunning, projectName} from '#runner/lib/compose.js'
 import {CONFIG_DIR, repoClonePath} from '#runner/lib/mode.js'
+import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
 // Valid `clear` scopes. A bare `clear` tears down Docker AND deletes .slopbox.
@@ -24,19 +25,19 @@ export async function clear(scope, {path = '.', down = composeDown, isRunning = 
   if (scope === undefined || scope === 'docker') {
     const running = await isRunning({project})
     if (running) {
-      console.log(`stopping agent on ${box}`)
+      out(`stopping agent on ${box}`)
       await down({project})
-      console.log('agent stopped')
+      out('agent stopped')
     } else if (scope === 'docker') {
-      console.log(`no agent running on ${box}`)
+      out(`no agent running on ${box}`)
     }
   }
 
   if (scope === undefined) {
-    console.log(`removing slopbox state at ${join(box, CONFIG_DIR)}`)
+    out(`removing slopbox state at ${join(box, CONFIG_DIR)}`)
     await rm(join(box, CONFIG_DIR), {recursive: true, force: true})
   } else if (scope === 'agent-repo') {
-    console.log(`removing agent clone at ${repoClonePath(box)}`)
+    out(`removing agent clone at ${repoClonePath(box)}`)
     await rm(repoClonePath(box), {recursive: true, force: true})
   }
 }

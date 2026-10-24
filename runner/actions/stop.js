@@ -1,4 +1,5 @@
 import {down, isRunning, projectName} from '#runner/lib/compose.js'
+import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
 // Stop the agent for this box. Idempotent: reports and exits cleanly if nothing is running.
@@ -12,11 +13,11 @@ export async function stop({path = '.'} = {}) {
   const opts = {project}
 
   if (!(await isRunning(opts))) {
-    console.log(`no agent running on ${box}`)
+    out(`no agent running on ${box}`)
     return
   }
 
-  console.log(`stopping agent on ${box}`)
+  out(`stopping agent on ${box}`)
   await down(opts)
-  console.log('agent stopped')
+  out('agent stopped')
 }
