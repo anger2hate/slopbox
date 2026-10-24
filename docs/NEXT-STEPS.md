@@ -198,8 +198,35 @@ Suggested order:
 
 ---
 
-## Not decided yet (bring to the user before coding)
+## Decisions
 
-- Whether the credential map should live in the master `.credentials.yaml`
-  (seeded, like today) or move to a guard-only secret source (env/secret file
-  never mounted into the box).
+1. **MCP server runs in-process** in the existing Express guard (stream 1).
+2. **Route by model id** — one proxy token, the guard infers the provider from
+   the request (stream 2, Option A).
+3. **Credential map lives in the master `.credentials.yaml`, first.**
+
+## Remaining open item with plan
+
+**Where the real multi-provider credential map lives** — decided to start with
+the current pattern and tighten later:
+
+- **Now (implement first):** real keys live in the master `.credentials.yaml`
+  (`~/.dsh`, overridable via `DSH_HOME_MASTER`), exactly like
+  `refs.DEEPINFRA_API_KEY` today. `readUpstreamKey()` generalizes to
+  `readUpstreamMap()` and the runner injects the map into the guard's env. This
+  extends an existing trust relationship (the runner already reads the single
+  real key) rather than introducing a new one, and it is the smallest change to
+  unblock multi-provider routing.
+
+- **Later (follow-up):** move the real-key path to a **guard-only source** — a
+  host secret file or env the guard alone reads (e.g. a read-only `/run/secrets`
+  mount), so the runner never touches real keys at all. This is the strongest
+  form of the invariant (the thing that swaps secrets is the only thing that
+  ever sees them) and should be done as a separate hardening change once routing
+  works, rather than as a blocker.
+
+The rationale for this order: the runner is already in the trust boundary today
+(it reads and injects the current DeepInfra key), so a map is an incremental,
+not architectural, change — while the guard-only path is the better end state
+worth landing second. If providers grow numerous or keys need rotation without
+rebuilding the runner, the guard-only path becomes higher priority.
