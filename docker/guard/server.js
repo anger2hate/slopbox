@@ -6,10 +6,11 @@ const app = express()
 const PORT = process.env.PORT || 3000
 
 const PROXY_API_KEY = process.env.PROXY_API_KEY
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY
+const UPSTREAM_API_KEY = process.env.UPSTREAM_API_KEY || process.env.OPENAI_API_KEY
+const UPSTREAM_TARGET = process.env.UPSTREAM_TARGET || 'https://api.openai.com'
 
-if (!PROXY_API_KEY || !OPENAI_API_KEY) {
-  throw new Error('Missing PROXY_API_KEY or OPENAI_API_KEY in environment variables.')
+if (!PROXY_API_KEY || !UPSTREAM_API_KEY) {
+  throw new Error('Missing PROXY_API_KEY or UPSTREAM_API_KEY in environment variables.')
 }
 
 // 1. Authentication Middleware
@@ -28,19 +29,28 @@ app.use((req, res, next) => {
 
 // 2. Proxy Middleware
 const openAiProxy = createProxyMiddleware({
-  target: 'https://api.openai.com',
+  target: UPSTREAM_TARGET,
   changeOrigin: true,
   on: {
     proxyReq: (proxyReq) => {
-      // Swap the agent's key with the real OpenAI key before sending
-      proxyReq.setHeader('Authorization', `Bearer ${OPENAI_API_KEY}`)
+      // Swap the agent's key with the real upstream key before sending
+      proxyReq.setHeader('Authorization', `Bearer ${UPSTREAM_API_KEY}`)
+    },
+    proxyRes: (proxyRes, req) => {
+      console.log(`${req.method} ${req.url} -> ${proxyRes.statusCode}`)
+    },
+    error: (err, req, res) => {
+      console.error(`${req.method} ${req.url} proxy error: ${err.message}`)
+      if (!res.headersSent) {
+        res.status(502).json({error: {message: 'Bad gateway.'}})
+      }
     }
   }
 })
 
-// 3. Forward all traffic to OpenAI
+// 3. Forward all traffic upstream
 app.use('/', openAiProxy)
 
 app.listen(PORT, () => {
-  console.log(`OpenAI Proxy server running on port ${PORT}`)
+  console.log(`Proxy server running on port ${PORT} -> ${UPSTREAM_TARGET}`)
 })
