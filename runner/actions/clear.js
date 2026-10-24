@@ -1,7 +1,7 @@
 import {rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {down as composeDown, isRunning as composeIsRunning, projectName} from '#runner/lib/compose.js'
+import {down, isRunning, projectName} from '#runner/lib/compose.js'
 import {CONFIG_DIR, repoClonePath} from '#runner/lib/mode.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
@@ -9,8 +9,8 @@ import {resolvePath, isDirectory} from '#runner/util/path.js'
 // Valid `clear` scopes. A bare `clear` tears down Docker AND deletes .slopbox.
 const SCOPES = ['docker', 'agent-repo']
 
-// Remove a box and/or its state. `down` / `isRunning` are injectable for tests.
-export async function clear(scope, {path = '.', down = composeDown, isRunning = composeIsRunning} = {}) {
+// Remove a box and/or its state.
+export async function clear(scope, {path = '.'} = {}) {
   if (scope !== undefined && !SCOPES.includes(scope)) {
     throw new Error(`slopbox: unknown clear scope "${scope}" (expected "docker", "agent-repo", or nothing)`)
   }

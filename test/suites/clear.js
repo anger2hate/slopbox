@@ -2,9 +2,21 @@ import {existsSync} from 'node:fs'
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {clear} from '#runner/actions/clear.js'
+import {down, isRunning} from '#runner/lib/compose.js'
+import {setEnabled} from '#runner/util/logger.js'
+
+// Stub the compose seam at the module boundary, so the runtime stays clean.
+vi.mock('#runner/lib/compose.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    down: vi.fn(async () => {}),
+    isRunning: vi.fn(async () => true)
+  }
+})
 
 async function tempBox() {
   const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
@@ -14,10 +26,15 @@ async function tempBox() {
   return dir
 }
 
-const running = vi.fn(async () => true)
-const notRunning = vi.fn(async () => false)
-
 describe('clear', () => {
+  beforeEach(() => {
+    setEnabled(false)
+    down.mockClear()
+    isRunning.mockClear()
+    isRunning.mockResolvedValue(true)
+  })
+  afterEach(() => setEnabled(true))
+
   it('rejects an unknown scope', async () => {
     const dir = await tempBox()
 
@@ -34,9 +51,8 @@ describe('clear', () => {
 
   it('bare clear stops the stack and removes the whole .slopbox directory', async () => {
     const dir = await tempBox()
-    const down = vi.fn(async () => {})
 
-    await clear(undefined, {path: dir, isRunning: running, down})
+    await clear(undefined, {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
     expect(existsSync(join(dir, '.slopbox'))).toBe(false)
@@ -47,9 +63,9 @@ describe('clear', () => {
 
   it('bare clear removes .slopbox even when nothing is running', async () => {
     const dir = await tempBox()
-    const down = vi.fn(async () => {})
+    isRunning.mockResolvedValue(false)
 
-    await clear(undefined, {path: dir, isRunning: notRunning, down})
+    await clear(undefined, {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(join(dir, '.slopbox'))).toBe(false)
@@ -59,9 +75,8 @@ describe('clear', () => {
 
   it('clear docker only stops the stack and keeps .slopbox intact', async () => {
     const dir = await tempBox()
-    const down = vi.fn(async () => {})
 
-    await clear('docker', {path: dir, isRunning: running, down})
+    await clear('docker', {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
     expect(existsSync(join(dir, '.slopbox'))).toBe(true)
@@ -73,9 +88,9 @@ describe('clear', () => {
 
   it('clear docker is a no-op when the agent is not running', async () => {
     const dir = await tempBox()
-    const down = vi.fn(async () => {})
+    isRunning.mockResolvedValue(false)
 
-    await clear('docker', {path: dir, isRunning: notRunning, down})
+    await clear('docker', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(join(dir, '.slopbox'))).toBe(true)
@@ -85,9 +100,8 @@ describe('clear', () => {
 
   it('clear agent-repo removes only the clone and keeps the rest of .slopbox', async () => {
     const dir = await tempBox()
-    const down = vi.fn(async () => {})
 
-    await clear('agent-repo', {path: dir, isRunning: running, down})
+    await clear('agent-repo', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(join(dir, '.slopbox', 'agent-repo'))).toBe(false)
@@ -102,7 +116,7 @@ describe('clear', () => {
     await writeFile(join(dir, '.slopbox', 'config.yml'), 'mode: dir\n')
 
     try {
-      await clear('agent-repo', {path: dir, isRunning: notRunning, down: vi.fn()})
+      await clear('agent-repo', {path: dir})
       expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})

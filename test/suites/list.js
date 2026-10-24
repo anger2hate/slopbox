@@ -1,8 +1,19 @@
-import {describe, expect, it, vi} from 'vitest'
+import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {isBoxProject} from '#runner/lib/compose.js'
+import {composeLs, projectDiskAndMemory, isBoxProject} from '#runner/lib/compose.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
 import {list} from '#runner/actions/list.js'
+import {setOutput} from '#runner/util/logger.js'
+
+// Stub the compose seam at the module boundary, so the runtime stays clean.
+vi.mock('#runner/lib/compose.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    composeLs: vi.fn(async () => []),
+    projectDiskAndMemory: vi.fn(async () => ({diskBytes: 0, memoryBytes: 0}))
+  }
+})
 
 describe('formatBytes', () => {
   it('returns 0B for zero, negative, or non-finite input', () => {
@@ -69,17 +80,24 @@ describe('isBoxProject', () => {
   })
 })
 
+let lines
+
 describe('list (quiet)', () => {
+  beforeEach(() => {
+    lines = []
+    setOutput((...args) => lines.push(...args))
+    composeLs.mockClear()
+    projectDiskAndMemory.mockClear()
+  })
+
   it('prints one matching box name per line, ignoring foreign projects', async () => {
-    const lines = []
-    const log = (line) => lines.push(line)
-    const ls = vi.fn(async () => [
+    composeLs.mockResolvedValue([
       {Name: 'slopbox_alpha-11111111', Status: 'running(1)'},
       {Name: 'foreign-project', Status: 'running(1)'},
       {Name: 'slopbox_beta-22222222', Status: 'exited(1)'}
     ])
 
-    await list({quiet: true, ls, log})
+    await list({quiet: true})
 
     expect(lines).toEqual([
       'slopbox_alpha-11111111',
@@ -89,18 +107,23 @@ describe('list (quiet)', () => {
 })
 
 describe('list (table)', () => {
+  beforeEach(() => {
+    lines = []
+    setOutput((...args) => lines.push(...args))
+    composeLs.mockClear()
+    projectDiskAndMemory.mockClear()
+  })
+
   it('renders NAME / STATUS / DISK / MEMORY (GB) for each box', async () => {
-    const lines = []
-    const log = (line) => lines.push(line)
-    const ls = vi.fn(async () => [
+    composeLs.mockResolvedValue([
       {Name: 'slopbox_one-11111111', Status: 'running(1)'},
       {Name: 'slopbox_two-22222222', Status: 'exited(1)'}
     ])
-    const resources = vi.fn(async (name) => name.includes('one')
+    projectDiskAndMemory.mockImplementation(async (name) => name.includes('one')
       ? {diskBytes: 1048576, memoryBytes: 128000000}
       : {diskBytes: 0, memoryBytes: 0})
 
-    await list({ls, resources, log})
+    await list({})
 
     // The NAME column is padded to the widest name, so assert on column labels rather than exact spacing.
     expect(lines[0]).toMatch(/^NAME\s+STATUS\s+DISK\s+MEMORY \(GB\)$/)
@@ -115,11 +138,9 @@ describe('list (table)', () => {
   })
 
   it('prints only the header when no boxes match', async () => {
-    const lines = []
-    const log = (line) => lines.push(line)
-    const ls = vi.fn(async () => [])
+    composeLs.mockResolvedValue([])
 
-    await list({ls, log})
+    await list({})
 
     expect(lines).toEqual(['NAME   STATUS   DISK   MEMORY (GB)'])
   })
