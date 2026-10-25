@@ -1,5 +1,5 @@
 
-FROM node:22-slim
+FROM node:22.23.4-slim
 
 ARG DSH_VERSION=0.2.0-rc.2
 

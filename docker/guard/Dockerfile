@@ -1,5 +1,5 @@
 
-FROM node:22-slim
+FROM node:22.23.4-slim
 
 WORKDIR /usr/local/guard
 
