@@ -4,3 +4,4 @@ node_modules
 .dsh
 build
 .slopbox
+.vscode
