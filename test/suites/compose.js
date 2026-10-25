@@ -5,7 +5,7 @@ import {extractToken, waitForToken} from '#runner/lib/compose.js'
 describe('extractToken', () => {
   it('pulls the token out of a dsh web: URL line', () => {
     const logs = [
-      'dsh-entrypoint: relay 0.0.0.0:3090 -> 127.0.0.1:3080',
+      'dsh web: fake log call',
       'dsh web: http://127.0.0.1:3080/?token=abc_123-XYZ',
       'some other log line'
     ].join('\n')
@@ -27,7 +27,7 @@ describe('extractToken', () => {
   })
 
   it('returns null when no URL line has been printed', () => {
-    expect(extractToken('dsh-entrypoint: relay 0.0.0.0:3090 -> 127.0.0.1:3080')).toBeNull()
+    expect(extractToken('dsh-entrypoint: more logs')).toBeNull()
     expect(extractToken(null)).toBeNull()
     expect(extractToken(undefined)).toBeNull()
   })

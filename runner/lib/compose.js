@@ -5,9 +5,9 @@ import {fileURLToPath} from 'node:url'
 
 import {parseMemUsageBytes} from '#runner/util/format.js'
 
-// The agent service in docker/compose.yml, and the relay port it publishes.
+// The agent service in docker/compose.yml, and the agent port it publishes.
 export const SERVICE = 'agent'
-export const RELAY_PORT = 3090
+export const AGENT_PORT = 3080
 
 // Every box's compose project name starts with this prefix (see projectName).
 const PROJECT_PREFIX = 'slopbox_'
@@ -102,10 +102,10 @@ export async function isRunning({env, project} = {}) {
   return out.length > 0
 }
 
-// Returns the published host address (e.g. "127.0.0.1:52186") for the relay port, or null.
+// Returns the published host address (e.g. "127.0.0.1:52186") for the agent port, or null.
 export async function hostPort({env, project} = {}) {
   try {
-    const out = await runDocker(['port', SERVICE, String(RELAY_PORT)], {capture: true, env, project})
+    const out = await runDocker(['port', SERVICE, String(AGENT_PORT)], {capture: true, env, project})
     return out.split('\n').map((line) => line.trim()).find(Boolean) ?? null
   } catch {
     return null

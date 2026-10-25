@@ -1,5 +1,5 @@
 
-FROM node:22-slim
+FROM node:22.23.4-slim
 
 ARG DSH_VERSION=0.2.0-rc.2
 
@@ -28,10 +28,9 @@ RUN mkdir -p ${DSH_HOME}/profiles/web \
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
-COPY relay.patch.yml /usr/local/etc/dsh-relay.patch.yml
+COPY slopbox.patch.yml /usr/local/etc/slopbox.patch.yml
 
-
-EXPOSE 3090
+EXPOSE 3080
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
