@@ -23,7 +23,7 @@ The runner should take the following steps on build:
 * The guard should receive `DSH_CREDENTIALS` as an env variable. It should not be written to disk.
 * You should remove `id` equal to `llm-pi-ai` from `slopbox.patch.yml` (the old version effectively hardcoded the provider setup)
 * The current setup is very juvenile and just based on a single provider. A lot of stuff hard coded more or less.
-* Simply skip any provider that does not have `apiKeyEnv` or `baseUrl`.
+* Simply skip any provider that does not have `apiKeyEnv` or `baseURL`.
 
 You should use the following for your tests. Here is an example cordis.patch.yml:
 
@@ -143,7 +143,7 @@ Here is how providers.json should look for the guard:
       ]
     },
     "modal": {
-    "displayName": "deepinfra",
+    "displayName": "modal",
     "apiKeyEnv": "MODAL_API_KEY",
     "api": "openai-completions",
     "baseURL": "https://api.modal.com/v1/openai",
@@ -165,7 +165,7 @@ Here is how providers.json should look for the guard:
           "name": "claude-sonnet-5"
         }
       ]
-    },
+    }
   }
 }
 ```
