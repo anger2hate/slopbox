@@ -14,7 +14,7 @@ The runner should take the following steps on build:
 
 3. Look in the `cordisPatch` array for either `id` equal to `llm-pi-ai` or `name` equal to `@deepseek-ai/dsh-llm-pi-ai` (whatever seems more robust)
 
-4. For the guard, create a file called `providers.json` under the box's `.slopbox/.dsh` and mount it read-only into the guard container via `docker/compose.yml`. It cannot be baked into the guard image at build time (it is per-box and holds real keys), and the guard gets no other access to the box's `.slopbox`, so a mount is the delivery mechanism. This file is the guard's routing table: it maps each provider name to its real upstream `baseURL` and the `apiKeyEnv` ref the guard reads the real key from (see the guard example below). The guard uses it to resolve `http://guard:3000/api/providers/<name>` requests to their upstream targets, so it holds real upstream keys/URLs and never the rewritten proxy entries.
+4. For the guard, create a file called `providers.json` under the box's `.slopbox/.dsh` and mount it read-only into the guard container via `docker/compose.yml`. It cannot be baked into the guard image at build time (it is per-box and holds real keys), and the guard gets no other access to the box's `.slopbox`, so a mount is the delivery mechanism. This file is the guard's routing table: it maps each provider name to its real upstream `baseURL` and the `apiKeyEnv` ref the guard reads the real key from (see the guard example below). The guard uses it to resolve `http://guard:3000/api/providers/<name>` requests to their upstream targets, so the guard holds real upstream keys/URLs and never the rewritten proxy entries.
 
 5. For the agent, rewrite the providers element inside the `llm-pi-ai` entry in the `cordisPatch` array, pointing every provider's `baseURL` at `http://guard:3000/api/providers/<name>` and its `apiKeyEnv` at `SLOPBOX_PROXY_KEY`. Then convert the entire `cordisPatch` array back to yaml and store it in the agent's `~/.dsh/profiles/web/cordis.patch.yml`. Because the ref name changed, update `docker/compose.yml` so the agent's injected credential-ref env matches: replace `DEEPINFRA_API_KEY: ${SLOPBOX_PROXY_KEY}` with `SLOPBOX_PROXY_KEY: ${SLOPBOX_PROXY_KEY}`.
 
@@ -136,22 +136,6 @@ Here is how providers.json should look for the guard:
             "text",
             "image"
           ]
-        },
-        {
-          "id": "google/gemini-3.1-pro",
-          "name": "gemini-3.1-pro"
-        },
-        {
-          "id": "google/gemini-3.7-flash",
-          "name": "gemini-3.7-flash"
-        },
-        {
-          "id": "anthropic/claude-opus-5-5",
-          "name": "claude-opus-5-5"
-        },
-        {
-          "id": "anthropic/claude-sonnet-5",
-          "name": "claude-sonnet-5"
         }
       ]
     },
