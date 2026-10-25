@@ -14,9 +14,11 @@ The runner should take the following steps on build:
 
 3. Look in the `cordisPatch` array for either `id` equal to `llm-pi-ai` or `name` equal to `@deepseek-ai/dsh-llm-pi-ai` (whatever seems more robust)
 
-4. For the guard, you will create a file called `providers.json` which you will copy to the guard's `~/.dsh` dir. This file is the guard's routing table: it maps each provider name to its real upstream `baseURL` and the `apiKeyEnv` ref the guard reads the real key from (see the guard example below). The guard uses it to resolve `http://guard:3000/api/providers/<name>` requests to their upstream targets, so it holds real upstream keys/URLs and never the rewritten proxy entries.
+4. For the guard, you will create a file called `providers.json` which you will copy to the guard's working dir. This file is the guard's routing table: it maps each provider name to its real upstream `baseURL` and the `apiKeyEnv` ref the guard reads the real key from (see the guard example below). The guard uses it to resolve `http://guard:3000/api/providers/<name>` requests to their upstream targets, so it holds real upstream keys/URLs and never the rewritten proxy entries.
 
 5. For the agent, you will rewrite the providers element inside the `llm-pi-ai` entry in the `cordisPatch` array, pointing every provider's `baseURL` at `http://guard:3000/api/providers/<name>` and its `apiKeyEnv` at the shared proxy key. Then convert the entire `cordisPatch` array back to yaml and store it in the agent's `~/.dsh/profiles/web/cordis.patch.yml`.
+
+6. For the agent, you will write `~/.dsh/credentials` with only 1 ref. The `SLOPBOX_PROXY_KEY`.
 
 ## Boundaries
 
