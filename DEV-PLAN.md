@@ -10,22 +10,22 @@ The runner should take the following steps on build:
 
 1. Read `~/.dsh/.credentials.yaml` convert to base64url encoded json object and pass as `DSH_CREDENTIALS` env variable.
 
-2. Read `~/.dsh/profiles/web/cordis.patch.yaml` and turn the yaml into a JSON array `cordisPatch`.
+2. Read `~/.dsh/profiles/web/cordis.patch.yml` and turn the yaml into a JSON array `cordisPatch`.
 
 3. Look in the `cordisPatch` array for either `id` equal to `llm-pi-ai` or `name` equal to `@deepseek-ai/dsh-llm-pi-ai` (whatever seems more robust)
 
-4. For the guard, you will create a file called `providers.json` which you will copy to the guard's `~/.dsh` dir.
+4. For the guard, you will create a file called `providers.json` which you will copy to the guard's `~/.dsh` dir. This file is the guard's routing table: it maps each provider name to its real upstream `baseURL` and the `apiKeyEnv` ref the guard reads the real key from (see the guard example below). The guard uses it to resolve `http://guard:3000/api/providers/<name>` requests to their upstream targets, so it holds real upstream keys/URLs and never the rewritten proxy entries.
 
-5. For the agent, you will rewrite the providers element inside the `llm-pi-ai`entry in the `cordisPatch` array. And then convert the entire `cordisPath` array back to yaml and store it in the agent's `~/.dsh/profiles/web/cordis.patch.yaml`.
+5. For the agent, you will rewrite the providers element inside the `llm-pi-ai` entry in the `cordisPatch` array, pointing every provider's `baseURL` at `http://guard:3000/api/providers/<name>` and its `apiKeyEnv` at the shared proxy key. Then convert the entire `cordisPatch` array back to yaml and store it in the agent's `~/.dsh/profiles/web/cordis.patch.yml`.
 
 ## Boundaries
 
 * The guard should receive `DSH_CREDENTIALS` as an env variable. It should not be written to disk.
-* You should remove `id` equal to `llm-pi-ai` from `slopbox.patch.yaml` (the old version effectively hardcoded the provider setup)
+* You should remove `id` equal to `llm-pi-ai` from `slopbox.patch.yml` (the old version effectively hardcoded the provider setup)
 * The current setup is very juvenile and just based on a single provider. A lot of stuff hard coded more or less.
 * Simply skip any provider that does not have `apiKeyEnv` or `baseUrl`.
 
-You should use the following for your tests. Here is an example cordis.patch.yaml:
+You should use the following for your tests. Here is an example cordis.patch.yml:
 
 ```yaml
 # Your patch layer for this dsh profile, applied after every bundle layer:
@@ -74,8 +74,6 @@ You should use the following for your tests. Here is an example cordis.patch.yam
             name: claude-opus-5-5
           - id: anthropic/claude-sonnet-5
             name: claude-sonnet-5
-      amazon-bedrock:
-        apiKeyEnv: AMAZON_BEDROCK_API_KEY
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
@@ -87,7 +85,7 @@ You should use the following for your tests. Here is an example cordis.patch.yam
     fontSize: 15
 ```
 
-Here is how providers.json should look for the agent:
+Here is how providers.json should look for the guard:
 
 ```json
 {
@@ -168,14 +166,11 @@ Here is how providers.json should look for the agent:
         }
       ]
     },
-    "amazon-bedrock": {
-      "apiKeyEnv": "AMAZON_BEDROCK_API_KEY"
-    }
   }
 }
 ```
 
-And here is how the cordis.patch.yaml should look for the agent:
+And here is how the cordis.patch.yml should look for the agent:
 
 ```yaml
 # Your patch layer for this dsh profile, applied after every bundle layer:
@@ -224,8 +219,6 @@ And here is how the cordis.patch.yaml should look for the agent:
             name: claude-opus-5-5
           - id: anthropic/claude-sonnet-5
             name: claude-sonnet-5
-      amazon-bedrock:
-        apiKeyEnv: AMAZON_BEDROCK_API_KEY
 - id: agent-default-model
   name: "@deepseek-ai/dsh-agent-default-model"
   config:
