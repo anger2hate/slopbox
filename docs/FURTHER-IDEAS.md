@@ -31,7 +31,7 @@ runner.
 - **Routing table by model id doesn't need to be baked into the image.** Under
   the Option A router, the guard needs a model→provider map; if it can read the
   repo's config/patch, that map lives where the models are already declared
-  (`relay.patch.yml`), not duplicated in a guard-only file that must be kept in
+  (`slopbox.patch.yml`), not duplicated in a guard-only file that must be kept in
   sync.
 - **Less runner-mediated state.** Every `SLOPBOX_*` env var is a small failure
   mode (ordering, quoting, drift). Fewer of them means fewer places for the
@@ -59,7 +59,7 @@ runner.
 
 Promising, with guardrails. Likely shape: mount the repo **read-only** into the
 guard, have the guard read `.slopbox/config.yml` (and possibly
-`relay.patch.yml`) directly, and keep the runner's role to only the parts that
+`slopbox.patch.yml`) directly, and keep the runner's role to only the parts that
 genuinely can't be derived from config (secret forwarding, proxy-token
 generation). Enforce `:ro` and treat "guard must never write to the project" as
 a hard invariant to test.
@@ -149,7 +149,7 @@ real secrets never cross into the agent.
 
 - [ ] Idea 1: confirm the guard mounts the repo **read-only**, and define what
       "guard must never write to the project" looks like as a test.
-- [ ] Idea 1: decide whether the guard reads `relay.patch.yml` for the routing
+- [ ] Idea 1: decide whether the guard reads `slopbox.patch.yml` for the routing
       map directly, or whether the runner still hands it over as env.
 - [ ] Idea 2: settle **execution context** — where whitelisted commands run and
       how their toolchain + secrets are provisioned (the biggest unknown).

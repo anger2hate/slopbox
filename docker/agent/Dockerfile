@@ -28,10 +28,9 @@ RUN mkdir -p ${DSH_HOME}/profiles/web \
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
-COPY relay.patch.yml /usr/local/etc/dsh-relay.patch.yml
+COPY slopbox.patch.yml /usr/local/etc/slopbox.patch.yml
 
-
-EXPOSE 3090
+EXPOSE 3080
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

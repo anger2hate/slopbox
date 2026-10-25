@@ -16,7 +16,7 @@ services:
       DEEPINFRA_API_KEY: ${SLOPBOX_PROXY_KEY}
 
     ports:
-      - "127.0.0.1::3090"
+      - "127.0.0.1::3080"
 
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/.dsh:/root/.dsh

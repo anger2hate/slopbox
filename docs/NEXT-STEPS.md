@@ -24,7 +24,7 @@ entirely around that one-key-fits-all shape:
   `GUARD_CREDENTIAL_REF` constant) — whose value is the proxy token.
 - The compose file hardcodes a single `UPSTREAM_API_KEY` and a single
   `UPSTREAM_TARGET` (DeepInfra).
-- The `relay.patch.yml` lists one storage-style base URL (`baseURL: http://guard:3000`)
+- The `slopbox.patch.yml` lists one storage-style base URL (`baseURL: http://guard:3000`)
   shared by every model under the provider.
 
 Both work streams are about generalizing this single-provider, key-swap-only
@@ -119,7 +119,7 @@ signal for the guard to pick the upstream:
 - The guard inspects the **requested model id** (e.g. `deepseek-ai/...`,
   `anthropic/claude-...`, `google/gemini-...`) and, via a model→provider map,
   selects the matching base URL and credential.
-- The `relay.patch.yml` already lists every model under named providers, so the
+- The `slopbox.patch.yml` already lists every model under named providers, so the
   model id is a stable routing key that already exists in the request path.
 
 Pros: one token stays sufficient; no per-provider keys leak to the agent; the
@@ -161,7 +161,7 @@ vice versa, can be expressed without reworking everything.
    inspect the model id → consult the route/credential tables → forward to the
    right target with the right key. This is the same seam the MCP work (stream
    1) will also extend, so the two streams converge here.
-5. **`relay.patch.yml`** — keep the single `baseURL: http://guard:3000` for all
+5. **`slopbox.patch.yml`** — keep the single `baseURL: http://guard:3000` for all
    providers (the guard becomes the router), and make sure each provider lists
    its models so the guard's map stays derivable from one source of truth.
 

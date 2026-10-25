@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, RELAY_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
@@ -57,7 +57,7 @@ export async function start({path = '.', logs = false} = {}) {
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
   const host = await hostPort(opts)
   if (!host) {
-    errNoRelayPort(SERVICE, compose)
+    errNoAgentPort(SERVICE, compose)
     process.exitCode = 1
     return
   }
@@ -78,9 +78,9 @@ export async function start({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Print the reason the relay port was never published, plus the command to diagnose it.
-function errNoRelayPort(service, compose) {
-  err(`up: the container is up but port ${RELAY_PORT} is not published.`)
+// Print the reason the agent port was never published, plus the command to diagnose it.
+function errNoAgentPort(service, compose) {
+  err(`up: the container is up but port ${AGENT_PORT} is not published.`)
   err(`    check: ${compose} ps && ${compose} logs ${service}`)
 }
 
