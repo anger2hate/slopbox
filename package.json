@@ -13,7 +13,8 @@
   },
   "imports": {
     "#eslint/*": "./eslint/*",
-    "#runner/*": "./runner/*"
+    "#runner/*": "./runner/*",
+    "#test/*": "./test/*"
   },
   "license": "MIT",
   "dependencies": {

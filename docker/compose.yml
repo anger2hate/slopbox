@@ -10,10 +10,10 @@ services:
 
     environment:
       # The fake proxy token, injected straight into the agent's process env so
-      # the credential-ref (apiKeyEnv: DEEPINFRA_API_KEY) resolves from "env"
+      # the credential-ref (apiKeyEnv: SLOPBOX_PROXY_KEY) resolves from "env"
       # (the highest-precedence source in dsh-credentials-local) — no reliance on
       # the seeded refs file loading in time or at all.
-      DEEPINFRA_API_KEY: ${SLOPBOX_PROXY_KEY}
+      SLOPBOX_PROXY_KEY: ${SLOPBOX_PROXY_KEY}
 
     ports:
       - "127.0.0.1::3080"
@@ -32,8 +32,8 @@ services:
 
   # The trusted credential-swapping gateway. The agent reaches its model
   # through this service with only a fake proxy key; the guard validates it and
-  # substitutes the real upstream key before forwarding. The real key never
-  # reaches the agent container.
+  # substitutes the real upstream key before forwarding. The real keys never
+  # reach the agent container.
   guard:
     build:
       context: ./guard/.
@@ -41,10 +41,16 @@ services:
     environment:
       # The fake key the agent authenticates with (generated per box at seed).
       PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
-      # The real upstream key the guard swaps in (injected from the host, never
-      # written into the box).
-      UPSTREAM_API_KEY: ${SLOPBOX_UPSTREAM_KEY}
-      UPSTREAM_TARGET: ${SLOPBOX_UPSTREAM_TARGET:-https://api.deepinfra.com/v1/openai}
+      # The real upstream credentials, base64url JSON of the master credentials
+      # object, injected from the host (never written into the box). The guard
+      # reads each provider's key out of this by its apiKeyEnv ref.
+      DSH_CREDENTIALS: ${SLOPBOX_DSH_CREDENTIALS}
+
+    volumes:
+      # The per-box routing table (provider -> real baseURL + apiKeyEnv ref),
+      # mounted read-only — it holds real upstream URLs, so it is never baked
+      # into the guard image, and the guard gets no other access to the box.
+      - ${SLOPBOX_PATH}/.slopbox/.dsh/providers.json:/usr/local/guard/providers.json:ro
 
     expose:
       - "3000"

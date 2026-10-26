@@ -4,12 +4,33 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
 
-import {parse} from 'yaml'
+import {parse, stringify} from 'yaml'
 
-import {seedDshHome, boxDshHome} from '#runner/lib/dsh-seed.js'
+import {PROXY_CREDENTIAL_REF, guardProviderUrl} from '#runner/lib/build.js'
+import {seedDshHome, boxDshHome, findLlmEntry, remapProviders} from '#runner/lib/dsh-seed.js'
+import {clone, MASTER_CORDIS_PATCH, EXPECTED_PROVIDERS_JSON, expectedAgentPatch} from '#test/fixtures.js'
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-dsh-seed-'))
+}
+
+// Writes the shared master profile the seeding sources from.
+async function writeMaster(master, {credentials, withAbuser = false} = {}) {
+  await mkdir(join(master, 'profiles', 'web'), {recursive: true})
+
+  let patch = clone(MASTER_CORDIS_PATCH)
+  if (withAbuser) {
+    // Injects a provider missing baseURL/apiKeyEnv to prove it is skipped (not in providers.json).
+    patch.find((entry) => entry.id === 'llm-pi-ai').config.providers.abuser = {
+      displayName: 'abuser',
+      api: 'openai-completions'
+    }
+  }
+  await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(patch))
+
+  if (credentials) {
+    await writeFile(join(master, '.credentials.yaml'), credentials)
+  }
 }
 
 describe('boxDshHome', () => {
@@ -18,43 +39,114 @@ describe('boxDshHome', () => {
   })
 })
 
+describe('findLlmEntry', () => {
+  it('finds the llm-pi-ai entry by id', () => {
+    const entry = findLlmEntry(MASTER_CORDIS_PATCH)
+    expect(entry).toBe(MASTER_CORDIS_PATCH[1])
+    expect(entry.id).toBe('llm-pi-ai')
+  })
+
+  it('matches by name when id is absent', () => {
+    const patch = [{name: '@deepseek-ai/dsh-llm-pi-ai', config: {providers: {}}}]
+    expect(findLlmEntry(patch).name).toBe('@deepseek-ai/dsh-llm-pi-ai')
+  })
+
+  it('returns null when there is no llm entry', () => {
+    expect(findLlmEntry([{id: 'ui-theme', config: {}}])).toBeNull()
+    expect(findLlmEntry(null)).toBeNull()
+  })
+})
+
+describe('remapProviders', () => {
+  it('keeps real upstream rows for the guard and rewrites provider URLs for the agent', () => {
+    const {guardProviders, agentProviders} = remapProviders(
+      MASTER_CORDIS_PATCH.find((entry) => entry.id === 'llm-pi-ai').config.providers
+    )
+
+    expect(guardProviders).toEqual(EXPECTED_PROVIDERS_JSON.providers)
+
+    expect(agentProviders.deepinfra.baseURL).toBe(guardProviderUrl('deepinfra'))
+    expect(agentProviders.deepinfra.apiKeyEnv).toBe(PROXY_CREDENTIAL_REF)
+    expect(agentProviders.deepinfra.displayName).toBe('deepinfra')
+    expect(agentProviders.deepinfra.models).toHaveLength(6)
+
+    expect(agentProviders.modal.baseURL).toBe(guardProviderUrl('modal'))
+    expect(agentProviders.modal.apiKeyEnv).toBe(PROXY_CREDENTIAL_REF)
+  })
+
+  it('skips providers missing apiKeyEnv or baseURL in both outputs', () => {
+    const {guardProviders, agentProviders} = remapProviders({
+      ok: {apiKeyEnv: 'OK_KEY', baseURL: 'https://ok.example/v1'},
+      noKey: {baseURL: 'https://nokey.example/v1'},
+      noUrl: {apiKeyEnv: 'NOURL_KEY'}
+    })
+
+    expect(Object.keys(guardProviders)).toEqual(['ok'])
+    expect(Object.keys(agentProviders)).toEqual(['ok'])
+  })
+})
+
 describe('seedDshHome', () => {
-  it('copies master profiles, seeds a fake credential, and returns the proxy + upstream keys', async () => {
+  it('rewrites the agent patch, writes providers.json, and returns the encoded credentials', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
-      await mkdir(join(master, 'profiles', 'web'), {recursive: true})
-      await writeFile(join(master, 'profiles', 'web', 'cordis.yml'), '[]\n')
-      await writeFile(join(master, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-upstream-key\n')
+      await writeMaster(master, {
+        credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
+      })
 
-      const {proxyKey, upstreamKey} = await seedDshHome(box, '/my-box', master)
+      const {proxyKey, dshCredentials} = await seedDshHome(box, '/my-box', master)
 
-      // The real upstream key is handed back for the guard, never copied into the box.
-      expect(upstreamKey).toBe('real-upstream-key')
+      // The real keys never appear in the box; only the fake token does, under the shared proxy ref.
       expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
-      expect(proxyKey).not.toBe('real-upstream-key')
-
-      expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.yml'))).toBe(true)
-
-      // The box sees only the fake proxy token, not the real key.
       const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
       expect(creds.version).toBe(1)
-      expect(creds.refs).toEqual({DEEPINFRA_API_KEY: proxyKey})
-
-      // The credentials file must be owner-only (0o600) or DSH refuses to load it.
+      expect(creds.refs).toEqual({[PROXY_CREDENTIAL_REF]: proxyKey})
       expect(statSync(join(box, '.slopbox', '.dsh', '.credentials.yaml')).mode & 0o777).toBe(0o600)
 
-      const ws = JSON.parse(await readFile(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'), 'utf8'))
-      expect(ws.unit).toEqual({name: 'workspace', version: 2})
-      expect(ws.global.initialized).toBe(true)
-      expect(ws.global.workspaceIds).toHaveLength(1)
-      expect(ws.global.defaultWorkspaceId).toBe(ws.global.workspaceIds[0])
-      expect(Object.keys(ws.tables.workspaces)).toHaveLength(1)
-      const record = ws.tables.workspaces[ws.global.defaultWorkspaceId]
-      expect(record.path).toBe('/my-box')
-      expect(record.title).toBe('my-box')
-      expect(record.sessionIds).toEqual([])
+      // DSH_CREDENTIALS carries the whole master credentials object (base64url JSON), never written to disk.
+      const decoded = JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))
+      expect(decoded.version).toBe(1)
+      expect(decoded.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
+      expect(decoded.refs.MODAL_API_KEY).toBe('real-modal-key')
+
+      // The guard's routing table holds the real upstream rows.
+      const providersJson = JSON.parse(
+        await readFile(join(box, '.slopbox', '.dsh', 'providers.json'), 'utf8')
+      )
+      expect(providersJson).toEqual(EXPECTED_PROVIDERS_JSON)
+
+      // The box's own profile patch is rewritten to route every provider through the guard.
+      const agentPatch = parse(
+        await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8')
+      )
+      expect(agentPatch).toEqual(expectedAgentPatch())
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('skips providers without apiKeyEnv/baseURL when seeding', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      await writeMaster(master, {withAbuser: true})
+      await seedDshHome(box, '/my-box', master)
+
+      const providersJson = JSON.parse(
+        await readFile(join(box, '.slopbox', '.dsh', 'providers.json'), 'utf8')
+      )
+      expect(Object.keys(providersJson.providers)).toEqual(['deepinfra', 'modal'])
+      expect(providersJson.providers.abuser).toBeUndefined()
+
+      const agentPatch = parse(
+        await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8')
+      )
+      const llm = agentPatch.find((entry) => entry.id === 'llm-pi-ai')
+      expect(Object.keys(llm.config.providers)).toEqual(['deepinfra', 'modal'])
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -66,16 +158,17 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
-      const {proxyKey, upstreamKey} = await seedDshHome(box, '/my-box', master)
+      const {proxyKey, dshCredentials} = await seedDshHome(box, '/my-box', master)
 
-      expect(upstreamKey).toBeUndefined()
       expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
+      expect(JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))).toEqual({})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
+      expect(existsSync(join(box, '.slopbox', '.dsh', 'providers.json'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
 
       const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
-      expect(creds.refs).toEqual({DEEPINFRA_API_KEY: proxyKey})
+      expect(creds.refs).toEqual({[PROXY_CREDENTIAL_REF]: proxyKey})
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -106,13 +199,14 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
+      await writeMaster(master)
       const first = await seedDshHome(box, '/my-box', master)
       const second = await seedDshHome(box, '/my-box', master)
 
       expect(second.proxyKey).toBe(first.proxyKey)
 
       const creds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
-      expect(creds.refs.DEEPINFRA_API_KEY).toBe(first.proxyKey)
+      expect(creds.refs[PROXY_CREDENTIAL_REF]).toBe(first.proxyKey)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

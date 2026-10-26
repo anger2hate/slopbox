@@ -1,6 +1,13 @@
 import {describe, expect, it} from 'vitest'
 
-import {GUARD_BASE_URL, GUARD_CREDENTIAL_REF, generateProxyToken, buildFakeCredentials} from '#runner/lib/build.js'
+import {
+  GUARD_BASE_URL,
+  PROXY_CREDENTIAL_REF,
+  buildProxyCredentials,
+  encodeCredentials,
+  generateProxyToken,
+  guardProviderUrl
+} from '#runner/lib/build.js'
 
 describe('generateProxyToken', () => {
   it('returns a URL-safe token and a fresh value each call', () => {
@@ -13,26 +20,42 @@ describe('generateProxyToken', () => {
   })
 })
 
-describe('buildFakeCredentials', () => {
-  it('buries the proxy token under the default credential ref', () => {
+describe('buildProxyCredentials', () => {
+  it('buries the proxy token under the shared proxy ref', () => {
     const token = generateProxyToken()
-    expect(buildFakeCredentials(token)).toEqual({
+    expect(buildProxyCredentials(token)).toEqual({
       version: 1,
-      refs: {[GUARD_CREDENTIAL_REF]: token}
+      refs: {[PROXY_CREDENTIAL_REF]: token}
     })
   })
 
   it('honours an explicit ref name', () => {
     const token = generateProxyToken()
-    expect(buildFakeCredentials(token, 'OPENAI_API_KEY')).toEqual({
+    expect(buildProxyCredentials(token, 'OTHER_KEY')).toEqual({
       version: 1,
-      refs: {OPENAI_API_KEY: token}
+      refs: {OTHER_KEY: token}
     })
   })
 })
 
-describe('GUARD_BASE_URL', () => {
+describe('encodeCredentials', () => {
+  it('round-trips a credentials object through base64url JSON', () => {
+    const credentials = {version: 1, refs: {DEEPINFRA_API_KEY: 'secret'}}
+    const decoded = JSON.parse(Buffer.from(encodeCredentials(credentials), 'base64url').toString('utf8'))
+    expect(decoded).toEqual(credentials)
+  })
+
+  it('encodes an empty object when given nothing', () => {
+    expect(JSON.parse(Buffer.from(encodeCredentials(), 'base64url').toString('utf8'))).toEqual({})
+  })
+})
+
+describe('GUARD_BASE_URL / guardProviderUrl', () => {
   it('points at the guard service in the compose network', () => {
     expect(GUARD_BASE_URL).toBe('http://guard:3000')
+  })
+
+  it('builds a per-provider proxy URL from the guard base', () => {
+    expect(guardProviderUrl('deepinfra')).toBe('http://guard:3000/api/providers/deepinfra')
   })
 })

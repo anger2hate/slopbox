@@ -21,12 +21,13 @@ export async function start({path = '.', logs = false} = {}) {
   // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
   const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 
-  const {proxyKey, upstreamKey} = await seedDshHome(box, workdir, dshHomeMaster)
+  const {proxyKey, dshCredentials} = await seedDshHome(box, workdir, dshHomeMaster)
 
-  if (!upstreamKey) {
-    out('  ! no upstream model key found in the master credentials — the guard will')
-    out('  ! start but fail upstream calls. Set it (e.g. refs.DEEPINFRA_API_KEY) in')
-    out(`  ! ${dshHomeMaster}/.credentials.yaml or export SLOPBOX_UPSTREAM_KEY.`)
+  const masterRefs = JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))?.refs ?? {}
+  if (Object.keys(masterRefs).length === 0) {
+    out('  ! no upstream model keys found in the master credentials — the guard will')
+    out('  ! start but fail upstream calls. Set refs (e.g. refs.DEEPINFRA_API_KEY) in')
+    out(`  ! ${dshHomeMaster}/.credentials.yaml before starting.`)
   }
 
   out(`starting agent on ${box}`)
@@ -46,9 +47,10 @@ export async function start({path = '.', logs = false} = {}) {
     SLOPBOX_MODE: mode,
     SLOPBOX_MOUNT: mount,
     SLOPBOX_WORKDIR: workdir,
-    // Guard wiring: the fake key the agent presents and the real key the guard swaps in; an explicit env var wins.
+    /* Guard wiring: the fake key the agent presents (and the guard validates) plus the real
+       upstream credentials the guard swaps in; an explicit env var wins for each. */
     SLOPBOX_PROXY_KEY: process.env.SLOPBOX_PROXY_KEY || proxyKey,
-    SLOPBOX_UPSTREAM_KEY: process.env.SLOPBOX_UPSTREAM_KEY || upstreamKey || ''
+    SLOPBOX_DSH_CREDENTIALS: process.env.SLOPBOX_DSH_CREDENTIALS || dshCredentials
   }
   const opts = {env, project}
 
