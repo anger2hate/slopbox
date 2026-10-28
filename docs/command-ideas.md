@@ -2,15 +2,15 @@
 
 ### Direct interaction with `agent` / `guard`
 
-### `slopbox agent|guard exec "<command>"`
+### `slopbox exec agent|guard "<command>"`
 
-Executes the given `command` on either the `agent` or `guard`. Should run similar to `docker exec`.
+Executes the given `command` on either the `agent` or `guard`. Should use `docker exec` .
 
-### `slopbox agent|guard shell "<shell>"`
+### `slopbox shell agent|guard `
 
-Get the given `shell` on either the `agent` or `guard`. Should run similar to `docker exec -it`.
+Get the given `shell` on either the `agent` or `guard`. Should use similar to `docker exec -it`.
 
-### `slopbox agent|guard logs`
+### `slopbox logs agent|guard`
 
 Should give logs on either `agent` or `guard`.
 
@@ -18,8 +18,8 @@ Should give logs on either `agent` or `guard`.
 
 Should be similar to `docker compose logs` if that's a thing.
 
-### `slopbox agent online|offline`
+### `slopbox network on|off`
 
-Whether the `agent` has direct network access.
+Whether the `agent` has direct network egress.
 
 
