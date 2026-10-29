@@ -1,4 +1,12 @@
 
+networks:
+  # A fixed-subnet internal network so the guard has a stable IP the agent can
+  # point its DNS server at (guard runs the DNS forwarder/logger on :53).
+  proxy-net:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
 services:
   agent:
     build:
@@ -8,12 +16,21 @@ services:
         # (see docker/agent/Dockerfile) and used as the mount target below.
         WORKDIR: ${SLOPBOX_WORKDIR:-/slopbox}
 
+    networks:
+      - proxy-net
+
     environment:
       # The fake proxy token, injected straight into the agent's process env so
       # the credential-ref (apiKeyEnv: SLOPBOX_PROXY_KEY) resolves from "env"
       # (the highest-precedence source in dsh-credentials-local) — no reliance on
       # the seeded refs file loading in time or at all.
       SLOPBOX_PROXY_KEY: ${SLOPBOX_PROXY_KEY}
+
+    # Force the agent to resolve DNS through the guard (for domain logging).
+    # A single entry means Docker replaces /etc/resolv.conf outright, so every
+    # query the agent makes is observed by the guard's DNS forwarder.
+    dns:
+      - 172.30.0.10
 
     ports:
       - "127.0.0.1::3080"
@@ -38,6 +55,10 @@ services:
     build:
       context: ./guard/.
 
+    networks:
+      proxy-net:
+        ipv4_address: 172.30.0.10
+
     environment:
       # The fake key the agent authenticates with (generated per box at seed).
       PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
@@ -45,14 +66,22 @@ services:
       # object, injected from the host (never written into the box). The guard
       # reads each provider's key out of this by its apiKeyEnv ref.
       DSH_CREDENTIALS: ${SLOPBOX_DSH_CREDENTIALS}
+      # Where audit logs (dns.log, and later conn.log) are written; mounted
+      # below so they persist on the host at <box>/.slopbox/logs.
+      GUARD_LOG_DIR: /usr/local/guard/logs
 
     volumes:
       # The per-box routing table (provider -> real baseURL + apiKeyEnv ref),
       # mounted read-only — it holds real upstream URLs, so it is never baked
       # into the guard image, and the guard gets no other access to the box.
       - ${SLOPBOX_PATH}/.slopbox/.dsh/providers.json:/usr/local/guard/providers.json:ro
+      # Durable audit logs, writable by the guard and persisted on the host so
+      # they outlive the containers (readable even when the stack is down).
+      - ${SLOPBOX_PATH}/.slopbox/logs:/usr/local/guard/logs
 
     expose:
       - "3000"
+      - "53/udp"
+      - "53/tcp"
 
     init: true
