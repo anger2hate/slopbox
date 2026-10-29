@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url'
 import express from 'express'
 import {createProxyMiddleware} from 'http-proxy-middleware'
 import 'dotenv/config'
+import './dns-server.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
