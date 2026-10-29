@@ -6,3 +6,8 @@
     compression: gzip
     compressionLevel: 1
     compressionThresholdBytes: 1024
+
+# Disable Session-log upload for official DeepSeek API requests from the start.
+- id: session-log-deepseek
+  config:
+    enabled: false

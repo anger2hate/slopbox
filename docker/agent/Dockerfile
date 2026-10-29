@@ -22,6 +22,9 @@ RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
 # Run as root to allow docker in docker.
 ENV DSH_HOME=/root/.dsh
 
+# Disable session telemetry (any non-empty value opts out).
+ENV DSH_TELEMETRY_DISABLED=1
+
 RUN mkdir -p ${DSH_HOME}/profiles/web \
  && chmod 700 ${DSH_HOME}
 
