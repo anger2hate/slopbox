@@ -23,12 +23,21 @@ We need a somewhat flexible endpoint schema that can express:
 ```yaml
 guard:
   proxies:
-    - jira:
-      host_endpoint: api.jira.com
-      auth: 'authorization'
-      credentials_path: ./config/prod.json
-    - slack:
+    jira:
+      auth: 
+        type: 'header'
+        header: 'Authorization'
+        prefix: 'Bearer'
+      credentials:
+        path: ./config/prod.json
+    slack:
       host_endpoint: api.slack.com
-      auth: 'authorization-bearer'
-      credentials_path: ./.env
+      auth: 
+        type: 'header'
+        header: 'Authorization'
+        prefix: 'Bearer'
+      credentials:
+        path: ./.env
+        key: SLACK_API_KEY
 ```
+
