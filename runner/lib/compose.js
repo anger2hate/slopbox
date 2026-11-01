@@ -12,6 +12,29 @@ export const AGENT_PORT = 3080
 // Every box's compose project name starts with this prefix (see projectName).
 const PROJECT_PREFIX = 'slopbox_'
 
+// The guard's stable address on the box's proxy-net (always the .10 host of that subnet).
+export const GUARD_IP_SUFFIX = 10
+
+/*
+ * Derives a unique, deterministic /24 subnet for a box from its normalized path
+ * (the same input projectName() hashes). Each box gets its own 172.<x>.0.0/24 so
+ * multiple boxes can run side by side without Docker complaining that a fixed pool
+ * overlaps ("invalid pool request: Pool overlaps with other one on this address
+ * space"). The guard's IP is still stable (172.<x>.0.10) so the agent's `dns:`
+ * forcing the guard as its resolver keeps working for DNS logging.
+ */
+export function proxySubnet(box) {
+  const digest = createHash('sha256').update(box).digest()
+  // Map one byte to 16..31 (the 172.16/12 private range) so the third octet is always a valid RFC1918 address and distinct from Docker's own bridge pools.
+  const octet = 16 + (digest[0] % 16)
+  return `172.${octet}.0.0/24`
+}
+
+// The guard's per-box IP, the .10 host of the subnet proxySubnet() derives.
+export function guardIp(box) {
+  return proxySubnet(box).replace(/\.0\/24$/, `.${GUARD_IP_SUFFIX}`)
+}
+
 // `slopbox list` matches this shape so it only reports box stacks, never unrelated projects.
 export const PROJECT_NAME_PATTERN = /^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/
 

@@ -1,6 +1,32 @@
 import {describe, expect, it} from 'vitest'
 
-import {extractToken, waitForToken} from '#runner/lib/compose.js'
+import {extractToken, waitForToken, proxySubnet, guardIp} from '#runner/lib/compose.js'
+
+describe('proxySubnet', () => {
+  it('is deterministic for the same box path', () => {
+    expect(proxySubnet('/data')).toBe(proxySubnet('/data'))
+  })
+
+  it('derives distinct subnets for distinct box paths', () => {
+    expect(proxySubnet('/data')).not.toBe(proxySubnet('/other'))
+  })
+
+  it('stays within the 172.16/12 private range as a /24', () => {
+    for (const box of ['/data', '/home/u/repo', '/var/lib/box']) {
+      const subnet = proxySubnet(box)
+      const octet = Number(subnet.split('.')[1])
+      expect(subnet).toMatch(/^172\.\d+\.0\.0\/24$/)
+      expect(octet).toBeGreaterThanOrEqual(16)
+      expect(octet).toBeLessThanOrEqual(31)
+    }
+  })
+})
+
+describe('guardIp', () => {
+  it('is the .10 host of the derived subnet', () => {
+    expect(guardIp('/data')).toBe(proxySubnet('/data').replace(/\.0\/24$/, '.10'))
+  })
+})
 
 describe('extractToken', () => {
   it('pulls the token out of a dsh web: URL line', () => {

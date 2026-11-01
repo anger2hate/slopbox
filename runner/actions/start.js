@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, proxySubnet, guardIp, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
@@ -38,7 +38,9 @@ export async function start({path = '.', logs = false} = {}) {
   }
 
   const project = projectName(box)
-  // The full compose prefix for hints, so they work when pasted from any directory.
+  // The box's unique subnet (so multiple boxes never collide on a hard-coded pool); the guard stays at a stable .10 address on it, which the agent's `dns:` entry points at so the guard keeps observing DNS (domain logging).
+  const subnet = proxySubnet(box)
+  // Full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
   const env = {
     ...process.env,
@@ -47,6 +49,8 @@ export async function start({path = '.', logs = false} = {}) {
     SLOPBOX_MODE: mode,
     SLOPBOX_MOUNT: mount,
     SLOPBOX_WORKDIR: workdir,
+    SLOPBOX_SUBNET: subnet,
+    SLOPBOX_GUARD_IP: guardIp(box),
     /* Guard wiring: the fake key the agent presents (and the guard validates) plus the real
        upstream credentials the guard swaps in; an explicit env var wins for each. */
     SLOPBOX_PROXY_KEY: process.env.SLOPBOX_PROXY_KEY || proxyKey,
