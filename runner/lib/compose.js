@@ -16,18 +16,25 @@ const PROJECT_PREFIX = 'slopbox_'
 export const GUARD_IP_SUFFIX = 10
 
 /*
- * Derives a unique, deterministic /24 subnet for a box from its normalized path
- * (the same input projectName() hashes). Each box gets its own 172.<x>.0.0/24 so
- * multiple boxes can run side by side without Docker complaining that a fixed pool
- * overlaps ("invalid pool request: Pool overlaps with other one on this address
- * space"). The guard's IP is still stable (172.<x>.0.10) so the agent's `dns:`
- * forcing the guard as its resolver keeps working for DNS logging.
+ * Derives a deterministic /24 subnet for a box from its normalized path (the same
+ * input projectName() hashes). The subnet is spread across the 10.0.0.0/8 private
+ * range (65,536 /24s) and mapped by a 16-bit slice of the SHA-256 digest, so two
+ * distinct box paths collide only with ~2^-16 probability — vastly better than the
+ * earlier 16-bucket mapping, while staying deterministic so a box reuses its subnet
+ * across restarts and never strands a network. The guard's IP is still stable
+ * (10.x.y.10) so the agent's `dns:` forcing the guard as its resolver keeps working
+ * for DNS logging. Residual risk: another tool on the host could already own a
+ * 10.x.y.0/24 network, or two boxes could hash the same slice; both are vanishingly
+ * unlikely but not impossible.
  */
 export function proxySubnet(box) {
   const digest = createHash('sha256').update(box).digest()
-  // Map one byte to 16..31 (the 172.16/12 private range) so the third octet is always a valid RFC1918 address and distinct from Docker's own bridge pools.
-  const octet = 16 + (digest[0] % 16)
-  return `172.${octet}.0.0/24`
+  // Two digest bytes → an offset in [0, 65536). Byte 0 supplies the third octet, byte 1 the fourth.
+  const third = digest[0]
+  const fourth = digest[1]
+  // Skip the near-universal 10.0.0.0/24 (Docker's own swarms/networks often start there).
+  const [o3, o4] = third === 0 && fourth === 0 ? [0, 1] : [third, fourth]
+  return `10.${o3}.${o4}.0/24`
 }
 
 // The guard's per-box IP, the .10 host of the subnet proxySubnet() derives.

@@ -11,14 +11,28 @@ describe('proxySubnet', () => {
     expect(proxySubnet('/data')).not.toBe(proxySubnet('/other'))
   })
 
-  it('stays within the 172.16/12 private range as a /24', () => {
-    for (const box of ['/data', '/home/u/repo', '/var/lib/box']) {
+  it('spreads subnets across 10.0.0.0/8 and stays in RFC1918 space', () => {
+    for (const box of ['/data', '/home/u/repo', '/var/lib/box', '/tmp/x', '/srv/www']) {
       const subnet = proxySubnet(box)
-      const octet = Number(subnet.split('.')[1])
-      expect(subnet).toMatch(/^172\.\d+\.0\.0\/24$/)
-      expect(octet).toBeGreaterThanOrEqual(16)
-      expect(octet).toBeLessThanOrEqual(31)
+      expect(subnet).toMatch(/^10\.\d{1,3}\.\d{1,3}\.0\/24$/)
+      const [a, b, c] = subnet.split('.').map(Number)
+      expect(a).toBe(10)
+      expect(b).toBeGreaterThanOrEqual(0)
+      expect(b).toBeLessThanOrEqual(255)
+      expect(c).toBeGreaterThanOrEqual(0)
+      expect(c).toBeLessThanOrEqual(255)
+      // Never 10.0.0.0/24 (reserved near Docker's own swarm allocations).
+      expect(subnet).not.toBe('10.0.0.0/24')
     }
+  })
+
+  it('collisions stay rare for a modest box population', () => {
+    // Over 65,536 /24s, 50 distinct paths collide with only ~1.9% probability; this locks the intended sparsity (best-effort, not a hard guarantee).
+    const seen = new Set()
+    for (let i = 0; i < 50; i++) {
+      seen.add(proxySubnet(`/box-${i}`))
+    }
+    expect(seen.size).toBe(50)
   })
 })
 
