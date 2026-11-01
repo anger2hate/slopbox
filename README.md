@@ -170,6 +170,9 @@ mode: dir | repo          # optional — default: auto-detect from the path
 
 runtime: node:22          # optional — image/runtime hint for the agent
 
+# network:                # optional — override the auto-derived subnet (planned)
+#   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict
+
 mount:
   read_only: false        # expose the directory without write access
   ignore: []              # paths the agent cannot read
@@ -178,6 +181,13 @@ mount:
 # proxy:
 #   allow: []
 ```
+
+> **Networking note (planned).** Each box's internal network is derived
+> deterministically from its path, so boxes work side by side without
+> configuration. This is best-effort: in rare cases the derived subnet can
+> collide with another network on the host. A future `network.subnet` override
+> will let you pin an explicit subnet in `config.yml` to resolve such a conflict
+> yourself.
 
 **Defaults are safe and zero-config.** If there is no `config.yml`, the agent
 gets the directory (dir mode) or a clone (repo mode), with sensible defaults.

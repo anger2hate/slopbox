@@ -26,6 +26,13 @@ export const GUARD_IP_SUFFIX = 10
  * for DNS logging. Residual risk: another tool on the host could already own a
  * 10.x.y.0/24 network, or two boxes could hash the same slice; both are vanishingly
  * unlikely but not impossible.
+ *
+ * TODO(network-override): allow pinning the subnet in .slopbox/config.yml (e.g. a
+ * `network.subnet` key) so the default "just works" out of the box, but a user can
+ * override it when the derived subnet collides with an existing network or another
+ * box. The override must flow through start.js (readConfig) into SLOPBOX_SUBNET /
+ * SLOPBOX_GUARD_IP, and the guard IP should stay the .10 host of whatever subnet is
+ * chosen. See README ".slopbox/config.yml".
  */
 export function proxySubnet(box) {
   const digest = createHash('sha256').update(box).digest()
