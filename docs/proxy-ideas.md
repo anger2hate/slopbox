@@ -17,7 +17,7 @@ We need a somewhat flexible endpoint schema that can express:
     * Where on the host machine (the machine running slopbox) are the API credentials located.
         * Ability to sepcifcy ".env", ".json" to locate the "credential".
         * Ability to write custom JS to generate the "credential".
-    * The guard will have to pull these credentials on `slopbox start` to proxy requests.
+    * The guard will have to pull these credentials on `slopbox up` to proxy requests.
 
 
 ```yaml

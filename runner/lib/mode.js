@@ -79,7 +79,7 @@ export async function ensureRepoClone(box) {
   if (existsSync(join(clone, '.git'))) return clone
   if (existsSync(clone)) {
     throw new Error(
-      `${clone} exists but is not a git clone. Remove it and re-run slopbox start.`
+      `${clone} exists but is not a git clone. Remove it and re-run slopbox up.`
     )
   }
 

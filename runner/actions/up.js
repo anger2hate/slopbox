@@ -1,14 +1,14 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, proxySubnet, guardIp, up, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, proxySubnet, guardIp, up as upStack, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
 import {err, out} from '#runner/util/logger.js'
 
 // Resolve the box, build/start its agent stack, then print the GUI URL.
-export async function start({path = '.', logs = false} = {}) {
+export async function up({path = '.', logs = false} = {}) {
   const box = resolvePath(path)
   if (!isDirectory(box)) {
     throw new Error(`slopbox: no directory at ${box}`)
@@ -58,7 +58,7 @@ export async function start({path = '.', logs = false} = {}) {
   }
   const opts = {env, project}
 
-  await up(opts)
+  await upStack(opts)
 
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
   const host = await hostPort(opts)
@@ -102,5 +102,5 @@ function outUrlSection(host, token, compose, service) {
   }
   out()
   out(`  logs     : ${compose} logs -f ${service}   (Ctrl-C keeps it running)`)
-  out(`  stop     : ${compose} down`)
+  out(`  down     : ${compose} down`)
 }

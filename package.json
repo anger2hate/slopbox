@@ -9,7 +9,7 @@
   "scripts": {
     "lint": "eslint .",
     "test": "vitest run",
-    "start": "node bin/slopbox.js start"
+    "start": "node bin/slopbox.js up"
   },
   "imports": {
     "#eslint/*": "./eslint/*",

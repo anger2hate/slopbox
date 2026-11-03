@@ -7,7 +7,7 @@ that can read it, reason about it, and work on it — without giving that agent
 access to the rest of your machine, your credentials, or your API keys.
 
 ```sh
-cd /data && slopbox start
+cd /data && slopbox up
 ```
 
 That's it. No config, no flags, no Docker knowledge required. For the common
@@ -31,7 +31,7 @@ cases, `slopbox` is a one-liner.
 **Expose a folder to an agent (no code):**
 
 ```sh
-slopbox start --path /data
+slopbox up --path /data
 ```
 
 `slopbox` detects that `/data` is a plain directory (not a git repository) and
@@ -40,7 +40,7 @@ starts an agent with access to *only* that directory.
 **Run an agent on a code repository:**
 
 ```sh
-slopbox start --path ~/my-repo
+slopbox up --path ~/my-repo
 ```
 
 `slopbox` sees a git repository, so it gives the agent a **clone** of the repo
@@ -66,22 +66,22 @@ The mode is chosen automatically from the path you give. You never pass a
 The mode is decided by **one thing only**: is there a `.git` **directly inside
 the path you pointed `slopbox` at?**
 
-- `slopbox start --path /data` → no `.git` → **dir mode**.
-- `slopbox start --path ~/repo` → `.git` is right there → **repo mode**.
-- `slopbox start --path ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **dir mode**.
+- `slopbox up --path /data` → no `.git` → **dir mode**.
+- `slopbox up --path ~/repo` → `.git` is right there → **repo mode**.
+- `slopbox up --path ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **dir mode**.
 
 `slopbox` never walks up the tree to look for a repository. This is deliberate:
 the directory you name is the exact boundary of what gets exposed. If you want
-the whole repo, point at the repo root (`slopbox start --path ~/repo`).
+the whole repo, point at the repo root (`slopbox up --path ~/repo`).
 
 Every session prints which mode was chosen and exactly what got mounted, so
 there is no ambiguity about what the agent can reach:
 
 ```
-slopbox start --path /data
+slopbox up --path /data
   → dir mode — mounting /data directly (read + write)
 
-slopbox start --path ~/repo
+slopbox up --path ~/repo
   → repo mode — working on a clone at ~/repo/.slopbox/agent-repo
 ```
 
@@ -93,8 +93,8 @@ slopbox start --path ~/repo
 working directory; every verb that takes a path takes it as `--path`:
 
 ```sh
-slopbox start           # start the agent (resume if one already exists)
-slopbox stop            # stop the agent
+slopbox up           # start the agent (resume if one already exists)
+slopbox down         # tear down the agent
 slopbox status          # show the session, mode, mounted scope, and config
 slopbox logs            # tail the agent's output
 slopbox clear  [scope]  # remove the agent and all slopbox state for the box
@@ -103,7 +103,7 @@ slopbox list            # list all boxes on this machine
 ```
 
 ```sh
-slopbox start --path /data   # any verb: target a box outside the current directory
+slopbox up --path /data   # any verb: target a box outside the current directory
 ```
 
 `slopbox list` shows running boxes as a table (`NAME`, `STATUS`, `DISK`, and
@@ -144,7 +144,7 @@ your configuration. In dir mode there is no agent clone, so
 
 ### One path → one agent
 
-A box is keyed by the path you gave. Run `slopbox start --path /data` again and
+A box is keyed by the path you gave. Run `slopbox up --path /data` again and
 you get the *same* agent back, resumed — not a new one. `slopbox list` shows
 every box on the machine; `slopbox clear` removes one for good.
 

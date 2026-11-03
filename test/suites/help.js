@@ -9,8 +9,8 @@ function buildProgram() {
   program
     .name('slopbox')
     .description('Give a folder to a sandboxed dsh agent.')
-  program.command('start').description('start the agent')
-  program.command('stop').description('stop the agent')
+  program.command('up').description('start the agent')
+  program.command('down').description('tear down the agent')
   return program
 }
 
@@ -34,9 +34,9 @@ describe('showHelp', () => {
   })
 
   it('prints the named command\'s help', () => {
-    showHelp('start', buildProgram())
+    showHelp('up', buildProgram())
 
-    expect(lines.join('\n')).toContain('slopbox start')
+    expect(lines.join('\n')).toContain('slopbox up')
     expect(lines.join('\n')).toContain('start the agent')
   })
 

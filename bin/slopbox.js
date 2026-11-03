@@ -2,8 +2,8 @@
 
 import {Command} from 'commander'
 
-import {start} from '#runner/actions/start.js'
-import {stop} from '#runner/actions/stop.js'
+import {up} from '#runner/actions/up.js'
+import {down} from '#runner/actions/down.js'
 import {list} from '#runner/actions/list.js'
 import {clear} from '#runner/actions/clear.js'
 import {status} from '#runner/actions/status.js'
@@ -29,12 +29,12 @@ function buildProgram() {
     })
 
   program
-    .command('start')
+    .command('up')
     .description('start the agent (resume if one already exists)')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .option('--logs', 'follow the agent\'s output after the URL prints')
     .allowExcessArguments(false)
-    .action(start)
+    .action(up)
 
   program
     .command('status')
@@ -44,11 +44,11 @@ function buildProgram() {
     .action(status)
 
   program
-    .command('stop')
-    .description('stop the agent')
+    .command('down')
+    .description('tear down the agent')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .allowExcessArguments(false)
-    .action(stop)
+    .action(down)
 
   program
     .command('clear')
