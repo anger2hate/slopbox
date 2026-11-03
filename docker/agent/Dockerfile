@@ -10,9 +10,10 @@ RUN apt-get update && apt-get install -y curl \
     && rm get-docker.sh \
     && rm -rf /var/lib/apt/lists/*
 
-# Install prereqs for dsh.
+# Install prereqs for dsh, plus iproute2 (for `ip route replace` in entrypoint.sh
+# to pin the default route to the guard).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git \
+ && apt-get install -y --no-install-recommends ca-certificates git iproute2 \
  && rm -rf /var/lib/apt/lists/*
 
 # Install dsh.
