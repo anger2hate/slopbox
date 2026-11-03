@@ -1,5 +1,4 @@
 networks:
-  # Per-box internal network; see docker/README.md for details.
   proxy-net:
     ipam:
       config:
@@ -18,7 +17,6 @@ services:
     environment:
       SLOPBOX_PROXY_KEY: ${SLOPBOX_PROXY_KEY}
 
-    # Route the agent's DNS through the guard; see docker/README.md.
     dns:
       - ${SLOPBOX_GUARD_IP}
 
@@ -37,7 +35,6 @@ services:
     depends_on:
       - guard
 
-  # The credential-swapping gateway; see docker/README.md for details.
   guard:
     build:
       context: ./guard/.

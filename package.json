@@ -7,7 +7,7 @@
     "slopbox": "./bin/slopbox.js"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint --fix .",
     "lint:yaml-duplicates": "node bin/lint-yaml-duplicates.js",
     "test": "vitest run",
     "start": "node bin/slopbox.js up"
