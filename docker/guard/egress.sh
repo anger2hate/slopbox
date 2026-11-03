@@ -25,6 +25,14 @@ REDSOCKS_PORT=${REDSOCKS_PORT:-12345}
 # The guard own address on proxy-net (the agent gateway); exclude it so the guard
 # DNS/HTTP services are not captured.
 GUARD_IP=${GUARD_IP:?GUARD_IP must be set (the guard proxy-net address)}
+# The guard's other global address (guard-egress); inbound UI-relay/public-port
+# traffic arrives here, so it must be exempt from REDIRECT too. Derived from the
+# interfaces because guard-egress uses Docker DHCP (no fixed IP).
+GUARD_EGRESS_IP=$(ip -4 -o addr show scope global \
+  | awk '{print $4}' \
+  | grep -v "^${GUARD_IP}/" \
+  | head -n1 \
+  | cut -d/ -f1)
 
 log() {
   echo "egress: $*"
@@ -55,7 +63,10 @@ EOF
 iptables -t nat -N REDSOCKS 2>/dev/null || iptables -t nat -F REDSOCKS
 
 # Exempt the guard own listener traffic and loopback, then capture transit TCP.
+# Exempt both of the guard's own addresses (proxy-net + guard-egress) so its own
+# services (DNS :53, HTTP :3000, UI relay :3080) are never redirected into redsocks.
 iptables -t nat -A REDSOCKS -d ${GUARD_IP} -j RETURN
+[ -n "${GUARD_EGRESS_IP}" ] && iptables -t nat -A REDSOCKS -d ${GUARD_EGRESS_IP} -j RETURN
 iptables -t nat -A REDSOCKS -i lo -j RETURN
 # SYN-only: established flows are handled by conntrack, so we skip re-matching
 # every packet of a connection redsocks already owns.
@@ -68,7 +79,7 @@ iptables -t nat -C PREROUTING -j REDSOCKS 2>/dev/null || iptables -t nat -A PRER
 # container's init (tini) reaps it cleanly and we avoid redsocks' double-fork that
 # can race on the listen bind.
 redsocks -c /usr/local/guard/redsocks.conf &
-log "started redsocks on :${REDSOCKS_PORT}; redirecting transit TCP (guard ${GUARD_IP} + loopback exempt)"
+log "started redsocks on :${REDSOCKS_PORT}; redirecting transit TCP (guard ${GUARD_IP}/${GUARD_EGRESS_IP} + loopback exempt)"
 
-# Hand off to the normal guard startup (dns-server + proxy + socks5) as PID 1.
+# Hand off to the normal guard startup (dns-server + proxy + socks5 + ui-relay) as PID 1.
 exec "$@"

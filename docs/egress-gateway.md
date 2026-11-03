@@ -101,6 +101,11 @@ Notes:
 - Guard gains `cap_add: NET_ADMIN` (for iptables/REDIRECT) and the ability to
   run the redirect rules. Add `redsocks` (and `iptables`) to the guard image.
 - Expose the redsocks listen port on the guard.
+- Publish the agent's dsh UI through the guard. Docker will not publish a port
+  through the `internal` `proxy-net`, so the UI port (`127.0.0.1::3080`) moves to
+  the guard's `guard-egress` leg and a relay (`docker/guard/ui-relay.js`) forwards
+  it to the agent over `proxy-net`. The REDIRECT rules exempt the guard's own
+  `guard-egress` address so this inbound traffic is not captured.
 
 ### 2. Guard image/setup (`docker/guard/`)
 

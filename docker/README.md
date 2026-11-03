@@ -68,6 +68,12 @@ loopback `:1080`), which performs the real outbound dial over the `guard-egress`
 network. The agent's own services (DNS `:53`, HTTP `:3000`) and loopback are
 exempt from that redirect; each proxied connection is logged to `conn.log`.
 
+The guard also **publishes the agent's dsh UI** to the host (`ports:
+127.0.0.1::3080`). Docker will not publish ports through the internal `proxy-net`,
+so the UI port lives on the guard's `guard-egress` leg, and [`ui-relay.js`](guard/ui-relay.js)
+relays the bytes to the agent over `proxy-net`. `egress.sh` exempts the guard's own
+`guard-egress` address from the REDIRECT so this inbound traffic is not captured.
+
 ### environment
 
 - `PROXY_API_KEY`: the fake key the agent authenticates with (generated per box at seed).

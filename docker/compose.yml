@@ -30,9 +30,6 @@ services:
     dns:
       - ${SLOPBOX_GUARD_IP}
 
-    ports:
-      - "127.0.0.1::3080"
-
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/.dsh:/root/.dsh
       - "${SLOPBOX_MOUNT}:${SLOPBOX_WORKDIR}"
@@ -57,6 +54,10 @@ services:
     # NET_ADMIN lets the guard install the iptables REDIRECT rules that funnel the agent's egress into redsocks (see docs/egress-gateway.md).
     cap_add:
       - NET_ADMIN
+
+    # The agent's dsh UI publishes here (guard-egress leg): Docker can't publish through the internal proxy-net, so the guard's ui-relay forwards to the agent.
+    ports:
+      - "127.0.0.1::3080"
 
     environment:
       PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
