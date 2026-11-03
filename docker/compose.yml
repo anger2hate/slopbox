@@ -9,7 +9,7 @@ networks:
   proxy-net:
     ipam:
       config:
-        - subnet: ${SLOPBOX_SUBNET:-172.30.0.0/24}
+        - subnet: ${SLOPBOX_SUBNET}
 
 services:
   agent:
@@ -18,7 +18,7 @@ services:
       args:
         # The box's own directory name, baked into the image's WORKDIR
         # (see docker/agent/Dockerfile) and used as the mount target below.
-        WORKDIR: ${SLOPBOX_WORKDIR:-/slopbox}
+        WORKDIR: ${SLOPBOX_WORKDIR}
 
     networks:
       - proxy-net
@@ -35,14 +35,14 @@ services:
     # query the agent makes is observed by the guard's DNS forwarder. The address
     # is the guard's per-box IP (SLOPBOX_GUARD_IP), derived from the box subnet.
     dns:
-      - ${SLOPBOX_GUARD_IP:-172.30.0.10}
+      - ${SLOPBOX_GUARD_IP}
 
     ports:
       - "127.0.0.1::3080"
 
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/.dsh:/root/.dsh
-      - "${SLOPBOX_MOUNT:-/slopbox}:${SLOPBOX_WORKDIR:-/slopbox}"
+      - "${SLOPBOX_MOUNT}:${SLOPBOX_WORKDIR}"
 
     privileged: true
     stdin_open: true
@@ -62,7 +62,7 @@ services:
 
     networks:
       proxy-net:
-        ipv4_address: ${SLOPBOX_GUARD_IP:-172.30.0.10}
+        ipv4_address: ${SLOPBOX_GUARD_IP}
 
     environment:
       # The fake key the agent authenticates with (generated per box at seed).
