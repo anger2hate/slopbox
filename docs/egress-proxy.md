@@ -1,5 +1,10 @@
 # Egress Proxy
 
+> **Status:** egress is implemented with **Option B** (transparent proxy — DNS
+> forwarder + iptables `REDIRECT` + `redsocks`). The actual wiring and rationale
+> live in [`egress-gateway.md`](egress-gateway.md); this file keeps the
+> options/tradeoff analysis below for reference.
+
 ## Threat model
 
 The `agent` container is **untrusted**: it runs arbitrary (possibly adversarial)
@@ -51,14 +56,19 @@ agent ──(outbound TCP)──> guard egress ──> internet
 
 Because the agent's sensitive calls (chat, inference) already go through a
 service the guard offers, the broker/chokepoint model already exists. Egress
-proxying is just one more broker service — not a transparent iptables rebuild.
+proxying is just one more broker service.
 
-This is an **explicit-proxy / broker** model, not transparent proxying:
+> Note: this section originally described egress as an *explicit-proxy* only, but
+> the implementation chose **Option B** — a transparent proxy via
+> `iptables REDIRECT` + `redsocks` — so the guard *is* an iptables+NAT chokepoint
+> for arbitrary TCP. The broker model below still applies to sensitive calls;
+> egress is handled by Option B. See
+> [`egress-gateway.md`](egress-gateway.md).
 
-- Agent has no default route to the outside.
+- Agent has no default route to the outside; its pinned gateway is the guard.
 - Agent can reach guard only (one controlled hop).
 - Guard authenticates/whitelists, attaches its keys, forwards, returns results.
-- No iptables, no `NET_ADMIN`, no DNAT, no shared namespace.
+- Egress: guard runs `NET_ADMIN` + `redsocks` + `iptables` (Option B).
 
 ### Agent hardening checklist
 
@@ -100,6 +110,12 @@ DNS **forwarder** (real answers, not hijack) that logs domain names:
 - Pro: genuinely protocol-agnostic, logs `dest_ip:dest_port` for everything.
 - Con: more setup — `redsocks` + `iptables` + `NET_ADMIN` on guard; domain↔IP
   mapping is best-effort (CDNs, many-domains-per-IP make it non-1:1).
+
+> Implementation note: `redsocks` is a transparent-to-**SOCKS** redirector — after
+> recovering the original destination via `SO_ORIGINAL_DST`, it forwards the
+> connection to a proxy rather than dialing directly. The guard therefore runs its
+> own loopback SOCKS5 server (`socks5.js`) that performs the actual outbound dial
+> (`connect` events land in `conn.log`).
 
 Logging tradeoff:
 

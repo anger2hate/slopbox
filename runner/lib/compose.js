@@ -15,6 +15,9 @@ const PROJECT_PREFIX = 'slopbox_'
 // The guard's stable address on the box's proxy-net (always the .10 host of that subnet).
 export const GUARD_IP_SUFFIX = 10
 
+// The agent's static address on the box's proxy-net (the .2 host; .1 is Docker's bridge gateway).
+export const AGENT_IP_SUFFIX = 2
+
 /*
  * Derives a deterministic /24 subnet for a box from its normalized path (the same
  * input projectName() hashes). The subnet is spread across the 10.0.0.0/8 private
@@ -47,6 +50,11 @@ export function proxySubnet(box) {
 // The guard's per-box IP, the .10 host of the subnet proxySubnet() derives.
 export function guardIp(box) {
   return proxySubnet(box).replace(/\.0\/24$/, `.${GUARD_IP_SUFFIX}`)
+}
+
+// The agent's per-box IP, the .2 host of the subnet; statically assigned so its default route pins to the guard, closing the direct-internet hole (see egress-gateway.md).
+export function agentIp(box) {
+  return proxySubnet(box).replace(/\.0\/24$/, `.${AGENT_IP_SUFFIX}`)
 }
 
 // `slopbox list` matches this shape so it only reports box stacks, never unrelated projects.

@@ -4,12 +4,22 @@ Notes for the settings in [`compose.yml`](compose.yml).
 
 ## networks.proxy-net
 
-A per-box internal network so the guard has a stable IP the agent can point its
-DNS server at (guard runs the DNS forwarder/logger on `:53`). The subnet is **not**
-hard-coded: the runner derives a unique `172.<x>.0.0/24` per box (from the box path)
+A per-box **internal** network so the guard has a stable IP the agent can point its
+DNS server at (guard runs the DNS forwarder/logger on `:53`). `internal: true` means
+there is no bridge-NAT default route to the host/internet — the agent's only path out
+is its pinned gateway (the guard), which is the whole point of the egress gateway
+(see [`../docs/egress-gateway.md`](../docs/egress-gateway.md)). The subnet is **not**
+hard-coded: the runner derives a unique `10.<x>.<y>.0/24` per box (from the box path)
 and passes it as `SLOPBOX_SUBNET`, so multiple boxes can run side by side without
 Docker failing on an overlapping pool ("invalid pool request: Pool overlaps with
 other one on this address space").
+
+## networks.guard-egress
+
+A second, **non-internal** bridge attached to the guard only. The guard is trusted
+and must keep its own outbound path: its DNS upstream, the SOCKS5 server's dial of
+the real destination (fed by redsocks), and the model-provider upstream calls all
+egress over this leg (the internal `proxy-net` has no internet route by design).
 
 ## services.agent
 
@@ -32,11 +42,31 @@ entry means Docker replaces `/etc/resolv.conf` outright, so every query the agen
 makes is observed by the guard's DNS forwarder. The address is the guard's per-box
 IP (`SLOPBOX_GUARD_IP`), derived from the box subnet.
 
+### networks.proxy-net (static IP + pinned route)
+
+The agent is assigned a static IP (`SLOPBOX_AGENT_IP`, the `.2` host of the box
+subnet). Because `proxy-net` is `internal`, the bridge has no NAT route out, and
+`entrypoint.sh` pins the agent's default route to the guard (`ip route replace
+default via ${SLOPBOX_GUARD_IP}`), so every connection the agent dials is sent to
+the guard. Together these close the direct-internet hole: the only way out is
+through the guard. (Compose has no per-service `gateway` key, so the route is set
+in the entrypoint rather than in `compose.yml`.)
+
 ## services.guard
 
 The trusted credential-swapping gateway. The agent reaches its model through this
 service with only a fake proxy key; the guard validates it and substitutes the real
 upstream key before forwarding. The real keys never reach the agent container.
+
+The guard is also the **egress chokepoint** (Option B transparent proxy, see
+[`../docs/egress-gateway.md`](../docs/egress-gateway.md)): it holds `cap_add:
+NET_ADMIN` so its `egress.sh` startup script can install an iptables `REDIRECT`
+(`nat/PREROUTING`) that funnels the agent's transit TCP into `redsocks` (exposed
+on `:12345`). `redsocks` is a transparent-to-SOCKS redirector, so it hands each
+recovered connection to the guard's own SOCKS5 server ([`socks5.js`](guard/socks5.js),
+loopback `:1080`), which performs the real outbound dial over the `guard-egress`
+network. The agent's own services (DNS `:53`, HTTP `:3000`) and loopback are
+exempt from that redirect; each proxied connection is logged to `conn.log`.
 
 ### environment
 

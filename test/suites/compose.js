@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {extractToken, waitForToken, proxySubnet, guardIp} from '#runner/lib/compose.js'
+import {extractToken, waitForToken, proxySubnet, guardIp, agentIp} from '#runner/lib/compose.js'
 
 describe('proxySubnet', () => {
   it('is deterministic for the same box path', () => {
@@ -39,6 +39,18 @@ describe('proxySubnet', () => {
 describe('guardIp', () => {
   it('is the .10 host of the derived subnet', () => {
     expect(guardIp('/data')).toBe(proxySubnet('/data').replace(/\.0\/24$/, '.10'))
+  })
+})
+
+describe('agentIp', () => {
+  it('is the .2 host of the derived subnet (guard is .10)', () => {
+    expect(agentIp('/data')).toBe(proxySubnet('/data').replace(/\.0\/24$/, '.2'))
+  })
+
+  it('stays distinct from the guard IP on the same subnet', () => {
+    for (const box of ['/data', '/home/u/repo', '/srv/www']) {
+      expect(agentIp(box)).not.toBe(guardIp(box))
+    }
   })
 })
 

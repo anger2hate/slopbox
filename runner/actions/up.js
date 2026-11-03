@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, proxySubnet, guardIp, up as upStack, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, proxySubnet, guardIp, agentIp, up as upStack, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
@@ -51,6 +51,7 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_WORKDIR: workdir,
     SLOPBOX_SUBNET: subnet,
     SLOPBOX_GUARD_IP: guardIp(box),
+    SLOPBOX_AGENT_IP: agentIp(box),
     /* Guard wiring: the fake key the agent presents (and the guard validates) plus the real
        upstream credentials the guard swaps in; an explicit env var wins for each. */
     SLOPBOX_PROXY_KEY: process.env.SLOPBOX_PROXY_KEY || proxyKey,
