@@ -2,19 +2,21 @@
 #
 # Agent entrypoint: start the DinD daemon, then dsh.
 #
-# Egress gateway note (see docs/egress-gateway.md): the agent is untrusted and
-# must reach the internet only through the guard. compose.yml assigns this
-# container a static IP with `gateway: ${SLOPBOX_GUARD_IP}`, and here we
-# defensively re-pin the default route to the guard so a stray/competing route
-# from the DinD daemon can't re-open a direct path.
+# Egress note (see docs/egress-gateway.md): the agent is untrusted and must reach
+# the internet only through the guard. The default route is pinned here rather
+# than in compose.yml (compose has no per-service `gateway` key). The guard runs a
+# NAT router (see docker/guard/egress.sh), so every outbound flow the agent dials
+# — including inner DinD containers egressing through this namespace — is
+# forwarded, rewritten and logged by the guard.
 
 set -eu
 
 mount -o remount,rw /sys/fs/cgroup 2>/dev/null || true
 
-# Enforce the guard as the sole default gateway (belt-and-suspenders on top of
-# compose's `gateway`). Best-effort: a missing `ip` or an already-correct route
-# must not stop the container.
+# Enforce the guard as the sole default gateway. Best-effort: a missing `ip` or
+# an already-correct route must not stop the container. (proxy-net is internal,
+# so the bridge's own .1 gateway is a dead end anyway — this route is what makes
+# the guard the real exit.)
 if [ -n "${SLOPBOX_GUARD_IP:-}" ]; then
   ip route replace default via "${SLOPBOX_GUARD_IP}" 2>/dev/null || true
 fi

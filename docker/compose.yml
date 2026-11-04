@@ -6,7 +6,7 @@ networks:
       config:
         - subnet: ${SLOPBOX_SUBNET}
 
-  # guard-egress: the guard is trusted and keeps its own outbound path (DNS upstream, redsocks re-dial, model-provider calls) over this normal NAT'd bridge, guard-only.
+  # guard-egress: the guard is trusted and keeps its own outbound path (DNS upstream, forwarded agent egress, model-provider calls) over this normal NAT'd bridge, guard-only.
   guard-egress:
     driver: bridge
 
@@ -51,9 +51,13 @@ services:
         ipv4_address: ${SLOPBOX_GUARD_IP}
       guard-egress: {}
 
-    # NET_ADMIN lets the guard install the iptables REDIRECT rules that funnel the agent's egress into redsocks (see docs/egress-gateway.md).
+    # NET_ADMIN lets the guard install the FORWARD/NAT rules that route the agent's egress.
     cap_add:
       - NET_ADMIN
+
+    # ip_forward is netns-scoped and raised by Docker from the host side here; a non-privileged container's /proc/sys is read-only so NET_ADMIN alone cannot set it (egress.sh verifies it is on at startup).
+    sysctls:
+      - net.ipv4.ip_forward=1
 
     # The agent's dsh UI publishes here (guard-egress leg): Docker can't publish through the internal proxy-net, so the guard's ui-relay forwards to the agent.
     ports:
@@ -63,7 +67,7 @@ services:
       PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
       DSH_CREDENTIALS: ${SLOPBOX_DSH_CREDENTIALS}
       GUARD_LOG_DIR: /usr/local/guard/logs
-      # the guard's own proxy-net IP, used by egress.sh to exempt its own listeners from REDIRECT
+      # the guard's own proxy-net IP, used by egress.sh to discover its internal interface
       GUARD_IP: ${SLOPBOX_GUARD_IP}
 
     volumes:
@@ -74,7 +78,5 @@ services:
       - "3000"
       - "53/udp"
       - "53/tcp"
-      # redsocks transparent-proxy listen port (REDIRECT target)
-      - "12345"
 
     init: true

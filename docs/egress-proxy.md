@@ -1,8 +1,10 @@
 # Egress Proxy
 
-> **Status:** egress is implemented with **Option B** (transparent proxy — DNS
-> forwarder + iptables `REDIRECT` + `redsocks`). The actual wiring and rationale
-> live in [`egress-gateway.md`](egress-gateway.md); this file keeps the
+> **Status:** egress is implemented with **router (NAT) mode** — the guard is a
+> NAT router (FORWARD + MASQUERADE) plus a DNS forwarder. The actual wiring and
+> rationale live in [`egress-gateway.md`](egress-gateway.md). The earlier
+> "Option B" (transparent proxy — DNS forwarder + `iptables REDIRECT` +
+> `redsocks` + a loopback SOCKS5 server) was superseded; this file keeps the
 > options/tradeoff analysis below for reference.
 
 ## Threat model
@@ -58,17 +60,18 @@ Because the agent's sensitive calls (chat, inference) already go through a
 service the guard offers, the broker/chokepoint model already exists. Egress
 proxying is just one more broker service.
 
-> Note: this section originally described egress as an *explicit-proxy* only, but
-> the implementation chose **Option B** — a transparent proxy via
-> `iptables REDIRECT` + `redsocks` — so the guard *is* an iptables+NAT chokepoint
-> for arbitrary TCP. The broker model below still applies to sensitive calls;
-> egress is handled by Option B. See
+> Note: this section originally described egress as an *explicit-proxy* only.
+> The implementation is **router (NAT) mode**: the guard runs `NET_ADMIN` +
+> `ip_forward` + FORWARD/MASQUERADE and is a packet-level chokepoint for all IP
+> traffic, with a destination blocklist. The broker model below still applies to
+> sensitive calls; transparent TCP egress is handled at the packet level. See
 > [`egress-gateway.md`](egress-gateway.md).
 
 - Agent has no default route to the outside; its pinned gateway is the guard.
 - Agent can reach guard only (one controlled hop).
 - Guard authenticates/whitelists, attaches its keys, forwards, returns results.
-- Egress: guard runs `NET_ADMIN` + `redsocks` + `iptables` (Option B).
+- Egress: guard runs `NET_ADMIN` + `ip_forward` + FORWARD/MASQUERADE (router
+  mode) with a destination blocklist and DNS forced through the forwarder.
 
 ### Agent hardening checklist
 
@@ -98,24 +101,26 @@ land on the guard, which parses the TLS ClientHello to recover the destination.
 See the [corrected DNS responder](#corrected-dns-responder) and
 [SNI proxy](#sni-proxy) below.
 
-### Option B — Transparent proxy (all TCP)
+### Option B — Transparent proxy (all TCP) — superseded
 
 If the agent needs arbitrary TCP (not just HTTPS), the DNS hijack alone cannot
 work: hijacking to a single IP erases the real destination, and only
 TLS/HTTP carry a recoverable destination string in-band.
 
-Option B uses `redsocks` + `iptables` DNAT/REDIRECT inside the guard, plus a
-DNS **forwarder** (real answers, not hijack) that logs domain names:
+The original Option B used `redsocks` + `iptables` DNAT/REDIRECT inside the
+guard, plus a DNS **forwarder** (real answers, not hijack) that logs domain
+names:
 
 - Pro: genuinely protocol-agnostic, logs `dest_ip:dest_port` for everything.
 - Con: more setup — `redsocks` + `iptables` + `NET_ADMIN` on guard; domain↔IP
   mapping is best-effort (CDNs, many-domains-per-IP make it non-1:1).
 
-> Implementation note: `redsocks` is a transparent-to-**SOCKS** redirector — after
-> recovering the original destination via `SO_ORIGINAL_DST`, it forwards the
-> connection to a proxy rather than dialing directly. The guard therefore runs its
-> own loopback SOCKS5 server (`socks5.js`) that performs the actual outbound dial
-> (`connect` events land in `conn.log`).
+> Superseded: the implementation now uses **router (NAT) mode** instead (see
+> [`egress-gateway.md`](egress-gateway.md)) — kernel `FORWARD` + `MASQUERADE`
+> with a destination blocklist and `conntrack -E` flow logging. This drops the
+> user-space `redsocks` + SOCKS5 relay (and its failure modes) and, unlike Option
+> B, forwards UDP and ICMP too. The original transparent-proxy description is kept
+> here only as a historical tradeoff reference.
 
 Logging tradeoff:
 

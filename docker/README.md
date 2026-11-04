@@ -17,9 +17,9 @@ other one on this address space").
 ## networks.guard-egress
 
 A second, **non-internal** bridge attached to the guard only. The guard is trusted
-and must keep its own outbound path: its DNS upstream, the SOCKS5 server's dial of
-the real destination (fed by redsocks), and the model-provider upstream calls all
-egress over this leg (the internal `proxy-net` has no internet route by design).
+and must keep its own outbound path: its DNS upstream, the forwarded (MASQUERADEd)
+agent egress, and the model-provider upstream calls all egress over this leg (the
+internal `proxy-net` has no internet route by design).
 
 ## services.agent
 
@@ -58,21 +58,21 @@ The trusted credential-swapping gateway. The agent reaches its model through thi
 service with only a fake proxy key; the guard validates it and substitutes the real
 upstream key before forwarding. The real keys never reach the agent container.
 
-The guard is also the **egress chokepoint** (Option B transparent proxy, see
+The guard is also the **egress chokepoint** (router/NAT mode, see
 [`../docs/egress-gateway.md`](../docs/egress-gateway.md)): it holds `cap_add:
-NET_ADMIN` so its `egress.sh` startup script can install an iptables `REDIRECT`
-(`nat/PREROUTING`) that funnels the agent's transit TCP into `redsocks` (exposed
-on `:12345`). `redsocks` is a transparent-to-SOCKS redirector, so it hands each
-recovered connection to the guard's own SOCKS5 server ([`socks5.js`](guard/socks5.js),
-loopback `:1080`), which performs the real outbound dial over the `guard-egress`
-network. The agent's own services (DNS `:53`, HTTP `:3000`) and loopback are
-exempt from that redirect; each proxied connection is logged to `conn.log`.
+NET_ADMIN` so its `egress.sh` startup script can enable `ip_forward` and install
+FORWARD + MASQUERADE rules. The guard forwards the agent's transit traffic out of
+`guard-egress` while NATing its source; a FORWARD REJECT blocklist keeps the
+untrusted agent away from cloud metadata/link-local/loopback, and DNS is dropped
+so the agent cannot bypass the guard's DNS forwarder. Flow records stream from
+`conntrack -E` into `conn.log` (via `egress-log.sh`).
 
 The guard also **publishes the agent's dsh UI** to the host (`ports:
 127.0.0.1::3080`). Docker will not publish ports through the internal `proxy-net`,
-so the UI port lives on the guard's `guard-egress` leg, and [`ui-relay.js`](guard/ui-relay.js)
-relays the bytes to the agent over `proxy-net`. `egress.sh` exempts the guard's own
-`guard-egress` address from the REDIRECT so this inbound traffic is not captured.
+so the UI port lives on the guard's `guard-egress` leg, and
+[`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `proxy-net`.
+This inbound (locally delivered) UI traffic is never matched by the FORWARD rules,
+so it is not NATed or logged as egress.
 
 ### environment
 

@@ -6,24 +6,66 @@ Route **all** of the `agent` container's internet egress through the `guard`,
 making the guard the agent's default gateway and the single chokepoint for
 outbound traffic.
 
-This is implemented with **Option B** from [`egress-proxy.md`](egress-proxy.md):
-a DNS **forwarder** (real answers) plus `iptables` `REDIRECT` plus `redsocks` —
-protocol-agnostic, so *arbitrary TCP* (not just HTTPS) flows through the guard.
+This is implemented as a **router (NAT) mode**: the guard is a Layer-3 NAT
+router for the agent's traffic, plus a DNS **forwarder** (real answers, logs
+domain names). There is no user-space proxy in the data path — redsocks and the
+SOCKS5 relay were dropped in favour of kernel forwarding, which is simpler,
+handles *all* IP traffic (not just TCP), and removes the failure modes of a
+user-space relay.
 
-Model/API calls stay on the explicit key-swapping broker for now. "SSL
-termination on the guard / transparent model calls" is a separate, later
-milestone.
+Model/API calls stay on the explicit key-swapping broker (`guard:3000`) — the
+guard forwards those with the real upstream key. "SSL termination on the guard /
+transparent model calls" remains a separate, later milestone.
 
-## Current state
+## Architecture: guard as NAT router
 
-- `docker/compose.yml` puts both services on one `proxy-net` and points the
-  agent's `dns` at the guard (`${SLOPBOX_GUARD_IP}`). The network is **not**
-  `internal`, so the agent currently has a **direct route to the internet** —
-  that is the hole this feature closes.
-- `docker/guard/dns-server.js` is already a cooperative DNS **forwarder**
-  (returns real answers, logs domains) — exactly the prerequisite for Option B,
-  with a comment that "traffic hijack + IP-capture is a later phase."
-- `docker/agent/entrypoint.sh` runs `dockerd` (Docker-in-Docker), then `dsh`.
+```
+                     proxy-net (internal)          guard-egress
+agent ──────┐
+            │  default route → guard (.10)
+            ▼
+          guard  ── ip_forward=1 ──────────────────────────► internet
+                     FORWARD (blocklist + DNS-drop + ACCEPT)
+                     POSTROUTING MASQUERADE
+            ▲
+            │  DNS (real answers, logged)
+guard dns-server.js (forwarder)
+```
+
+The pieces:
+
+- The agent's default route is pinned to the guard (in `agent/entrypoint.sh`);
+  `proxy-net` is `internal`, so the agent has no direct route out.
+- The guard enables `ip_forward`, accepts the transit traffic in FORWARD, and
+  MASQUERADEs it out `guard-egress` — exactly how a home router NATs a LAN.
+- A destination **blocklist** (FORWARD REJECT rules) keeps the untrusted agent
+  away from cloud metadata / link-local / loopback.
+- DNS is **dropped** in FORWARD so the agent cannot resolve via a public
+  resolver and bypass the `dns-server.js` domain logger; the only DNS path is
+  the forwarder.
+- Flow records are streamed from `conntrack -E` into `conn.log` (via
+  `egress-log.sh` / `egress-log.js`), rather than `-j LOG` into the host kernel
+  ring buffer, which the container cannot read and which would carry no domain
+  name anyway.
+
+### Why router mode, not a transparent user-space proxy (the earlier "Option B")
+
+Option B (`iptables REDIRECT` + `redsocks` + a loopback SOCKS5 server) put the
+guard in the *connection* path — it terminated the agent's TCP, recovered the
+destination via `SO_ORIGINAL_DST`, and re-dialed it in user space. That worked,
+but:
+
+- it only captured TCP (UDP egress other than DNS, and ICMP, were silently
+  dropped),
+- it introduced a user-space relay that had to be bug-free (a duplicated write
+  corrupted every proxied byte; a runaway self-dial cascade DoS'd the guard),
+- it added two extra processes and a second language in the data path.
+
+Router mode moves the chokepoint from the connection to the packet: simpler,
+faster, and protocol-agnostic. The tradeoff is that the guard now sees only
+IP/port flow records, not application bytes or the domain — domain attribution
+comes from the DNS forwarder (`dns.log`) correlated against the resolved IP,
+which is "best-effort" (CDNs, many-domains-per-IP).
 
 ## Threat model
 
@@ -34,103 +76,66 @@ invariant:
 > The agent must never read the guard's secrets, and must never reach the open
 > network except through the guard.
 
-Egress proxying is one service the guard provides, secondary to being a secrets
+Egress routing is one service the guard provides, secondary to being a secrets
 vault (see [`egress-proxy.md`](egress-proxy.md) for the full isolation-axes
-table). Only filesystem/pid/socket sharing actually leaks secrets; sharing the
-*network* namespace / routing through the guard does not.
-
-## Approach: transparent proxy (Option B)
-
-The full, protocol-agnostic chain:
-
-```
-DNS (forwarder, real answers → agent learns real IP)
-  → agent dials real IP:port
-  → iptables REDIRECT in guard → redsocks (reads SO_ORIGINAL_DST)
-  → redsocks dials real dest out of guard → internet
-```
-
-### Why not DNS hijack + SNI proxy (Option A)
-
-Option A lies in DNS (every A record → guard IP) and recovers the destination
-from the TLS `ClientHello` SNI. That only works for **HTTPS/TLS**: plain TCP has
-no in-band destination, so it cannot be routed. Since the requirement is "all
-internet traffic," Option A is insufficient.
-
-### What each piece does
-
-- **DNS forwarder** (already in `dns-server.js`): returns **real** answers. This
-  is required — hijacking would erase the destination IP for non-TLS traffic.
-- **`iptables` REDIRECT**: intercepts the packet and rewrites its destination to
-  a local listen port inside the guard's namespace.
-- **`redsocks`**: a transparent-proxy daemon that, per intercepted connection,
-  recovers the *original* destination via `getsockopt(SO_ORIGINAL_DST)`
-  (preserved by the REDIRECT + conntrack), dials that real destination **out of
-  the guard**, and relays bytes. This is the piece that makes iptables REDIRECT
-  work for arbitrary TCP — it is effectively "transparent SOCKS."
-
-So the correct tool for "all traffic" is: **DNS forwarder (real answers) +
-iptables REDIRECT + redsocks.** No DNS hijack, no SNI parsing.
+table). Only filesystem/pid/socket sharing actually leaks secrets; routing the
+network through the guard does not.
 
 ## DinD (Docker-in-Docker) inner-container egress
 
-The agent runs `dockerd` as a **separate** daemon (not the host daemon). Its
-inner containers live in that inner daemon's own bridge, a separate network
-namespace — but their internet-bound traffic **egresses through the agent's own
-namespace** on the way out. Because that egress is what we route through the
-guard, inner-container traffic is by default also pulled through the guard.
-
-Notes:
+The agent runs `dockerd` as a **separate** daemon. Its inner containers live in
+that inner daemon's own bridge, a separate network namespace — but their
+internet-bound traffic **egresses through the agent's own namespace** on the way
+out. Because that egress is what we route through the guard, inner-container
+traffic is by default also pulled through the guard (and logged as the agent's
+own flows).
 
 - Inner containers have no direct host route; their outbound path funnels through
-  the agent's default route, which this feature changes to the guard.
-- The real residual work is **attribution/logging** of inner-container flows
-  (the inner `dockerd` may NAT/source-mangle such that the guard can't cleanly
-  attribute them), and the special case of `--network host` inner containers
-  (which actually land on the agent namespace and are *easier* to constrain).
-- This pass scopes to making the agent's namespace (and anything egressing
-  through it) flow through the guard; inner-container flow **verification and
-  attribution** is a documented follow-up.
+  the agent's default route to the guard.
+- Residual work is **attribution/logging** of inner-container flows (the inner
+  `dockerd` may NAT/source-mangle such that the guard logs them only as the
+  agent's flows), and the special case of `--network host` inner containers
+  (which land on the agent namespace and are *easier* to constrain).
+- Inner-container flow **verification and attribution** is a documented follow-up.
 
 ## Changes
 
 ### 1. `docker/compose.yml`
 
-- Make the agent's network funnel through the guard: the agent gets **no**
-  direct default route; its gateway is `${SLOPBOX_GUARD_IP}`.
-- Guard gains `cap_add: NET_ADMIN` (for iptables/REDIRECT) and the ability to
-  run the redirect rules. Add `redsocks` (and `iptables`) to the guard image.
-- Expose the redsocks listen port on the guard.
-- Publish the agent's dsh UI through the guard. Docker will not publish a port
-  through the `internal` `proxy-net`, so the UI port (`127.0.0.1::3080`) moves to
-  the guard's `guard-egress` leg and a relay (`docker/guard/ui-relay.js`) forwards
-  it to the agent over `proxy-net`. The REDIRECT rules exempt the guard's own
-  `guard-egress` address so this inbound traffic is not captured.
+- `proxy-net` is `internal`; the agent gets a static IP and its default route
+  pinned to the guard (no per-service `gateway` key exists, so the route is set
+  in the entrypoint).
+- Guard gains `cap_add: NET_ADMIN` (for `ip_forward` + FORWARD/NAT rules).
+- The agent's dsh UI is published through the guard: Docker will not publish a
+  port through the `internal` `proxy-net`, so `127.0.0.1::3080` lives on the
+  guard's `guard-egress` leg and `ui-relay.js` relays it to the agent.
 
 ### 2. Guard image/setup (`docker/guard/`)
 
-- `Dockerfile`: install `iptables` + `redsocks`; add a startup script that
-  configures the REDIRECT → redsocks rules and starts redsocks.
-- Keep `dns-server.js` as the **forwarder** (real answers). Ensure the guard's
-  own upstream resolver is not itself (loop avoidance), and that the guard's own
-  egress bypasses the agent-targeted REDIRECT rules.
+- `Dockerfile`: install `iptables` + `iproute2` + `conntrack`.
+- `egress.sh` (entrypoint) turns on `ip_forward`, installs the FORWARD blocklist
+  + DNS-drop + ACCEPT rules, MASQUERADEs out `guard-egress`, and starts the flow
+  logger.
+- `egress-log.sh` + `egress-log.js` stream `conntrack -E` NEW flows into
+  `conn.log`.
+- `dns-server.js` stays the **forwarder** (real answers, logged); it never loops
+  to itself (`DNS_UPSTREAM` defaults to `127.0.0.11`, the embedded resolver).
 
 ### 3. `docker/agent/entrypoint.sh`
 
-- Enforce the guard-default-gateway route; keep `dockerd` + `dsh` startup intact.
-- Document (not necessarily solve) inner-container egress attribution.
+- Pins the default route to the guard; keeps `dockerd` + `dsh` startup intact.
 
 ### 4. Docs + tests
 
-- Update `docs/egress-proxy.md` and `docker/README.md`.
-- Add/adjust tests for any new gateway/derivation logic in
-  `runner/lib/compose.js`; keep `npm test` and `npm run lint` green.
+- `docs/egress-proxy.md` keeps the options/tradeoff analysis; it marks router
+  mode as the implementation and describes the earlier Option B for reference.
 
 ## Decisions
 
+- **Egress**: router (NAT) mode — kernel forwarding + MASQUERADE + a destination
+  blocklist, with flow records from `conntrack -E`.
 - **Model routes**: keep the explicit `http://guard:3000/api/providers/<name>`
-  key-swapping broker for model calls; use transparent egress for everything
-  else.
+  key-swapping broker; egress routing does not touch it.
 - **Nested Docker**: scope this pass to the agent's own namespace egress;
   inner-container flow attribution is a follow-up.
 
@@ -138,6 +143,10 @@ Notes:
 
 - **SSL termination on the guard + transparent model calls**: terminate TLS on
   the guard, validate the fake proxy key, substitute the real key, re-encrypt
-  upstream — so the agent's `baseUrl` is no longer rewritten. See
-  [`proxy-ideas.md`](proxy-ideas.md).
+  upstream — so the agent's `baseUrl` is no longer rewritten. This requires the
+  guard back in the *connection* path (TPROXY/redsocks), not just the packet
+  path. See [`proxy-ideas.md`](proxy-ideas.md).
 - **Inner-container (DinD) egress attribution/verification.**
+- **Destination blocklist hardening**: uncommenting the RFC1918 REJECT rules in
+  `egress.sh` to seal off host-LAN reachability entirely (currently only
+  metadata/link-local/loopback are blocked).
