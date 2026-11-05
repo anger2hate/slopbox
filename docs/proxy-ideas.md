@@ -1,4 +1,9 @@
 
+> **Status:** the transparent-interception approach is now sketched in
+> [`tls-interceptor.md`](tls-interceptor.md) (REDIRECT 80/443 → a Node TLS
+> interceptor on the guard). This file keeps the earlier idea / endpoint-schema
+> notes for reference.
+
 ## Main Concept
 
 To allow "transparent" API access for the `agent`. We will proxy API requests through the `guard` using DNS resolution and SSL termination. With the `guard` continuing to be the secret keeper.

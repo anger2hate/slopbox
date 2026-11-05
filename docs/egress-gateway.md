@@ -145,7 +145,8 @@ own flows).
   the guard, validate the fake proxy key, substitute the real key, re-encrypt
   upstream — so the agent's `baseUrl` is no longer rewritten. This requires the
   guard back in the *connection* path (TPROXY/redsocks), not just the packet
-  path. See [`proxy-ideas.md`](proxy-ideas.md).
+  path. See [`tls-interceptor.md`](tls-interceptor.md) and
+  [`proxy-ideas.md`](proxy-ideas.md).
 - **Inner-container (DinD) egress attribution/verification.**
 - **Destination blocklist hardening**: uncommenting the RFC1918 REJECT rules in
   `egress.sh` to seal off host-LAN reachability entirely (currently only
