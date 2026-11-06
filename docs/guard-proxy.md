@@ -13,9 +13,9 @@ How the guard gives authenticated access to the agent without revealing secrets.
 >   agent's TLS and swaps credentials without a `baseUrl` rewrite (SNI/host keyed).
 >
 > Both consume the same decrypted secret store described below. The broker remains
-> the reachable path today (the agent still points at `guard:3000`); the
-> interceptor is wired but its TLS handshake is gated on cert material that is not
-> yet provisioned (see [`tls-material.js`](../docker/guard/tls-material.js)).
+> the reachable path today (the agent still points at `guard:3000`); the interceptor
+> is wired and its per-SNI cert minting is enabled by the per-box CA described in
+> [The internal CA](#the-internal-ca-cert-material).
 
 ## Provider configuration
 
@@ -126,13 +126,28 @@ The real credentials take this route on every `slopbox up`:
    at rest on the host, decrypted once in the guard's memory, and unrecoverable once
    the guard container stops.
 
+### The internal CA (cert material)
+
+The interceptor MITMs the agent's TLS, so the agent must trust a CA the guard
+controls. That CA is generated **per box** on first `slopbox up` and reused across
+restarts (so the agent's trust stays valid):
+
+- [`ensureBoxCa`](../runner/lib/ca.js) generates a self-signed CA via `openssl`,
+  persisting `ca.key` + `ca.crt` under `<box>/.slopbox/ca/`.
+- The **CA key + cert** ride the *same* encrypted channel as the credentials: the
+  sealed payload is `{credentials, ca}` (see
+  [`dsh-seed.js`](../runner/lib/dsh-seed.js)), so only the guard can decrypt the CA
+  key. The guard mints a per-SNI leaf cert on demand
+  ([`ca-signer.js`](../docker/guard/ca-signer.js), signing with `node-forge`) and
+  presents it for the intercepted handshake.
+- The **CA cert (public only)** is bind-mounted read-only into the agent and installed
+  into its trust store + `NODE_EXTRA_CA_CERTS` at startup
+  ([`entrypoint.sh`](../docker/agent/entrypoint.sh)). The agent never sees the CA key.
+- Upstream trust (the guard's client half re-dialing the real origin) uses the system
+  CA bundle — the real origin verifies normally.
+
 ### What is deferred / not yet wired
 
-- **Cert material** — the interceptor's TLS server half needs `SERVER_CERT` /
-  `SERVER_KEY` / `UPSTREAM_CA` to mint the cert the agent will trust
-  ([`tls-material.js`](../docker/guard/tls-material.js)). Until these are provisioned
-  the interceptor refuses the handshake, so only the broker path is reachable today.
-  This material should ride the same encrypted channel as the credentials.
 - **Non-LLM services + richer auth** — the `services:` schema above (slack/linear/
   jira/aws, `sigv4`, custom middleware) is still design; only LLM providers are live.
 

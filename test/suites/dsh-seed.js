@@ -117,13 +117,19 @@ describe('seedDshHome', () => {
       expect(creds.refs).toEqual({[PROXY_CREDENTIAL_REF]: proxyKey})
       expect(statSync(join(box, '.slopbox', '.dsh', '.credentials.yaml')).mode & 0o777).toBe(0o600)
 
-      // The credentials are AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
+      // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
-      expect(decoded.version).toBe(1)
-      expect(decoded.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
-      expect(decoded.refs.MODAL_API_KEY).toBe('real-modal-key')
+      expect(decoded.credentials.version).toBe(1)
+      expect(decoded.credentials.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
+      expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
       expect(refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
       expect(refs.MODAL_API_KEY).toBe('real-modal-key')
+
+      // The box's internal CA rides the same encrypted channel (key + cert); the public cert is also written to the box's ca/ dir for the agent to mount and trust.
+      expect(decoded.ca.key).toContain('PRIVATE KEY')
+      expect(decoded.ca.cert).toContain('CERTIFICATE')
+      expect(statSync(join(box, '.slopbox', 'ca', 'ca.crt')).mode & 0o777).toBe(0o644)
+      expect(await readFile(join(box, '.slopbox', 'ca', 'ca.key'), 'utf8')).toContain('PRIVATE KEY')
 
       // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
       expect(await readFile(join(box, '.slopbox', 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
@@ -179,7 +185,10 @@ describe('seedDshHome', () => {
       const {proxyKey, secretsBlob, secretsKey} = await seedDshHome(box, '/my-box', master)
 
       expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
-      expect(JSON.parse(unseal(secretsBlob, secretsKey))).toEqual({})
+      const emptyDecoded = JSON.parse(unseal(secretsBlob, secretsKey))
+      expect(emptyDecoded.credentials).toEqual({})
+      expect(emptyDecoded.ca.key).toContain('PRIVATE KEY')
+      expect(emptyDecoded.ca.cert).toContain('CERTIFICATE')
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'providers.json'))).toBe(false)

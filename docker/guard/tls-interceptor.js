@@ -8,16 +8,16 @@
  * 80/443 into these ports (kernel PREROUTING, scoped to the internal interface); this
  * process recovers the original destination via SNI (and, where available, SO_ORIGINAL_DST).
  *
- * Remaining deferred seam: real cert material (SERVER_CERT/SERVER_KEY/UPSTREAM_CA) still
- * comes from the env via ./tls-material.js (docs/guard-proxy.md covers the encrypted
- * secret-deployment path it will ride); until it exists the server half refuses the
- * handshake rather than impersonating any host.
+ * The server half mints a per-SNI leaf cert signed by the box's internal CA (see
+ * ca-signer.js); until that CA material is provisioned the server half refuses the handshake
+ * rather than impersonating any host. The client half trusts the system CA bundle, so the
+ * real origin verifies normally.
  */
 
 import net from 'node:net'
 import tls from 'node:tls'
 
-import {SERVER_CERT, SERVER_KEY, UPSTREAM_CA} from './tls-material.js'
+import {createCaSigner} from './ca-signer.js'
 
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
@@ -25,6 +25,7 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
 // Built once at startup from providers.json + the decrypted refs; maps a provider's upstream hostname to {name, apiKeyEnv} so an intercepted flow can pick the right credential.
 let hostLookup = new Map() // hostname (lowercased) -> {name, apiKeyEnv}
 let refs = {}
+let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 
 function buildHostLookup(providers) {
   const map = new Map()
@@ -46,10 +47,6 @@ function realKeyFor(hostname) {
   if (!hit) return null
   const key = refs[hit.apiKeyEnv]
   return typeof key === 'string' && key.length > 0 ? key : null
-}
-
-function hasCertMaterial() {
-  return Boolean(SERVER_CERT && SERVER_KEY)
 }
 
 // Recover the original destination from a REDIRECT'd socket. Node exposes no SO_ORIGINAL_DST directly; this remains a stub so the pure-SNI path is the current recovery (sufficient for 443, and port 80 is 301-redirected onto TLS). See the open question in docs/tls-interceptor.md.
@@ -80,13 +77,14 @@ function rewriteHead(headText, key) {
 function serveTls(tlsPort) {
   const server = tls.createServer({
     SNICallback: (servername, cb) => {
-      // Per-host cert so the agent's handshake succeeds; without cert material we refuse cleanly rather than present nothing. (Credential selection happens after the handshake, keyed on the same servername.)
-      if (!hasCertMaterial()) {
-        const err = new Error('no SERVER_CERT/SERVER_KEY configured (deferred: secret placement)')
+      // Mint a per-SNI leaf cert signed by the box's CA so the agent's handshake succeeds; without CA material we refuse cleanly rather than present nothing.
+      if (!signer?.hasMaterial) {
+        const err = new Error('no CA material configured (deferred: secret placement)')
         console.error(JSON.stringify({event: 'tls-intercept', servername, error: err.message}))
         return cb(err)
       }
-      cb(null, tls.createSecureContext({cert: SERVER_CERT, key: SERVER_KEY}))
+      const leaf = signer.certFor(servername)
+      cb(null, tls.createSecureContext({cert: leaf.cert, key: leaf.key}))
     }
   }, (client) => {
     const dest = originalDst(client)
@@ -102,11 +100,11 @@ function serveTls(tlsPort) {
 
     const key = realKeyFor(upstreamHost)
 
+    // Client half trusts the system CA bundle (real origin verifies normally).
     const upstream = tls.connect({
       host: upstreamHost,
       port: upstreamPort,
-      servername: upstreamHost,
-      ca: UPSTREAM_CA
+      servername: upstreamHost
     }, () => {
       // Allowlisted host with a real key: buffer the request head, rewrite Authorization, then forward. Otherwise this is a raw byte pipe (non-credential'd passthrough).
       if (key == null) {
@@ -202,10 +200,11 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets and loaded the routing table. Providers map name -> {apiKeyEnv, baseURL, ...}; secrets is the decrypted credentials object (refs: apiKeyEnv -> key).
-export function startInterceptor({providers, secrets}) {
+// Entry point called by server.js after it has decrypted the secrets and loaded the routing table. providers maps name -> {apiKeyEnv, baseURL, ...}; secrets is the decrypted credentials object (refs: apiKeyEnv -> key); ca is the box CA ({key, cert} PEM) for minting leaf certs.
+export function startInterceptor({providers, secrets, ca}) {
   refs = secrets?.refs ?? {}
   hostLookup = buildHostLookup(providers)
+  signer = createCaSigner(ca)
   serveTls(TLS_SERVER_PORT)
   servePlainHttp(HTTP_SERVER_PORT)
 }

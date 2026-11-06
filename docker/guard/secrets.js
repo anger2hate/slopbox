@@ -1,12 +1,12 @@
 /*
  * Guard-side secret decryption.
  *
- * The runner (host side) AES-256-GCM-encrypts the master credentials and passes
- * the guard two things: the ciphertext blob as `SECRETS_ENCRYPTED` and the raw
- * 256-bit key via a mounted file whose path is `SECRETS_KEY_FILE`. On startup the
- * guard decrypts once, then unlinks the key file so the key leaves disk (see
- * docs/guard-proxy.md). The plaintext credentials are held only in this process's
- * memory for the container's lifetime.
+ * The runner (host side) AES-256-GCM-encrypts the payload (master credentials + the
+ * box's internal CA key/cert) and passes the guard two things: the ciphertext blob as
+ * `SECRETS_ENCRYPTED` and the raw 256-bit key via a mounted file whose path is
+ * `SECRETS_KEY_FILE`. On startup the guard decrypts once, then unlinks the key file so
+ * the key leaves disk (see docs/guard-proxy.md). The plaintext is held only in this
+ * process's memory for the container's lifetime.
  */
 
 import {createDecipheriv} from 'node:crypto'
@@ -16,7 +16,7 @@ const KEY_RE = /^[0-9a-f]{64}$/
 
 function fail(message) {
   console.warn(JSON.stringify({event: 'secrets', error: message}))
-  return {refs: {}}
+  return {credentials: {refs: {}}, ca: null}
 }
 
 /*
@@ -58,7 +58,12 @@ export function decryptSecrets() {
       decipher.update(Buffer.from(ciphertext, 'base64url')),
       decipher.final()
     ])
-    return JSON.parse(plaintext.toString('utf8'))
+    const parsed = JSON.parse(plaintext.toString('utf8'))
+    // Normalize to {credentials, ca}, tolerating the older {version, refs} shape.
+    if (parsed && parsed.credentials) {
+      return {credentials: parsed.credentials, ca: parsed.ca ?? null}
+    }
+    return {credentials: parsed ?? {refs: {}}, ca: null}
   } catch {
     return fail('failed to decrypt SECRETS_ENCRYPTED')
   }

@@ -21,6 +21,15 @@ if [ -n "${SLOPBOX_GUARD_IP:-}" ]; then
   ip route replace default via "${SLOPBOX_GUARD_IP}" 2>/dev/null || true
 fi
 
+# Install the guard's internal CA cert (public only) so the agent trusts the certs the
+# interceptor mints for intercepted TLS. Mounted read-only at SLOPBOX_CA_CERT; the CA key
+# never reaches the agent. Best-effort: a missing cert just leaves the transparent path off.
+if [ -n "${SLOPBOX_CA_CERT:-}" ] && [ -f "${SLOPBOX_CA_CERT}" ]; then
+  cp "${SLOPBOX_CA_CERT}" /usr/local/share/ca-certificates/slopbox-ca.crt
+  update-ca-certificates 2>/dev/null || true
+  export NODE_EXTRA_CA_CERTS="${SLOPBOX_CA_CERT}"
+fi
+
 dockerd --storage-driver=vfs &
 
 PATCH=/usr/local/etc/slopbox.patch.yml

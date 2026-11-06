@@ -11,15 +11,13 @@ For **allowlisted hosts** (the model providers) it rewrites the outbound
 `Authorization: Bearer <real key>` header, keyed on the SNI/hostname; for
 everything else it pipes bytes raw. Port 80 is redirected onto the TLS path (301).
 
-Two things remain **deferred** (the interceptor refuses the handshake rather than
-impersonate a host without them):
-
-1. **Cert material** — `SERVER_CERT`/`SERVER_KEY`/`UPSTREAM_CA` sourcing, mounting,
-   and rotation (read from env via
-   [`tls-material.js`](../docker/guard/tls-material.js); the provisioning path is
-   [`guard-proxy.md`](guard-proxy.md)). Until it lands, no handshake is minted.
-2. **The agent's trust of that CA** — installing the CA cert (public only) into the
-   agent's trust store so a for-minted handshake actually verifies.
+The MITM is enabled by a **per-box internal CA** (see
+[`guard-proxy.md`](guard-proxy.md)): the runner generates it on first `up` and reuses
+it; the guard holds the CA key (decrypted from the sealed payload) and mints a
+per-SNI leaf cert on demand ([`ca-signer.js`](../docker/guard/ca-signer.js)), while
+the agent trusts the CA's public cert (installed at startup via
+[`entrypoint.sh`](../docker/agent/entrypoint.sh)). Upstream (client) trust uses the
+system CA bundle.
 
 This document is about the *networking* design: diverting the agent's `80/443`
 to the guard and terminating TLS there.
@@ -119,79 +117,19 @@ setup (see [Integration](#integration) below).
 
 The guard terminates TLS as a *server* and re-dials the origin as a *client*.
 For an allowlisted host it rewrites the outbound `Authorization` header to the
-real key before forwarding (a raw pipe for everything else). The code below is a
-condensed form of [`tls-interceptor.js`](../docker/guard/tls-interceptor.js),
-which is the source of truth; the two still-deferred steps (cert material and
-CA-trust provisioning) are marked `// DEFERRED:` below.
+real key before forwarding (a raw pipe for everything else). The source of truth
+is [`tls-interceptor.js`](../docker/guard/tls-interceptor.js) plus
+[`ca-signer.js`](../docker/guard/ca-signer.js); the flow:
 
-```js
-// docker/guard/tls-interceptor.js (condensed — see the real file for full code)
-import net from 'node:net'
-import tls from 'node:tls'
-
-// A cert/key presented for the *server* half of the interceptor. The agent must
-// trust the CA that signed these, otherwise every intercepted handshake fails.
-// DEFERRED (cert material): where the CA key/cert material comes from and how it
-// is mounted into the guard (currently the env via ./tls-material.js).
-import {SERVER_CERT, SERVER_KEY, UPSTREAM_CA} from './tls-material.js'
-
-const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443)   // 443 REDIRECT
-const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
-
-// Recover the original destination from a REDIRECT'd socket. On Linux this is
-// available as SO_ORIGINAL_DST via getsockname on the accepted socket.
-function originalDst(socket) {
-  // Implementation note: Node does not expose SO_ORIGINAL_DST directly; recover
-  // it with a native/IP_TRANSPARENT helper or from `ss -tn`/conntrack lookup keyed
-  // on (src,sport). Left as a TODO tied to the implementation milestone.
-  return {host: null, port: null}
-}
-
-function serveTls(port) {
-  const server = tls.createServer({
-    SNICallback: (servername, cb) => {
-      // Mint a per-host cert so the agent's handshake succeeds; DEFERRED until
-      // SERVER_CERT/SERVER_KEY are provisioned (refuses the handshake meanwhile).
-      cb(null, tls.createSecureContext({cert: SERVER_CERT, key: SERVER_KEY}))
-    }
-  }, (client) => {
-    const {host, port} = originalDst(client)
-    // SNI is the authoritative target when available (and the only target for
-    // port-443 flows); SO_ORIGINAL_DST is the fallback and the tie-breaker for
-    // the non-SNI / port-80 case.
-    const servername = client.servername
-    const upstreamHost = servername || host
-    const upstreamPort = port || 443
-
-    if (!upstreamHost) {
-      client.destroy()
-      return
-    }
-
-    // Allowlisted host? Rewrite the outbound Authorization header with the real
-    // key (keyed on upstreamHost); otherwise raw-pipe the bytes. This is the
-    // credential-swap seam that is now implemented.
-    const upstream = tls.connect({
-      host: upstreamHost,
-      port: upstreamPort,
-      servername: upstreamHost,
-      ca: UPSTREAM_CA // trust upstream's real cert
-    }, () => {
-      client.pipe(upstream)
-      upstream.pipe(client)
-    })
-
-    upstream.on('error', () => client.destroy())
-    client.on('error', () => upstream.destroy())
-    client.on('close', () => upstream.destroy())
-    upstream.on('close', () => client.destroy())
-  })
-
-  server.listen(port, '0.0.0.0')
-}
-
-serveTls(TLS_SERVER_PORT)
-```
+1. `SNICallback` asks the CA signer for a per-SNI leaf cert (minted + cached on
+   demand) and presents it to the agent — so the agent's handshake succeeds only
+   if it trusts the box CA. Without CA material the handshake is refused.
+2. The `client` socket's `upstreamHost` is the SNI (falling back to
+   `SO_ORIGINAL_DST`, still a stub); `realKeyFor()` resolves an allowlisted
+   provider's key from the host lookup.
+3. A TLS client dials the real origin (system CA trust); on connect, allowlisted
+   hosts go through `forwardWithRewrite` (buffer the request head, rewrite the
+   `Authorization` header, then pipe), everything else raw-pipes.
 
 ### Handling port 80 (plain HTTP)
 
@@ -230,7 +168,9 @@ forged cert for *every* domain the agent touches.
 ### The agent must trust the interceptor's CA
 
 Terminating the agent's TLS requires the agent to accept the guard's certificate.
-This is the one hard coupling this design introduces:
+This is the one hard coupling this design introduces (now **implemented** via the
+per-box CA + agent trust-store install described in
+[`guard-proxy.md`](guard-proxy.md)):
 
 - A **CA cert (public only)** is installed into the agent's trust store (for
   Node tooling: `NODE_EXTRA_CA_CERTS`, or `SSL_CERT_FILE`; for OS: the trust
@@ -278,26 +218,23 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 80  -j REDIRECT
 iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT --to-port 8443
 ```
 
-## Deferred (explicitly out of scope for this pass)
+## Deferred (still open)
 
-Two things remain unimplemented, both consequences of the cert-material gap:
+Cert material and agent trust **are now implemented** end-to-end (per-box CA
+generated by the runner, CA key delivered to the guard over the encrypted channel,
+per-SNI leaf certs minted on demand, CA cert installed into the agent at startup —
+see [`guard-proxy.md`](guard-proxy.md)). What remains open:
 
-1. **Cert material** — `SERVER_CERT` / `SERVER_KEY` / `UPSTREAM_CA` sourcing,
-   mounting, and rotation. They currently read from env via
-   [`tls-material.js`](../docker/guard/tls-material.js) and, until present, the
-   server half refuses the handshake. The provisioning model (encrypt at the host,
-   decrypt in the guard's memory, drop the key on startup) now also carries the
-   *credentials*; see [`guard-proxy.md`](guard-proxy.md).
-2. **Agent CA trust** — installing the guard's CA cert (public only) into the
-   agent's trust store (`NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` / OS bundle) so
-   for-minted handshakes verify. The CA *key* stays on the guard.
+- **Reaching the transparent path in practice** — the agent is *still* pointed at
+  `guard:3000` (the broker). Flipping the agent's `baseUrl` back to the real
+  provider URL is a deliberate next step, gated on validating the intercept path
+  against a real provider over the bridge.
+- **Cert rotation** — the CA is long-lived and reused; rotation is not yet wired.
 
 Credential swapping itself **is** implemented: the interceptor rewrites the
 outbound `Authorization: Bearer <real key>` header (keyed on SNI/host) for
 allowlisted hosts, using the same decrypted secret store as the explicit broker in
-[`server.js`](../docker/guard/server.js). The broker (`guard:3000`) remains the
-reachable path until the CA-trust provisioning above lands and the agent's
-`baseUrl` can stop being rewritten.
+[`server.js`](../docker/guard/server.js).
 
 ## Open questions
 

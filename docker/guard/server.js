@@ -18,11 +18,13 @@ if (!PROXY_API_KEY) {
   throw new Error('Missing PROXY_API_KEY in environment variables.')
 }
 
-/* The real upstream credentials, AES-256-GCM-decrypted on startup from SECRETS_ENCRYPTED +
-   the mounted key file (deleted on use). This is the guard's only source of real keys; the
-   plaintext is held in memory only. See secrets.js / docs/guard-proxy.md. */
-const credentials = decryptSecrets()
-const refs = credentials?.refs ?? {}
+/* The decrypted secret payload {credentials, ca}: the real upstream credentials plus the
+   box's internal CA (key + cert) for minting per-SNI leaf certs. Decrypted on startup from
+   SECRETS_ENCRYPTED + the mounted key file (deleted on use); held in memory only. */
+const secrets = decryptSecrets()
+const credentials = secrets.credentials ?? {refs: {}}
+const refs = credentials.refs ?? {}
+const ca = secrets.ca ?? null
 
 /* The per-box routing table, mounted read-only into the guard (never baked into the image).
    Maps each provider name to its real upstream baseURL and the apiKeyEnv ref holding its key.
@@ -126,4 +128,4 @@ app.listen(PORT, () => {
 })
 
 // Transparent 80/443 interception with allowlisted credential swap (see docs/tls-interceptor.md).
-startInterceptor({providers, secrets: credentials})
+startInterceptor({providers, secrets: credentials, ca})

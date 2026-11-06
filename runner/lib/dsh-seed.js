@@ -12,6 +12,7 @@ import {
 } from '#runner/lib/build.js'
 import {readYaml, writeYaml} from '#runner/util/yaml.js'
 import {CONFIG_DIR} from '#runner/lib/mode.js'
+import {ensureBoxCa} from '#runner/lib/ca.js'
 
 // The llm-pi-ai patch entry the provider list is sourced from; matched by id or name for robustness.
 const LLM_ENTRY_ID = 'llm-pi-ai'
@@ -176,12 +177,17 @@ async function seedWorkspace(box, workdir) {
  * proxyKey is the box's fake proxy token; secretsBlob is the AES-256-GCM ciphertext the guard
  * decrypts (SECRETS_ENCRYPTED) and secretsKey is the raw key, written to the box's key file and
  * mounted into the guard, which deletes it after first use (see docs/guard-proxy.md).
+ *
+ * The sealed payload now carries both the credentials and the box's internal CA key + cert, so
+ * the guard can mint per-SNI leaf certs. The CA's public cert is also persisted at
+ * <box>/.slopbox/ca/ca.crt for the (untrusted) agent to mount and trust.
  */
 export async function seedDshHome(box, workdir, master) {
   await seedProfiles(box, master)
   const proxyKey = await seedFakeCredentials(box)
   const credentials = await readMasterCredentials(master)
-  const {blob, key} = sealSecrets(JSON.stringify(credentials))
+  const ca = await ensureBoxCa(box)
+  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca}))
   await seedProviderRewrite(box, master)
   await seedWorkspace(box, workdir)
   await writeSecretsKey(box, key)

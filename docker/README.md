@@ -35,6 +35,13 @@ credential-ref (`apiKeyEnv: SLOPBOX_PROXY_KEY`) resolves from `env` (the
 highest-precedence source in dsh-credentials-local) — no reliance on the seeded
 refs file loading in time or at all.
 
+### environment.SLOPBOX_CA_CERT (+ ca.crt mount)
+
+The guard's internal CA cert (public only), bind-mounted read-only at
+`/slopbox-ca.crt`; the agent's `entrypoint.sh` installs it into the OS trust store and
+`NODE_EXTRA_CA_CERTS` so it accepts the per-SNI certs the interceptor mints. The CA
+*key* never reaches the agent (it rides the guard's encrypted secret channel).
+
 ### dns
 
 Force the agent to resolve DNS through the guard (for domain logging). A single
@@ -77,10 +84,11 @@ so it is not NATed or logged as egress.
 ### environment
 
 - `PROXY_API_KEY`: the fake key the agent authenticates with (generated per box at seed).
-- `SECRETS_ENCRYPTED`: the real upstream credentials, AES-256-GCM-encrypted
+- `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, ca}`
   (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
-  into the box as plaintext). The guard reads each provider's key out of it by its
-  `apiKeyEnv` ref.
+  into the box as plaintext). The guard reads each provider's key out of
+  `credentials.refs` by its `apiKeyEnv` ref, and the box's internal CA key/cert out of
+  `ca` to mint per-SNI leaf certs for the interceptor.
 - `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
   use so the key leaves disk after startup (see
   [`../docs/guard-proxy.md`](../docs/guard-proxy.md)).
