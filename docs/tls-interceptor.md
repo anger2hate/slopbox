@@ -2,15 +2,22 @@
 
 ## Status
 
-**Design only.** The data path is sketched below as a *pure* TLS-terminating
-reverse proxy on the guard — the guard terminates the agent's TLS and then
-behaves as a transparent forward proxy toward the real origin. It does **not**
-yet swap keys, inject credentials, or consult a provider table.
+**Implemented as a pure forwarding proxy** — see
+[`docker/guard/tls-interceptor.js`](../docker/guard/tls-interceptor.js)
+(imported by [`server.js`](../docker/guard/server.js)) and the REDIRECT rules in
+[`egress.sh`](../docker/guard/egress.sh). The guard terminates the agent's TLS
+as a *server* and re-dials the origin as a *client*, then pipes bytes between
+the two. Port 80 is redirected onto the TLS path (301).
 
-Three things are intentionally **deferred** until a later pass (placeholders
-left inline so the reader can see exactly where they slot in):
+It does **not** yet swap keys or inject credentials: the intercept path is a
+byte-for-byte pipe, and until cert material lands it refuses the handshake
+rather than impersonating any host. Three things remain **deferred** until a
+later pass (placeholders left inline so the reader can see exactly where they
+slot in):
 
-1. How real secrets end up on the guard container.
+1. How real secrets end up on the guard container — see
+   [`guard-proxy.md`](guard-proxy.md), which documents the secret-deployment
+   path this milestone will use.
 2. How the fake credentials the agent presents are created.
 3. How token/credential swapping occurs at the proxy.
 
@@ -42,7 +49,7 @@ connection path *for `80/443` specifically*:
 | guard data path  | kernel FORWARD (packets)                    | user-space TLS proxy for 80/443                  |
 | agent `baseUrl`  | must use `http://guard:3000/api/providers/…` | real provider URL, no rewrite                     |
 | protocol coverage | all IP (TCP/UDP/ICMP)                       | 80/443 intercepted; everything else still FORWARD |
-| secret placement | guard broker (`server.js`)                   | guard interceptor (deferred)                     |
+| secret placement | guard broker (`server.js`)                   | guard interceptor (deferred — see [Deferred](#deferred)) |
 | failure mode     | packets dropped (safe)                       | guard process crash breaks intercepted flows      |
 
 Nothing in this design removes router mode. The two coexist: `80/443` is REDIRECT'd
@@ -275,7 +282,10 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 These are the seams the sketch names but does not fill in:
 
 1. **How real secrets end up on the guard** — `SERVER_CERT`/`SERVER_KEY`/
-   `UPSTREAM_CA` sourcing, mounting, and rotation.
+   `UPSTREAM_CA` sourcing, mounting, and rotation. The secret-deployment model
+   (encrypt at the host, decrypt in the guard's memory, drop the key on startup)
+   is documented in [`guard-proxy.md`](guard-proxy.md); wiring it up is this
+   milestone.
 2. **How the fake credentials the agent presents are created** — the mechanism by
    which the agent authenticates to the interceptor without seeing the real keys.
 3. **How token/credential swapping occurs** — reading the real upstream credential
@@ -284,6 +294,14 @@ These are the seams the sketch names but does not fill in:
 
 Each is marked with a `DEFERRED:` comment in the sketch so the implementation
 can be completed in one place when those details are decided.
+
+> Note on item 3: today the credential swap already happens, but in the *other*
+> guard path — the explicit broker in
+> [`server.js`](../docker/guard/server.js) (`http://guard:3000/api/providers/<name>`),
+> keyed on the provider name from `providers.json` rather than on SNI/host. The
+> interceptor is the transparent alternative to that broker, not an addition to
+> it; reaching the [Objective](#objective) means migrating the swap from the
+> provider-name key to the SNI/host key the interceptor recovers.
 
 ## Open questions
 
