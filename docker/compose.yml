@@ -78,5 +78,8 @@ services:
       - "3000"
       - "53/udp"
       - "53/tcp"
+      # tls-interceptor listeners (80/443 REDIRECT targets, reached over loopback)
+      - "8080"
+      - "8443"
 
     init: true

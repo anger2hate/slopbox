@@ -94,6 +94,15 @@ iptables -A FORWARD -i "${EGRESS_IF}" -o "${INTERNAL_IF}" -m conntrack --ctstate
 # host's public IP. Double-NAT, but that's how a nested bridge is NAT'd end to end.
 iptables -t nat -A POSTROUTING -o "${EGRESS_IF}" -j MASQUERADE
 
+# ---- transparent TLS interception (see docs/tls-interceptor.md) ----
+# Divert the agent's 80/443 into the user-space tls-interceptor. Keyed to the
+# *ingress* interface so the guard's own upstream dials (which egress guard-egress)
+# never loop back through the interceptor. REDIRECT rewrites the destination to the
+# guard's loopback but the kernel records the original dst (SO_ORIGINAL_DST), which
+# the interceptor reads to learn where the agent actually wanted to go.
+iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 80  -j REDIRECT --to-port 8080
+iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT --to-port 8443
+
 # Start the flow logger (conntrack -> conn.log) then hand off to the guard app
 # (dns-server + proxy + ui-relay) as PID 1.
 egress-log.sh &

@@ -6,6 +6,7 @@ import {createProxyMiddleware} from 'http-proxy-middleware'
 import 'dotenv/config'
 import './dns-server.js'
 import './ui-relay.js'
+import './tls-interceptor.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
