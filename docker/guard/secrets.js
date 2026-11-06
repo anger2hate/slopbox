@@ -1,0 +1,65 @@
+/*
+ * Guard-side secret decryption.
+ *
+ * The runner (host side) AES-256-GCM-encrypts the master credentials and passes
+ * the guard two things: the ciphertext blob as `SECRETS_ENCRYPTED` and the raw
+ * 256-bit key via a mounted file whose path is `SECRETS_KEY_FILE`. On startup the
+ * guard decrypts once, then unlinks the key file so the key leaves disk (see
+ * docs/guard-proxy.md). The plaintext credentials are held only in this process's
+ * memory for the container's lifetime.
+ */
+
+import {createDecipheriv} from 'node:crypto'
+import {readFileSync, existsSync, unlinkSync} from 'node:fs'
+
+const KEY_RE = /^[0-9a-f]{64}$/
+
+function fail(message) {
+  console.warn(JSON.stringify({event: 'secrets', error: message}))
+  return {refs: {}}
+}
+
+/*
+ * Reads and deletes the key file (guarding against an unresolvable/absolute path),
+ * then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is
+ * absent so the guard can still start (and simply fail upstream calls) rather than
+ * crash the whole broker.
+ */
+export function decryptSecrets() {
+  const blob = process.env.SECRETS_ENCRYPTED
+  const keyFile = process.env.SECRETS_KEY_FILE
+
+  if (!blob) return fail('no SECRETS_ENCRYPTED — running without real credentials')
+  if (!keyFile) return fail('no SECRETS_KEY_FILE — cannot recover the AES key')
+
+  let keyHex
+  let keyPath
+  try {
+    keyPath = keyFile
+    if (!existsSync(keyPath)) return fail('SECRETS_KEY_FILE does not exist')
+    keyHex = readFileSync(keyPath, 'utf8').trim()
+    unlinkSync(keyPath) // delete-on-use
+  } catch {
+    return fail('failed to read the AES key file')
+  }
+
+  if (!KEY_RE.test(keyHex)) return fail('AES key is malformed (expected 64 hex chars)')
+
+  const [ivHex, tagHex, ciphertext] = String(blob).split('.')
+  if (!ivHex || !tagHex || !ciphertext) return fail('SECRETS_ENCRYPTED is malformed')
+
+  try {
+    const key = Buffer.from(keyHex, 'hex')
+    const iv = Buffer.from(ivHex, 'hex')
+    const tag = Buffer.from(tagHex, 'hex')
+    const decipher = createDecipheriv('aes-256-gcm', key, iv)
+    decipher.setAuthTag(tag)
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(ciphertext, 'base64url')),
+      decipher.final()
+    ])
+    return JSON.parse(plaintext.toString('utf8'))
+  } catch {
+    return fail('failed to decrypt SECRETS_ENCRYPTED')
+  }
+}

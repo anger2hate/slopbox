@@ -4,14 +4,18 @@ How the guard gives authenticated access to the agent without revealing secrets.
 
 > **Status / scope.** This document describes the *secret architecture*: where
 > real upstream credentials live, how they reach the guard, and the two places
-> the guard can substitute them for the fake key the agent holds. The
-> **implemented** path today is the explicit broker
-> ([`server.js`](../docker/guard/server.js), `http://guard:3000/api/providers/<name>`).
-> The **transparent** path (terminate the agent's TLS, swap credentials without a
-> `baseUrl` rewrite) is the interceptor in
-> [`docker/guard/tls-interceptor.js`](../docker/guard/tls-interceptor.js), designed
-> in [`tls-interceptor.md`](tls-interceptor.md); it is in the data path but does
-> **not** yet swap credentials. Both consume the same secret store described below.
+> the guard can substitute them for the fake key the agent holds:
+>
+> - the **explicit broker** ([`server.js`](../docker/guard/server.js),
+>   `http://guard:3000/api/providers/<name>`), and
+> - the **transparent interceptor** ([`tls-interceptor.js`](../docker/guard/tls-interceptor.js),
+>   designed in [`tls-interceptor.md`](tls-interceptor.md)), which terminates the
+>   agent's TLS and swaps credentials without a `baseUrl` rewrite (SNI/host keyed).
+>
+> Both consume the same decrypted secret store described below. The broker remains
+> the reachable path today (the agent still points at `guard:3000`); the
+> interceptor is wired but its TLS handshake is gated on cert material that is not
+> yet provisioned (see [`tls-material.js`](../docker/guard/tls-material.js)).
 
 ## Provider configuration
 
@@ -82,13 +86,13 @@ key.
 Need to confirm that unlike HTTP body. Risk of blind swap in HTTP header should be
 fine.
 
-> **Architectural note to flag:** header-only substitution covers the common
-> `Authorization: Bearer <key>` case, but the transparent interceptor is currently
-> a byte-for-byte pipe (see
-> [`tls-interceptor.md`](tls-interceptor.md)); if a provider's credential must ever
-> be swapped *in the body* (or in `Proxy-Authorization`), that path must be grown
-> from "pipe bytes" into "rewrite the outbound headers", keyed on the SNI/hostname
-> the interceptor recovers rather than a literal `proxy_secret` find/replace.
+> **Architectural note to flag:** the implemented substitution is **header-only**
+> and **`Authorization: Bearer <key>` specifically** — the interceptor rewrites the
+> outbound `Authorization` header to the real key (keyed on SNI/host), and the
+> broker does the same for its `guard:3000` path. A provider whose credential must
+> travel *in the body* (or in `Proxy-Authorization`, or a different header scheme,
+> e.g. `sigv4`) is not yet supported: the interceptor rewrites only the standard
+> `Authorization` line and otherwise forwards bytes untouched.
 
 ## How the guard learns and holds secrets
 
@@ -98,53 +102,42 @@ the real key never reaches the agent.
 
 ### Implemented flow (today)
 
-For the live LLM-provider broker path, the real credentials take this route:
+The real credentials take this route on every `slopbox up`:
 
-1. The runner reads the master credentials object (`~/.dsh/.credentials.yaml`)
-   and serializes the whole parsed object to a **base64url JSON string**
-   ([`encodeCredentials`](../runner/lib/build.js)).
-2. That string is injected into the guard as the **`DSH_CREDENTIALS`** env
-   variable (see [`compose.yml`](../docker/compose.yml)); it is never written to
-   disk inside the box.
-3. On startup, [`server.js`](../docker/guard/server.js) decodes `DSH_CREDENTIALS`
-   and reads each provider's real key out of `refs[provider.apiKeyEnv]`, where
+1. The runner reads the master credentials object (`~/.dsh/.credentials.yaml`) and
+   **AES-256-GCM-encrypts** the serialized JSON with a fresh 256-bit key + IV
+   ([`sealSecrets`](../runner/lib/build.js)). The ciphertext + IV + auth tag become
+   a single `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`).
+2. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key`
+   ([`dsh-seed.js`](../runner/lib/dsh-seed.js)) and **bind-mounted** into the guard
+   at `/usr/local/guard/secrets/key` (see [`compose.yml`](../docker/compose.yml)).
+3. On startup [`server.js`](../docker/guard/server.js) calls
+   [`decryptSecrets`](../docker/guard/secrets.js), which reads the key file,
+   decrypts `SECRETS_ENCRYPTED`, and **deletes the key file** — the AES key leaves
+   disk, and the plaintext credentials live only in the guard's memory.
+4. Per-provider, [`server.js`](../docker/guard/server.js) looks up each provider's
+   real key via `refs[provider.apiKeyEnv]` from the decrypted object, where
    `apiKeyEnv` comes from the mounted `providers.json`.
-4. The agent presents the fake proxy token (`SLOPBOX_PROXY_KEY`); the guard's auth
-   middleware validates it, then the proxy middleware swaps the real key into the
-   upstream `Authorization` header.
-5. The real keys therefore live only in the guard's process environment/memory,
-   never on the agent or on a shared filesystem.
+5. The agent presents the fake proxy token (`SLOPBOX_PROXY_KEY`); the guard swaps
+   the **real** key in. In the broker it validates the fake key then rewrites the
+   upstream `Authorization` header; in the interceptor it rewrites the outbound
+   `Authorization` header directly (keyed on SNI/host).
+6. The real keys never reach the agent or any shared filesystem: they are encrypted
+   at rest on the host, decrypted once in the guard's memory, and unrecoverable once
+   the guard container stops.
 
-### Secret deployment (documented target)
+### What is deferred / not yet wired
 
-The runner-side flow is intended to be strengthened so the credentials-at-rest
-are encrypted, not merely base64-encoded. Where the implemented flow above uses
-`DSH_CREDENTIALS` as plain base64url, the target is:
-
-Before the runner starts the `guard` during `slopbox up`, the runner will:
-
-1. Create a `secrets` object in javascript with the `services` name as the key and
-   the value as either a `string` or `object` depending on the `type` of
-   `credentials`. So in the base case, `auth: header`, it's simply a string.
-2. The runner should create an AES key and encrypt the stringified version of the
-   `secrets` object.
-3. The runner should then put the AES in a mounted folder on the guard.
-4. The runner should then start the guard with `SECRETS_ENCRYPTED` as an env
-   variable.
-5. On startup of the nodejs proxy service, the guard should decrypt the
-   `SECRETS_ENCRYPTED` env variable using the key and then delete the key.
-6. At this point the secrets are only avaiable in the guard's memory and when the
-   guard container stops the secrets are unrecoverable from the guard.
-
-> **Architectural note to flag:** the AES-key-in-a-mounted-folder + delete-on-start
-> scheme above is a genuine hardening over the current base64url `DSH_CREDENTIALS`
-> env var (which is *obscured*, not *encrypted*, and lingers in the container's env).
-> The cert material the interceptor needs (`SERVER_CERT`/`SERVER_KEY`/`UPSTREAM_CA`,
-> [`tls-material.js`](../docker/guard/tls-material.js)) should flow through the same
-> encrypted channel when that milestone lands.
+- **Cert material** — the interceptor's TLS server half needs `SERVER_CERT` /
+  `SERVER_KEY` / `UPSTREAM_CA` to mint the cert the agent will trust
+  ([`tls-material.js`](../docker/guard/tls-material.js)). Until these are provisioned
+  the interceptor refuses the handshake, so only the broker path is reachable today.
+  This material should ride the same encrypted channel as the credentials.
+- **Non-LLM services + richer auth** — the `services:` schema above (slack/linear/
+  jira/aws, `sigv4`, custom middleware) is still design; only LLM providers are live.
 
 ## Benefits of this approach
 
 1. Credentials can be located wherever makes the most sense and don't have to be copied to any new disk locations.
-2. Reading the env variables won't reveal the secrets because of encryption. And once the key is deleted on startup, they cannot be recovered.
-3. Once the guard stops, access to those keys is unrecoverable without a subsequent call to `slopbox up`.
+2. Reading the env variables won't reveal the secrets because of AES-256-GCM encryption (the ciphertext is meaningless without the key). And once the key is deleted on startup, they cannot be recovered.
+3. Once the guard stops, access to those keys is unrecoverable without a subsequent call to `slopbox up` (which re-seals a fresh key).

@@ -65,13 +65,16 @@ services:
 
     environment:
       PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
-      DSH_CREDENTIALS: ${SLOPBOX_DSH_CREDENTIALS}
+      # the AES-256-GCM ciphertext of the master credentials, plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
+      SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
+      SECRETS_KEY_FILE: /usr/local/guard/secrets/key
       GUARD_LOG_DIR: /usr/local/guard/logs
       # the guard's own proxy-net IP, used by egress.sh to discover its internal interface
       GUARD_IP: ${SLOPBOX_GUARD_IP}
 
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/.dsh/providers.json:/usr/local/guard/providers.json:ro
+      - ${SLOPBOX_PATH}/.slopbox/secrets.key:/usr/local/guard/secrets/key
       - ${SLOPBOX_PATH}/.slopbox/logs:/usr/local/guard/logs
 
     expose:

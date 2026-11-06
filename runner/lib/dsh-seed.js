@@ -6,9 +6,9 @@ import {basename, dirname, join} from 'node:path'
 import {
   PROXY_CREDENTIAL_REF,
   buildProxyCredentials,
-  encodeCredentials,
   generateProxyToken,
-  guardProviderUrl
+  guardProviderUrl,
+  sealSecrets
 } from '#runner/lib/build.js'
 import {readYaml, writeYaml} from '#runner/util/yaml.js'
 import {CONFIG_DIR} from '#runner/lib/mode.js'
@@ -68,7 +68,7 @@ async function seedFakeCredentials(box) {
   return token
 }
 
-// Reads the whole master credentials object; the guard's DSH_CREDENTIALS is built from this. Returns {} when absent.
+// Reads the whole master credentials object; the guard's encrypted SECRETS_ENCRYPTED is built from this. Returns {} when absent.
 async function readMasterCredentials(master) {
   const src = join(master, '.credentials.yaml')
   if (!existsSync(src)) return {}
@@ -172,15 +172,25 @@ async function seedWorkspace(box, workdir) {
 }
 
 /*
- * Seeds the box's dsh home, returning {proxyKey, dshCredentials} for the compose env.
- * proxyKey is the box's fake proxy token; dshCredentials is the base64url JSON of the master
- * credentials object that the guard decrypts to swap in the real upstream keys.
+ * Seeds the box's dsh home, returning {proxyKey, secretsBlob, secretsKey} for the compose env.
+ * proxyKey is the box's fake proxy token; secretsBlob is the AES-256-GCM ciphertext the guard
+ * decrypts (SECRETS_ENCRYPTED) and secretsKey is the raw key, written to the box's key file and
+ * mounted into the guard, which deletes it after first use (see docs/guard-proxy.md).
  */
 export async function seedDshHome(box, workdir, master) {
   await seedProfiles(box, master)
   const proxyKey = await seedFakeCredentials(box)
   const credentials = await readMasterCredentials(master)
+  const {blob, key} = sealSecrets(JSON.stringify(credentials))
   await seedProviderRewrite(box, master)
   await seedWorkspace(box, workdir)
-  return {proxyKey, dshCredentials: encodeCredentials(credentials)}
+  await writeSecretsKey(box, key)
+  return {proxyKey, secretsBlob: blob, secretsKey: key, refs: credentials?.refs ?? {}}
+}
+
+// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh).
+async function writeSecretsKey(box, key) {
+  const file = join(box, CONFIG_DIR, 'secrets.key')
+  await mkdir(join(box, CONFIG_DIR), {recursive: true})
+  await writeFile(file, `${key}\n`, {mode: 0o600})
 }

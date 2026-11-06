@@ -6,30 +6,34 @@ import {createProxyMiddleware} from 'http-proxy-middleware'
 import 'dotenv/config'
 import './dns-server.js'
 import './ui-relay.js'
-import './tls-interceptor.js'
+import {decryptSecrets} from './secrets.js'
+import {startInterceptor} from './tls-interceptor.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
 
 const PROXY_API_KEY = process.env.PROXY_API_KEY
-const DSH_CREDENTIALS = process.env.DSH_CREDENTIALS
 
 if (!PROXY_API_KEY) {
   throw new Error('Missing PROXY_API_KEY in environment variables.')
 }
-if (!DSH_CREDENTIALS) {
-  throw new Error('Missing DSH_CREDENTIALS in environment variables.')
-}
 
-/* The real upstream credentials, passed to the guard as a base64url JSON string by the runner.
-   This is the guard's only source of real keys; it is never written to disk. */
-const credentials = JSON.parse(Buffer.from(DSH_CREDENTIALS, 'base64url').toString('utf8'))
+/* The real upstream credentials, AES-256-GCM-decrypted on startup from SECRETS_ENCRYPTED +
+   the mounted key file (deleted on use). This is the guard's only source of real keys; the
+   plaintext is held in memory only. See secrets.js / docs/guard-proxy.md. */
+const credentials = decryptSecrets()
 const refs = credentials?.refs ?? {}
 
 /* The per-box routing table, mounted read-only into the guard (never baked into the image).
-   Maps each provider name to its real upstream baseURL and the apiKeyEnv ref holding its key. */
+   Maps each provider name to its real upstream baseURL and the apiKeyEnv ref holding its key.
+   Tolerates absence so the guard still boots (and the broker simply 404s unknown providers). */
 const providersFile = fileURLToPath(new URL('./providers.json', import.meta.url))
-const providers = JSON.parse(readFileSync(providersFile, 'utf8')).providers ?? {}
+let providers = {}
+try {
+  providers = JSON.parse(readFileSync(providersFile, 'utf8')).providers ?? {}
+} catch {
+  providers = {}
+}
 
 /* Parses a guard route like "/api/providers/deepinfra/chat/completions" into the upstream
    target (origin) and the rewritten path (provider baseURL path + remaining route).
@@ -74,7 +78,7 @@ app.use((req, res, next) => {
   next()
 })
 
-// 2. Route resolution — pick the upstream target and the real key from providers.json + DSH_CREDENTIALS.
+// 2. Route resolution — pick the upstream target and the real key from providers.json + the decrypted secrets.
 app.use((req, res, next) => {
   const route = routeRequest(req.url)
   if (!route) {
@@ -120,3 +124,6 @@ app.use('/', providersProxy)
 app.listen(PORT, () => {
   console.log(`Proxy server running on port ${PORT} with ${Object.keys(providers).length} provider(s)`)
 })
+
+// Transparent 80/443 interception with allowlisted credential swap (see docs/tls-interceptor.md).
+startInterceptor({providers, secrets: credentials})

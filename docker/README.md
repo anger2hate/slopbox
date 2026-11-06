@@ -77,9 +77,13 @@ so it is not NATed or logged as egress.
 ### environment
 
 - `PROXY_API_KEY`: the fake key the agent authenticates with (generated per box at seed).
-- `DSH_CREDENTIALS`: the real upstream credentials, base64url JSON of the master
-  credentials object, injected from the host (never written into the box). The guard
-  reads each provider's key out of this by its `apiKeyEnv` ref.
+- `SECRETS_ENCRYPTED`: the real upstream credentials, AES-256-GCM-encrypted
+  (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
+  into the box as plaintext). The guard reads each provider's key out of it by its
+  `apiKeyEnv` ref.
+- `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
+  use so the key leaves disk after startup (see
+  [`../docs/guard-proxy.md`](../docs/guard-proxy.md)).
 - `GUARD_LOG_DIR`: where audit logs (`dns.log`, and later `conn.log`) are written;
   mounted below so they persist on the host at `<box>/.slopbox/logs`.
 
@@ -88,5 +92,7 @@ so it is not NATed or logged as egress.
 - The per-box routing table (`provider -> real baseURL + apiKeyEnv ref`), mounted
   read-only — it holds real upstream URLs, so it is never baked into the guard image,
   and the guard gets no other access to the box.
+- The AES key file, mounted read-write so the guard can delete it on first use
+  (`secrets.key` at `<box>/.slopbox`, owner-only on the host).
 - Durable audit logs, writable by the guard and persisted on the host so they outlive
   the containers (readable even when the stack is down).

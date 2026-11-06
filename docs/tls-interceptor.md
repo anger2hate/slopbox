@@ -2,24 +2,24 @@
 
 ## Status
 
-**Implemented as a pure forwarding proxy** — see
+**Implemented** — see
 [`docker/guard/tls-interceptor.js`](../docker/guard/tls-interceptor.js)
-(imported by [`server.js`](../docker/guard/server.js)) and the REDIRECT rules in
-[`egress.sh`](../docker/guard/egress.sh). The guard terminates the agent's TLS
-as a *server* and re-dials the origin as a *client*, then pipes bytes between
-the two. Port 80 is redirected onto the TLS path (301).
+(started by [`server.js`](../docker/guard/server.js) via `startInterceptor`) and
+the REDIRECT rules in [`egress.sh`](../docker/guard/egress.sh). The guard
+terminates the agent's TLS as a *server* and re-dials the origin as a *client*.
+For **allowlisted hosts** (the model providers) it rewrites the outbound
+`Authorization: Bearer <real key>` header, keyed on the SNI/hostname; for
+everything else it pipes bytes raw. Port 80 is redirected onto the TLS path (301).
 
-It does **not** yet swap keys or inject credentials: the intercept path is a
-byte-for-byte pipe, and until cert material lands it refuses the handshake
-rather than impersonating any host. Three things remain **deferred** until a
-later pass (placeholders left inline so the reader can see exactly where they
-slot in):
+Two things remain **deferred** (the interceptor refuses the handshake rather than
+impersonate a host without them):
 
-1. How real secrets end up on the guard container — see
-   [`guard-proxy.md`](guard-proxy.md), which documents the secret-deployment
-   path this milestone will use.
-2. How the fake credentials the agent presents are created.
-3. How token/credential swapping occurs at the proxy.
+1. **Cert material** — `SERVER_CERT`/`SERVER_KEY`/`UPSTREAM_CA` sourcing, mounting,
+   and rotation (read from env via
+   [`tls-material.js`](../docker/guard/tls-material.js); the provisioning path is
+   [`guard-proxy.md`](guard-proxy.md)). Until it lands, no handshake is minted.
+2. **The agent's trust of that CA** — installing the CA cert (public only) into the
+   agent's trust store so a for-minted handshake actually verifies.
 
 This document is about the *networking* design: diverting the agent's `80/443`
 to the guard and terminating TLS there.
@@ -27,10 +27,10 @@ to the guard and terminating TLS there.
 ## Objective
 
 Make the agent talk to real provider URLs (`https://api.example.com/...`) with
-**no `baseUrl` rewrite**, while the guard sits in the connection path so it can
-later inject the real upstream credentials out of band (the deferred item).
-`transparent` here means: the agent believes it is talking directly to the
-origin, but the guard terminates one TLS hop and re-originates another.
+**no `baseUrl` rewrite**, while the guard sits in the connection path and injects
+the real upstream credentials out of band. `transparent` here means: the agent
+believes it is talking directly to the origin, but the guard terminates one TLS
+hop and re-originates another.
 
 This is the natural evolution of the idea recorded in
 [`proxy-ideas.md`](proxy-ideas.md) ("Diving 80 & 443 to the guard, terminating
@@ -49,7 +49,7 @@ connection path *for `80/443` specifically*:
 | guard data path  | kernel FORWARD (packets)                    | user-space TLS proxy for 80/443                  |
 | agent `baseUrl`  | must use `http://guard:3000/api/providers/…` | real provider URL, no rewrite                     |
 | protocol coverage | all IP (TCP/UDP/ICMP)                       | 80/443 intercepted; everything else still FORWARD |
-| secret placement | guard broker (`server.js`)                   | guard interceptor (deferred — see [Deferred](#deferred)) |
+| secret placement | guard broker (`server.js`)                   | guard interceptor (allowlist-keyed `Authorization` swap) |
 | failure mode     | packets dropped (safe)                       | guard process crash breaks intercepted flows      |
 
 Nothing in this design removes router mode. The two coexist: `80/443` is REDIRECT'd
@@ -73,7 +73,7 @@ working even while the model APIs get the transparent-TLS treatment.
                         │  tls-interceptor (Node)     │
                         │  - read SNI from ClientHello│
                         │  - terminate TLS as a server │
-                        │  - [deferred: swap creds]    │
+                        │  - swap Authorization (allowlist)│
                         │  - dial real origin (TLS)    │
                         │  - pipe client ↔ upstream    │
                         └─────────────▲──────────────┘
@@ -115,22 +115,25 @@ Key properties:
 rules belong in that same script, immediately after the existing FORWARD/NAT
 setup (see [Integration](#integration) below).
 
-## The interceptor (sketch, pure proxy)
+## The interceptor (implemented)
 
 The guard terminates TLS as a *server* and re-dials the origin as a *client*.
-The sketch below terminates and pipes bytes; the three deferred steps are marked
-with `// DEFERRED:` comments.
+For an allowlisted host it rewrites the outbound `Authorization` header to the
+real key before forwarding (a raw pipe for everything else). The code below is a
+condensed form of [`tls-interceptor.js`](../docker/guard/tls-interceptor.js),
+which is the source of truth; the two still-deferred steps (cert material and
+CA-trust provisioning) are marked `// DEFERRED:` below.
 
 ```js
-// docker/guard/tls-interceptor.js (sketch — pure forwarding, no key swap yet)
+// docker/guard/tls-interceptor.js (condensed — see the real file for full code)
 import net from 'node:net'
 import tls from 'node:tls'
 
 // A cert/key presented for the *server* half of the interceptor. The agent must
 // trust the CA that signed these, otherwise every intercepted handshake fails.
-// DEFERRED (how secrets reach the guard): where the CA key/cert material comes
-// from and how it is mounted into the guard are a later milestone.
-import {SERVER_CERT, SERVER_KEY, UPSTREAM_CA} from './tls-material.js' // placeholder
+// DEFERRED (cert material): where the CA key/cert material comes from and how it
+// is mounted into the guard (currently the env via ./tls-material.js).
+import {SERVER_CERT, SERVER_KEY, UPSTREAM_CA} from './tls-material.js'
 
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443)   // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
@@ -147,9 +150,8 @@ function originalDst(socket) {
 function serveTls(port) {
   const server = tls.createServer({
     SNICallback: (servername, cb) => {
-      // DEFERRED (token swapping): for now, validate the servername and hand it
-      // a per-host cert so the agent's handshake succeeds. Later this is where
-      // the guard selects which upstream credential to attach.
+      // Mint a per-host cert so the agent's handshake succeeds; DEFERRED until
+      // SERVER_CERT/SERVER_KEY are provisioned (refuses the handshake meanwhile).
       cb(null, tls.createSecureContext({cert: SERVER_CERT, key: SERVER_KEY}))
     }
   }, (client) => {
@@ -166,10 +168,9 @@ function serveTls(port) {
       return
     }
 
-    // DEFERRED (token swapping): attach the real Authorization/credential header
-    // to the upstream request here, from the guard's secret store, keyed on
-    // upstreamHost. Everything between this comment and `upstream.connect` is the
-    // seam where the swap will live.
+    // Allowlisted host? Rewrite the outbound Authorization header with the real
+    // key (keyed on upstreamHost); otherwise raw-pipe the bytes. This is the
+    // credential-swap seam that is now implemented.
     const upstream = tls.connect({
       host: upstreamHost,
       port: upstreamPort,
@@ -216,11 +217,11 @@ allowlisted plain-HTTP endpoints.
 a policy choice on a per-hostname basis:
 
 - **Terminate** for a known/allowlisted set of hosts (the model providers) —
-  this is where deferred secret-swapping will apply.
+  rewrites the outbound `Authorization` header with the real key.
 - **Pass through raw** (no termination, byte-for-byte pipe like the SNI proxy in
   [`egress-proxy.md`](egress-proxy.md)) for everything else.
 
-Recommendation: **terminate only the allowlisted set; pipe the rest raw.** This
+Implemented: **terminate only the allowlisted set; pipe the rest raw.** This
 bounds the MITM surface to the hosts where the guard actually needs to mint a
 credential, and keeps arbitrary agent HTTPS (GitHub, NPM, web fetches) on the
 simple SNI-forward path. A raw pass-through also avoids having to present a
@@ -279,29 +280,24 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 
 ## Deferred (explicitly out of scope for this pass)
 
-These are the seams the sketch names but does not fill in:
+Two things remain unimplemented, both consequences of the cert-material gap:
 
-1. **How real secrets end up on the guard** — `SERVER_CERT`/`SERVER_KEY`/
-   `UPSTREAM_CA` sourcing, mounting, and rotation. The secret-deployment model
-   (encrypt at the host, decrypt in the guard's memory, drop the key on startup)
-   is documented in [`guard-proxy.md`](guard-proxy.md); wiring it up is this
-   milestone.
-2. **How the fake credentials the agent presents are created** — the mechanism by
-   which the agent authenticates to the interceptor without seeing the real keys.
-3. **How token/credential swapping occurs** — reading the real upstream credential
-   and rewriting the outbound `Authorization` (or equivalent) header, keyed on the
-   SNI/upstream host.
+1. **Cert material** — `SERVER_CERT` / `SERVER_KEY` / `UPSTREAM_CA` sourcing,
+   mounting, and rotation. They currently read from env via
+   [`tls-material.js`](../docker/guard/tls-material.js) and, until present, the
+   server half refuses the handshake. The provisioning model (encrypt at the host,
+   decrypt in the guard's memory, drop the key on startup) now also carries the
+   *credentials*; see [`guard-proxy.md`](guard-proxy.md).
+2. **Agent CA trust** — installing the guard's CA cert (public only) into the
+   agent's trust store (`NODE_EXTRA_CA_CERTS` / `SSL_CERT_FILE` / OS bundle) so
+   for-minted handshakes verify. The CA *key* stays on the guard.
 
-Each is marked with a `DEFERRED:` comment in the sketch so the implementation
-can be completed in one place when those details are decided.
-
-> Note on item 3: today the credential swap already happens, but in the *other*
-> guard path — the explicit broker in
-> [`server.js`](../docker/guard/server.js) (`http://guard:3000/api/providers/<name>`),
-> keyed on the provider name from `providers.json` rather than on SNI/host. The
-> interceptor is the transparent alternative to that broker, not an addition to
-> it; reaching the [Objective](#objective) means migrating the swap from the
-> provider-name key to the SNI/host key the interceptor recovers.
+Credential swapping itself **is** implemented: the interceptor rewrites the
+outbound `Authorization: Bearer <real key>` header (keyed on SNI/host) for
+allowlisted hosts, using the same decrypted secret store as the explicit broker in
+[`server.js`](../docker/guard/server.js). The broker (`guard:3000`) remains the
+reachable path until the CA-trust provisioning above lands and the agent's
+`baseUrl` can stop being rewritten.
 
 ## Open questions
 

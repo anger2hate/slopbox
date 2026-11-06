@@ -1,5 +1,6 @@
 import {existsSync, statSync} from 'node:fs'
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
+import {createDecipheriv} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
@@ -12,6 +13,17 @@ import {clone, MASTER_CORDIS_PATCH, EXPECTED_PROVIDERS_JSON, expectedAgentPatch}
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-dsh-seed-'))
+}
+
+// Decrypts a sealSecrets() envelope, mirroring the guard's secrets.js decrypt path.
+function unseal(blob, keyHex) {
+  const [ivHex, tagHex, ciphertext] = blob.split('.')
+  const decipher = createDecipheriv('aes-256-gcm', Buffer.from(keyHex, 'hex'), Buffer.from(ivHex, 'hex'))
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+  return Buffer.concat([
+    decipher.update(Buffer.from(ciphertext, 'base64url')),
+    decipher.final()
+  ]).toString('utf8')
 }
 
 // Writes the shared master profile the seeding sources from.
@@ -96,7 +108,7 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      const {proxyKey, dshCredentials} = await seedDshHome(box, '/my-box', master)
+      const {proxyKey, secretsBlob, secretsKey, refs} = await seedDshHome(box, '/my-box', master)
 
       // The real keys never appear in the box; only the fake token does, under the shared proxy ref.
       expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
@@ -105,11 +117,17 @@ describe('seedDshHome', () => {
       expect(creds.refs).toEqual({[PROXY_CREDENTIAL_REF]: proxyKey})
       expect(statSync(join(box, '.slopbox', '.dsh', '.credentials.yaml')).mode & 0o777).toBe(0o600)
 
-      // DSH_CREDENTIALS carries the whole master credentials object (base64url JSON), never written to disk.
-      const decoded = JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))
+      // The credentials are AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
+      const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(decoded.version).toBe(1)
       expect(decoded.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
       expect(decoded.refs.MODAL_API_KEY).toBe('real-modal-key')
+      expect(refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
+      expect(refs.MODAL_API_KEY).toBe('real-modal-key')
+
+      // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
+      expect(await readFile(join(box, '.slopbox', 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
+      expect(statSync(join(box, '.slopbox', 'secrets.key')).mode & 0o777).toBe(0o600)
 
       // The guard's routing table holds the real upstream rows.
       const providersJson = JSON.parse(
@@ -158,10 +176,10 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
-      const {proxyKey, dshCredentials} = await seedDshHome(box, '/my-box', master)
+      const {proxyKey, secretsBlob, secretsKey} = await seedDshHome(box, '/my-box', master)
 
       expect(proxyKey).toMatch(/^[A-Za-z0-9_-]+$/)
-      expect(JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))).toEqual({})
+      expect(JSON.parse(unseal(secretsBlob, secretsKey))).toEqual({})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'providers.json'))).toBe(false)

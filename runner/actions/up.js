@@ -21,9 +21,9 @@ export async function up({path = '.', logs = false} = {}) {
   // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
   const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 
-  const {proxyKey, dshCredentials} = await seedDshHome(box, workdir, dshHomeMaster)
+  const {proxyKey, secretsBlob, secretsKey, refs} = await seedDshHome(box, workdir, dshHomeMaster)
 
-  const masterRefs = JSON.parse(Buffer.from(dshCredentials, 'base64url').toString('utf8'))?.refs ?? {}
+  const masterRefs = refs
   if (Object.keys(masterRefs).length === 0) {
     out('  ! no upstream model keys found in the master credentials — the guard will')
     out('  ! start but fail upstream calls. Set refs (e.g. refs.DEEPINFRA_API_KEY) in')
@@ -52,10 +52,12 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_SUBNET: subnet,
     SLOPBOX_GUARD_IP: guardIp(box),
     SLOPBOX_AGENT_IP: agentIp(box),
-    /* Guard wiring: the fake key the agent presents (and the guard validates) plus the real
-       upstream credentials the guard swaps in; an explicit env var wins for each. */
+    /* Guard wiring: the fake key the agent presents (and the guard validates), plus the AES-
+       encrypted real credentials. The blob goes as env; the raw key is mounted via the key
+       file (compose.yml) so the guard can decrypt then delete it. An explicit env var wins. */
     SLOPBOX_PROXY_KEY: process.env.SLOPBOX_PROXY_KEY || proxyKey,
-    SLOPBOX_DSH_CREDENTIALS: process.env.SLOPBOX_DSH_CREDENTIALS || dshCredentials
+    SLOPBOX_SECRETS_KEY: process.env.SLOPBOX_SECRETS_KEY || secretsKey,
+    SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob
   }
   const opts = {env, project}
 
