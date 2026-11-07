@@ -11,11 +11,21 @@
 
 import {createDecipheriv} from 'node:crypto'
 import {readFileSync, existsSync, unlinkSync} from 'node:fs'
+import {emit} from './logger.js'
 
 const KEY_RE = /^[0-9a-f]{64}$/
 
+/*
+ * Reports a fatal secrets problem to the persistent log (via the logger) and
+ * falls back to stderr if the logger itself is not available, then returns the
+ * neutral "no credentials" shape so the guard still starts but fails upstream.
+ */
 function fail(message) {
-  console.warn(JSON.stringify({event: 'secrets', error: message}))
+  try {
+    emit('secrets', {error: message})
+  } catch {
+    console.warn(JSON.stringify({event: 'secrets', error: message}))
+  }
   return {credentials: {refs: {}}, ca: null, services: []}
 }
 
