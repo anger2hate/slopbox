@@ -12,6 +12,13 @@ For **allowlisted hosts** (the model providers declared in `config.yml`
 upstream key, keyed on the SNI/hostname; for everything else it pipes bytes raw.
 Port 80 is redirected onto the TLS path (301).
 
+Diagnostics are emitted as JSON Lines to `logs/tls.log` (mirrored to stdout) via
+the guard's [`logger.js`](../docker/guard/logger.js): the resolved allowlist at
+startup, every connection's `allowlisted` decision, each `proxy_secret` swap
+result (`replaced: true|false`), and upstream/SNI/listen errors with their
+`err.code`. This makes a silent proxy failure (host not allowlisted, missing key,
+or `proxy_secret` never received) visible in one grep.
+
 The MITM is enabled by a **per-box internal CA** (see
 [`guard-proxy.md`](guard-proxy.md)): the runner generates it on first `up` and reuses
 it; the guard holds the CA key (decrypted from the sealed payload) and mints a

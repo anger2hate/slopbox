@@ -19,6 +19,12 @@ import net from 'node:net'
 import tls from 'node:tls'
 
 import {createCaSigner} from './ca-signer.js'
+import {emit} from './logger.js'
+
+// One JSONL line per interceptor event, persisted to logs/tls.log and mirrored to stdout (see logger.js). Used for every swap/connection decision so a silent proxy failure is diagnosable.
+function log(fields) {
+  emit('tls', fields)
+}
 
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
@@ -58,12 +64,13 @@ function findHeadEnd(buf) {
   return idx === -1 ? -1 : idx + 4
 }
 
-// Rewrite the head: blind-replace every occurrence of the fake `proxySecret` literal with the real key. Honors the `proxy_secret` contract — the agent sends the fake value, and the guard swaps it out of band, so any header (or part of one) carrying the fake string is corrected. When proxySecret is null, the Authorization header is left as-is (nothing to swap).
+// Rewrite the head: blind-replace every occurrence of the fake `proxySecret` literal with the real key. Honors the `proxy_secret` contract — the agent sends the fake value, and the guard swaps it out of band, so any header (or part of one) carrying the fake string is corrected. Returns {text, replaced}; replaced is false when there was nothing to swap (no proxySecret, key equals proxySecret, or the literal never appeared).
 function rewriteHead(headText, service) {
   const key = service.key
   const secret = service.proxySecret
-  if (!secret || key === secret) return headText
-  return headText.split(secret).join(key)
+  if (!secret || key === secret) return {text: headText, replaced: false}
+  const text = headText.split(secret).join(key)
+  return {text, replaced: text !== headText}
 }
 
 function serveTls(tlsPort) {
@@ -71,8 +78,8 @@ function serveTls(tlsPort) {
     SNICallback: (servername, cb) => {
       // Mint a per-SNI leaf cert signed by the box's CA so the agent's handshake succeeds; without CA material we refuse cleanly rather than present nothing.
       if (!signer?.hasMaterial) {
-        const err = new Error('no CA material configured (deferred: secret placement)')
-        console.error(JSON.stringify({event: 'tls-intercept', servername, error: err.message}))
+        const err = new Error('no CA material configured')
+        log({event: 'tls-sni-error', servername, error: err.message})
         return cb(err)
       }
       const leaf = signer.certFor(servername)
@@ -85,12 +92,18 @@ function serveTls(tlsPort) {
     const upstreamPort = dest.port || 443
 
     if (!upstreamHost) {
-      console.error(JSON.stringify({event: 'tls-intercept', error: 'no upstream host (SNI absent, SO_ORIGINAL_DST unresolved)'}))
+      log({event: 'tls-intercept', error: 'no upstream host (SNI absent, SO_ORIGINAL_DST unresolved)'})
       client.destroy()
       return
     }
 
     const service = swapFor(upstreamHost)
+    log({
+      event: 'tls-path',
+      host: upstreamHost,
+      port: upstreamPort,
+      allowlisted: service != null
+    })
 
     // Client half trusts the system CA bundle (real origin verifies normally).
     const upstream = tls.connect({
@@ -108,7 +121,13 @@ function serveTls(tlsPort) {
     })
 
     upstream.on('error', (err) => {
-      console.error(JSON.stringify({event: 'tls-intercept', host: upstreamHost, port: upstreamPort, error: err.message}))
+      log({
+        event: 'tls-upstream-error',
+        host: upstreamHost,
+        port: upstreamPort,
+        code: err.code ?? null,
+        error: err.message
+      })
       client.destroy()
     })
     client.on('error', () => upstream.destroy())
@@ -117,11 +136,11 @@ function serveTls(tlsPort) {
   })
 
   server.on('error', (err) => {
-    console.error(JSON.stringify({event: 'tls-intercept-listen-error', port: tlsPort, message: err.message}))
+    log({event: 'tls-listen-error', port: tlsPort, code: err.code ?? null, error: err.message})
   })
 
   server.listen(tlsPort, '0.0.0.0', () => {
-    console.error(JSON.stringify({event: 'tls-intercept-listen', port: tlsPort}))
+    log({event: 'tls-listen', port: tlsPort})
   })
 }
 
@@ -141,7 +160,13 @@ function forwardWithRewrite(client, upstream, service) {
 
     const headText = buf.slice(0, end - 4).toString('latin1')
     const rest = buf.slice(end)
-    upstream.write(Buffer.from(rewriteHead(headText, service), 'latin1'))
+    const {text, replaced} = rewriteHead(headText, service)
+    if (!replaced) {
+      log({event: 'tls-rewrite', host: service.name, replaced: false, error: 'proxy_secret not found in request head; forwarded byte-for-byte with the fake key'})
+    } else {
+      log({event: 'tls-rewrite', host: service.name, replaced: true})
+    }
+    upstream.write(Buffer.from(text, 'latin1'))
     headSent = true
     client.removeListener('data', onData)
     if (rest.length > 0) upstream.write(rest)
@@ -184,17 +209,26 @@ function servePlainHttp(httpPort) {
   })
 
   server.on('error', (err) => {
-    console.error(JSON.stringify({event: 'http-intercept-listen-error', port: httpPort, message: err.message}))
+    log({event: 'http-listen-error', port: httpPort, code: err.code ?? null, error: err.message})
   })
 
   server.listen(httpPort, '0.0.0.0', () => {
-    console.error(JSON.stringify({event: 'http-intercept-listen', port: httpPort}))
+    log({event: 'http-listen', port: httpPort})
   })
 }
 
 // Entry point called by server.js after it has decrypted the secrets. services is the resolved allowlist (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `services:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs.
 export function startInterceptor({services, ca}) {
   hostLookup = buildHostLookup(services)
+
+  // Emit the resolved allowlist once at startup so a missing/malformed service is visible immediately (rather than a silent raw-pipe later).
+  const entries = [...hostLookup.entries()].map(([hostname, s]) => ({hostname, name: s.name, hasKey: typeof s.key === 'string' && s.key.length > 0}))
+  if (entries.length === 0) {
+    log({event: 'tls-allowlist', count: 0, error: 'no allowlisted services — all 80/443 traffic pipes raw (no credential swap)'})
+  } else {
+    log({event: 'tls-allowlist', count: entries.length, hosts: entries})
+  }
+
   signer = createCaSigner(ca)
   serveTls(TLS_SERVER_PORT)
   servePlainHttp(HTTP_SERVER_PORT)
