@@ -130,8 +130,11 @@ function serveTls(tlsPort) {
       })
       client.destroy()
     })
+    /* Half-close propagation: a FIN in one direction forwards as a graceful end(), not a hard destroy(), so a slow/long-lived response (SSE token streams) is not severed when the client half-closes its request side after sending the body. */
     client.on('error', () => upstream.destroy())
+    client.on('end', () => upstream.end())
     client.on('close', () => upstream.destroy())
+    upstream.on('end', () => client.end())
     upstream.on('close', () => client.destroy())
   })
 
