@@ -203,19 +203,32 @@ function forwardWithRewrite(client, upstream, service) {
     headSent = true
     client.removeListener('data', onData)
 
-    /* Debug: tally the bytes actually sent after the head, and capture the upstream's
-       first response head, to correlate a 400 "header too large" with the real payload. */
+    /* Debug: tally the bytes actually sent after the head, and capture the upstream's first response (head + body) to see the exact reason an origin rejects us (e.g. nginx's 400 body) — this is the ground truth when a clean request still 400s. */
     if (process.env.TLS_DEBUG_HEAD === '1') {
       let sentBytes = rest.length
       let respBuf = Buffer.alloc(0)
+      let respLogged = false
       const onSent = (c) => { sentBytes += c.length }
       const onResp = (c) => {
-        respBuf = respBuf.length < 4096 ? Buffer.concat([respBuf, c]) : respBuf
+        if (respLogged) return
+        // Parse the response head, then honor its Content-Length to also capture the body bytes that carry the actual error text.
+        respBuf = respBuf.length < 65536 ? Buffer.concat([respBuf, c]) : respBuf
         const e = findHeadEnd(respBuf)
-        if (e !== -1) {
-          upstream.removeListener('data', onResp)
-          log({event: 'tls-debug-resp', host: service.name, sentBodyBytes: sentBytes, declaredContentLength: contentLength, respHead: respBuf.slice(0, e - 4).toString('latin1')})
-        }
+        if (e === -1) return
+        const respHeadText = respBuf.slice(0, e - 4).toString('latin1')
+        const respCl = /^content-length:\s*(\d+)/im.exec(respHeadText)?.[1]
+        const need = e + (respCl ? parseInt(respCl, 10) : 0)
+        if (respBuf.length < need) return
+        respLogged = true
+        upstream.removeListener('data', onResp)
+        log({
+          event: 'tls-debug-resp',
+          host: service.name,
+          sentBodyBytes: sentBytes,
+          declaredContentLength: contentLength,
+          respHead: respHeadText,
+          respBody: respBuf.slice(e, need).toString('utf8')
+        })
       }
       client.on('data', onSent)
       upstream.on('data', onResp)
