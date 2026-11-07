@@ -102,11 +102,11 @@ The real credentials take this route on every `slopbox up`:
 
 1. The runner reads the box's `.slopbox/config.yml` `services:` table and, for each
    service, resolves the real upstream key from its `credentials` (path + dotted
-   `name`, `~` expanded) — see [`services.js`](../runner/lib/services.js). It also
-   seeds the agent to *send* the fake: it writes the `proxy_secret` value into the
-   agent's `.credentials.yaml` under the service's `apiKeyEnv` slot and points the
-   agent profile's provider `apiKeyEnv` at that same slot (see
-   [`dsh-seed.js`](../runner/lib/dsh-seed.js)).
+   `name`, `~` expanded) — see [`services.js`](../runner/lib/services.js). The agent
+   side of the proxy is the fed-in profile + credentials, copied **verbatim**: the
+   runner neither edits `cordis.patch.yml` nor writes the agent's `.credentials.yaml`.
+   The `proxy_secret` value in config.yml declares the literal the (user-configured)
+   agent sends in place of the real key, which is what the guard swaps.
 2. The runner **AES-256-GCM-encrypts** the payload — `{credentials, ca, services}`
    (master credentials, the box CA, and the resolved allowlist) — with a fresh
    256-bit key + IV ([`sealSecrets`](../runner/lib/build.js)). The ciphertext + IV +

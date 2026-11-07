@@ -4,7 +4,7 @@ import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises'
 import {basename, dirname, join} from 'node:path'
 
 import {sealSecrets} from '#runner/lib/build.js'
-import {readYaml, writeYaml} from '#runner/util/yaml.js'
+import {readYaml} from '#runner/util/yaml.js'
 import {CONFIG_DIR} from '#runner/lib/mode.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
 import {resolveServices} from '#runner/lib/services.js'
@@ -85,70 +85,6 @@ async function seedWorkspace(box, workdir) {
   await writeFile(file, json, {mode: 0o600})
 }
 
-// The agent profile's LLM provider entry lives under the `llm-pi-ai` cordis patch entry.
-const LLM_ENTRY_ID = 'llm-pi-ai'
-
-/* Rewrites each provider's `apiKeyEnv` to the service's credential slot so the agent
-   sends `proxy_secret` under that slot (the guard then swaps it for the real key). The
-   provider's `baseURL` and every other field are left untouched — transparency means the
-   agent keeps dialing its real upstream URL. */
-async function seedProviderApiKeyEnv(box, services) {
-  const file = join(boxDshHome(box), 'profiles', 'web', 'cordis.patch.yml')
-  if (!existsSync(file)) return
-  if (services.length === 0) return
-
-  const byName = new Map(services.map((s) => [s.name, s]))
-  const patch = await readYaml(file)
-  if (!Array.isArray(patch)) return
-
-  let changed = false
-  for (const entry of patch) {
-    if (entry?.id !== LLM_ENTRY_ID) continue
-    const providers = entry?.config?.providers
-    if (!providers || typeof providers !== 'object') continue
-    for (const [name, provider] of Object.entries(providers)) {
-      const service = byName.get(name)
-      if (!service || !service.apiKeyEnv) continue
-      if (provider?.apiKeyEnv !== service.apiKeyEnv) {
-        provider.apiKeyEnv = service.apiKeyEnv
-        changed = true
-      }
-    }
-  }
-  if (changed) await writeYaml(file, patch)
-}
-
-/* Writes the box's agent credentials (`.credentials.yaml`), seeding each allowlisted
-   service's `refs.<apiKeyEnv>` with its `proxy_secret` so the agent authenticates with
-   the fake key (the guard swaps it for the real one out of band). Existing refs are
-   preserved; missing .credentials.* starts fresh. */
-async function seedAgentCredentials(box, services) {
-  if (services.length === 0) return
-  const file = join(boxDshHome(box), '.credentials.yaml')
-  let data = {}
-  if (existsSync(file)) {
-    try {
-      const parsed = await readYaml(file)
-      data = parsed && typeof parsed === 'object' ? parsed : {}
-    } catch {
-      data = {}
-    }
-  }
-  const refs = data.refs && typeof data.refs === 'object' ? data.refs : {}
-  let changed = false
-  for (const service of services) {
-    if (!service.apiKeyEnv || service.proxySecret == null) continue
-    if (refs[service.apiKeyEnv] !== service.proxySecret) {
-      refs[service.apiKeyEnv] = service.proxySecret
-      changed = true
-    }
-  }
-  if (!changed && existsSync(file)) return
-  data.refs = refs
-  await mkdir(dirname(file), {recursive: true})
-  await writeYaml(file, data)
-}
-
 /*
  * Seeds the box's dsh home, returning {secretsBlob, secretsKey} for the compose env.
  * secretsBlob is the AES-256-GCM ciphertext the guard decrypts (SECRETS_ENCRYPTED) and
@@ -168,8 +104,6 @@ export async function seedDshHome(box, workdir, master) {
   const ca = await ensureBoxCa(box)
   const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services}))
   await seedWorkspace(box, workdir)
-  await seedAgentCredentials(box, services)
-  await seedProviderApiKeyEnv(box, services)
   await writeSecretsKey(box, key)
   return {secretsBlob: blob, secretsKey: key, refs: credentials?.refs ?? {}, services}
 }

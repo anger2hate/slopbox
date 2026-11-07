@@ -123,10 +123,9 @@ describe('seedDshHome', () => {
 })
 
 describe('seedDshHome services wiring', () => {
-  /* STALE_PATCH: a master profile whose deepinfra provider still carries the stale proxy
-     form, so we can prove seedDshHome rewrites only apiKeyEnv (and leaves baseURL + models
-     untouched). */
-  const STALE_PATCH = [
+  /* MASTER_PATCH: a master profile the runner copies verbatim. The runner must NOT touch any
+     field — not apiKeyEnv, not baseURL, not models. */
+  const MASTER_PATCH = [
     {
       id: 'llm-pi-ai',
       name: '@deepseek-ai/dsh-llm-pi-ai',
@@ -157,10 +156,10 @@ describe('seedDshHome services wiring', () => {
     await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
     await mkdir(join(master, 'profiles', 'web'), {recursive: true})
-    await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(STALE_PATCH))
+    await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(MASTER_PATCH))
   }
 
-  it('ships the resolved services in the sealed payload and seeds the agent (refs + apiKeyEnv)', async () => {
+  it('ships the resolved services but copies the profile and credentials verbatim', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -180,16 +179,12 @@ describe('seedDshHome services wiring', () => {
         key: 'real-deepinfra-key'
       }])
 
-      // The agent's credentials are seeded with the fake key under the right slot.
-      const agentCreds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
-      expect(agentCreds.refs.DEEPINFRA_API_KEY).toBe('this-is-fake')
-
-      // The agent profile's deepinfra provider now references the real slot, leaving baseURL + models untouched.
+      // The master profile is copied verbatim — the runner modifies neither apiKeyEnv nor baseURL.
       const patch = parse(await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8'))
-      const provider = patch.find((e) => e.id === 'llm-pi-ai').config.providers.deepinfra
-      expect(provider.apiKeyEnv).toBe('DEEPINFRA_API_KEY')
-      expect(provider.baseURL).toBe('https://api.deepinfra.com/v1/openai')
-      expect(provider.models).toEqual([{id: 'm1', name: 'm1'}])
+      expect(patch).toEqual(MASTER_PATCH)
+
+      // The runner does NOT synthesize or copy an agent .credentials.yaml.
+      expect(existsSync(join(box, '.slopbox', '.dsh', '.credentials.yaml'))).toBe(false)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
