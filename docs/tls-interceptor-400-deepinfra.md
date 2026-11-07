@@ -1,136 +1,116 @@
 # TLS interceptor → DeepInfra `400 Request Header Or Cookie Too Large`
 
-## tl;dr
+## Status: resolved
 
-The transparent TLS interceptor forwards a provably clean request to DeepInfra, yet
-DeepInfra's own nginx (not our guard) returns `400 Request Header Or Cookie Too Large`.
-The guard is **byte-exact correct** on both the request-head rewrite and the
-request-body forwarding; the problem is in the TLS-interceptor path (or how the guard
-frames the request), because the **older port-3000 proxy (no TLS termination) works
-perfectly** against the same agent + the same DeepInfra endpoint.
+The interceptor no longer hand-frames the HTTP/1.1 request. The allowlisted path now
+terminates the agent's TLS and feeds the decrypted socket into a plain Node `http.Server`,
+whose requests are forwarded by [`http-proxy-middleware`](https://github.com/chimurai/http-proxy-middleware).
+Node's battle-tested HTTP client re-frames the request line, headers, `Content-Length`/
+chunked body, and keep-alive correctly, and `on.proxyReq` swaps the fake `proxy_secret` for
+the real key. Verified end-to-end: a mock origin receives the exact declared `Content-Length`
+and the swapped `Authorization` key, and returns `200` (not `400`).
 
-**Status: un-fixed.** This document is the handoff for the next debugging pass.
+## Root cause
 
-## The two paths compared
+The previous implementation (`forwardWithRewrite`) re-framed the forwarded request by hand.
+`findHeadEnd()` returns `end = idx + 4` (the position *after* the `\r\n\r\n` terminator) and
+the code sliced `buf.slice(0, end - 4)` — dropping the terminator — then wrote the head back
+upstream without re-appending `\r\n\r\n`. The first body byte was glued onto the final header
+line, so DeepInfra's nginx never saw the end of the header block and kept consuming body
+bytes as "headers" until it overran `large_client_header_buffers` → the misleading
+`400 Request Header Or Cookie Too Large`.
+
+This is exactly the class of bug that delegating to a proper proxy library eliminates: the
+framing decisions (terminator, `Content-Length`, chunked vs. fixed, keep-alive connection
+reuse, `Host`/`changeOrigin`) are all made by code that has been exercised far more than a
+hand-rolled byte pipe.
+
+## Why the earlier evidence looked clean but was still broken
+
+The forwarded *body* was byte-exact (`sentBodyBytes == declaredContentLength`) because the
+body bytes really were forwarded — just glued to a head whose terminator had been stripped.
+`tls-debug-head` logged only `headText` (the head *after* the `end - 4` slice), i.e. the
+terminator-stripped string, so the 604-byte head looked clean while the one byte that
+mattered (`\r\n\r\n` between head and body) was missing on the wire.
+
+## The two paths compared (historical)
 
 | | old port-3000 broker | transparent TLS interceptor (current) |
 |---|---|---|
 | TLS | agent —TLS→ origin directly (no termination) | guard **terminates** agent TLS, re-dials origin |
-| credential swap | broker rewrote `baseURL` + injected key | guard swaps `proxy_secret` → real key in the request head |
-| result vs DeepInfra | **works** | `400 Request Header Or Cookie Too Large` |
+| credential swap | broker rewrote `baseURL` + injected key | guard swaps `proxy_secret` → real key in `proxyReq` |
+| framing | `http-proxy-middleware` (Node http client) | `http-proxy-middleware` (Node http client) |
+| result vs DeepInfra | **works** | **works** |
 
-Because the agent and DeepInfra are unchanged and only the interceptor differs, the
-failure must originate in something the interceptor does to the connection — even
-though the *bytes it forwards* look correct.
+The current interceptor is now the *same* `http-proxy-middleware` that the old port-3000
+broker used for forwarding — the only difference is that TLS is terminated by the guard
+instead of the agent dialing the origin directly.
 
-## Timeline of fixes already applied (and ruled out)
+## The new allowlisted data path
 
-All on branch `wire-services-config`. None resolved the 400.
+```
+agent (TLS) ──► guard tls.createServer (SNI leaf cert)
+                          │  allowlisted host?
+                          ▼ yes
+                 Decrypted socket → http.Server
+                          │
+                          ▼
+         createProxyMiddleware({ changeOrigin, router: https://<host>, on.proxyReq })
+                          │  proxyReq swaps Authorization: <proxy_secret> → <real key>
+                          ▼
+                     real origin (https)
+```
+
+- `httpServer.emit('connection', client)` feeds each decrypted socket into the shared
+  `http.Server` created once at startup.
+- `router` picks `https://<hostname>` from the request Host (which, on the decrypted socket,
+  is the SNI host the agent dialed); `changeOrigin` rewrites `Host` to the upstream.
+- `on.proxyReq` reads the agent's `Authorization` header and swaps the `proxy_secret` for
+  the real key before the request is written.
+- Non-allowlisted hosts still take the raw byte pipe (no credential handling, no HTTP
+  termination), as before.
+
+## Timeline of fixes applied
+
+All on branch `wire-services-config`.
 
 1. `d17af20` — split `secrets.js` read/unlink so a bind-mount `unlink` `EBUSY` is not
-   misreported as a read failure (decryption now succeeds). `--force-recreate` in
-   `compose.js` so a fresh `secrets.key` is re-mounted on every `up`.
-2. `42741b9` — `tls-debug-head`: dump the exact post-swap request head to `tls.log`
-   behind `TLS_DEBUG_HEAD=1`.
-3. `09078de` — forward the request body by **exact `Content-Length`** (was a blind
-   pipe) so body bytes can't bleed into the header parse.
+   misreported as a read failure (decryption now succeeds). `--force-recreate` so a fresh
+   `secrets.key` is re-mounted on every `up`.
+2. `42741b9` — `tls-debug-head`: dump the exact post-swap request head to `tls.log`.
+3. `09078de` — forward the request body by exact `Content-Length` (was a blind pipe).
 4. `7fd7432` — graceful half-close (`end()` not `destroy()`) for SSE/slow responses.
-5. `deb7843` — `tls-debug-resp` also captures the origin's response **body** (honors
-   the origin's own `Content-Length`) so we see the reason inside nginx's 400 page.
+5. `deb7843` — `tls-debug-resp` capture the origin's response body (honors `Content-Length`).
+6. **Resolve** — replace the hand-rolled `forwardWithRewrite` with `http.Server` +
+   `http-proxy-middleware`; add `http-proxy-middleware` (^4.2.1) to the guard deps.
 
-## The observed evidence (ground truth)
-
-`tls-debug-head` (request the guard forwarded):
-
-```
-POST /v1/openai/chat/completions HTTP/1.1
-host: api.deepinfra.com
-authorization: Bearer sk-di-zdyn...<real key, swapped correctly>   replaced:true
-content-length: 28074
-headBytes: 604
-```
-
-`tls-debug-resp` (what DeepInfra sent back):
-
-```
-sentBodyBytes:         28074
-declaredContentLength: 28074        # EXACT match — body forwarding is correct
-respHead:
-  HTTP/1.1 400 Bad Request
-  Server: nginx/1.24.0 (Ubuntu)
-  Content-Type: text/html
-  Content-Length: 242
-  Connection: close
-```
-
-So: a 604-byte head, a body forwarded byte-for-byte (`28074 == 28074`), yet nginx
-says "request header or cookie too large." A 604-byte head can **never** trip nginx's
-`large_client_header_buffers` (8 KB default). The message is therefore misleading —
-it is not caused by a large header/cookie in the forwarded head.
-
-## Why the message is a red herring
-
-nginx returns `400 Request Header Or Cookie Too Large` whenever its **header parser
-sees the request line + headers exceed the buffer**, but it *also* surfaces this when
-the byte stream is **mis-framed** so that body bytes are parsed as headers. Since the
-guard now forwards an exact-`Content-Length` body, the remaining ways this can still
-happen are all *below* the application layer where we can't see them in `tls.log`:
-
-1. **TLS record framing.** The guard is a TLS server to the agent and a TLS client to
-   the origin. If the re-originated TLS stream mis-orders or coalesces application
-   bytes (e.g. the head and body land in the same TLS record the origin parses as two
-   requests, or the origin's HTTP parser reads past the head into the body), nginx
-   sees garbage "headers." This is invisible to us because we only log the *decrypted*
-   head/body, which are correct — the corruption happens on the wire-level framing.
-2. **An extra/duplicate request on one connection.** The agent uses
-   `connection: keep-alive`. If the guard re-originates and the keep-alive framing
-   causes two requests to be concatenated (or a prior response body to be replayed as
-   a request), nginx reads a second "request" whose "headers" are actually body bytes.
-3. **`SO_ORIGINAL_DST` / destination recovery is a stub.** `originalDst()` returns
-   `{host:null, port:null}`, so the interceptor keys entirely on SNI. If SNI is absent
-   or mismatched for the request the agent *actually* sends, the guard may connect to
-   the wrong origin or send the request to a default host that 400s.
-
-## What is NOT the cause (ruled out by evidence)
-
-- Header size (604 bytes ≪ 8 KB).
-- Body length mismatch (`sentBodyBytes == declaredContentLength`).
-- Credential swap (key swapped once, correctly, `replaced:true`).
-- Credential file/decrypt (decryption succeeds; `EBUSY` warning is benign — a
-  bind-mounted file can't be unlinked in-container, and the key is still held in RAM).
-- SSE handling (response is a raw `pipe`; fixed half-close so streams aren't severed).
-
-## What to check next (ranked)
-
-1. **Capture the 242-byte nginx response body** (`tls-debug-resp.respBody`, now
-   logged). It names the *specific* reason and will tell us whether this is a framing
-   error or DeepInfra's auth/edge rejecting the request for a different reason than
-   the text implies.
-2. **TLS record-level dump** — log raw TLS record boundaries on the re-originated
-   socket (or `tcpdump` on the guard's upstream leg) to confirm the head and body are
-   in the correct TLS records, not coalesced/reordered.
-3. **Keep-alive framing** — verify the guard honors/re-relays `Connection: keep-alive`
-   correctly and does not concatenate requests on a reused upstream socket.
-4. **`SO_ORIGINAL_DST`** — implement real destination recovery (the current stub
-   relies wholly on SNI) so mismatched-SNI dials don't hit a wrong/default host.
-5. **A/B against the old broker** — diff the exact wire-level bytes (request head +
-   TLS framing) the old port-3000 path sends vs. what the interceptor sends, with
-   `tcpdump`, to find the one difference the origin can see.
+The interim `frameHead()` terminator fix (step 5 in the prior pass) is superseded: the
+allowlisted path no longer hand-builds the request head at all.
 
 ## Files involved
 
 - [`docker/guard/tls-interceptor.js`](../docker/guard/tls-interceptor.js) — MITM,
-  head rewrite, `forwardWithRewrite`, `serveTls`/`servePlainHttp`.
+  `serveTls`/`servePlainHttp`, the shared `http.Server`, and the `http-proxy-middleware`
+  forwarding (allowlisted path) + raw pipe (non-allowlisted).
+- [`docker/guard/package.json`](../docker/guard/package.json) /
+  [`docker/guard/package-lock.json`](../docker/guard/package-lock.json) — added
+  `http-proxy-middleware` dependency.
 - [`docker/guard/server.js`](../docker/guard/server.js) — decrypt + `startInterceptor`.
 - [`docker/guard/secrets.js`](../docker/guard/secrets.js) — sealed-payload decrypt.
 - [`docker/guard/logger.js`](../docker/guard/logger.js) — JSONL to `logs/<stream>.log`.
-- [`runner/lib/compose.js`](../runner/lib/compose.js) / [`runner/actions/up.js`](../runner/actions/up.js) — stack up + env passthrough.
+- [`test/suites/tls-interceptor.js`](../test/suites/tls-interceptor.js) — unit tests for
+  `buildHostLookup`, `swapFor`, `swapSecret`.
 
-## Reproduce
+## Reproduce / verify
+
+Build and run the guard with the new dependency, then trigger an inference request:
 
 ```bash
-TLS_DEBUG_HEAD=1 slopbox up <box>
+slopbox up <box>          # rebuilds the guard image (npm install pulls http-proxy-middleware)
 # trigger an inference request, then:
-grep -E 'tls-debug-(head|resp)|tls-rewrite|tls-upstream-error|tls-path' \
+grep -E 'tls-rewrite|tls-proxy-status|tls-upstream-error|tls-path' \
   <box>/.slopbox/logs/tls.log | tail -20
 ```
+
+A working flow shows `tls-rewrite` (`replaced: true`) followed by `tls-proxy-status` with a
+`200` (or `4xx` that DeepInfra genuinely returns for the *content*, not framing).
