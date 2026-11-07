@@ -59,7 +59,8 @@ export async function up({path = '.', logs = false} = {}) {
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */
     SLOPBOX_SECRETS_KEY: process.env.SLOPBOX_SECRETS_KEY || secretsKey,
-    SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob
+    SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob,
+    TLS_DEBUG_HEAD: process.env.TLS_DEBUG_HEAD || '0'
   }
   const opts = {env, project}
 

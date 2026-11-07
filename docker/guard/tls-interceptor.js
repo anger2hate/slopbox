@@ -166,6 +166,10 @@ function forwardWithRewrite(client, upstream, service) {
     } else {
       log({event: 'tls-rewrite', host: service.name, replaced: true})
     }
+    /* Debug: capture the exact head we forward (raw, CRLF preserved via latin1) so an upstream 400 "header too large" can be traced to the offending header(s). Emits the head AFTER the proxy_secret swap — precisely what DeepInfra's nginx receives. */
+    if (process.env.TLS_DEBUG_HEAD === '1') {
+      log({event: 'tls-debug-head', host: service.name, replaced, headBytes: text.length, head: text})
+    }
     upstream.write(Buffer.from(text, 'latin1'))
     headSent = true
     client.removeListener('data', onData)

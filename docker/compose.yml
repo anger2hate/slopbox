@@ -70,6 +70,8 @@ services:
       SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
       SECRETS_KEY_FILE: /usr/local/guard/secrets/key
       GUARD_LOG_DIR: /usr/local/guard/logs
+      # set to 1 to dump the full forwarded request head (post-swap) into tls.log for 400 "header too large" diagnosis
+      TLS_DEBUG_HEAD: ${TLS_DEBUG_HEAD:-0}
       # the guard's own proxy-net IP, used by egress.sh to discover its internal interface
       GUARD_IP: ${SLOPBOX_GUARD_IP}
 
