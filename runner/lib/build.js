@@ -1,29 +1,5 @@
 import {createCipheriv, randomBytes} from 'node:crypto'
 
-// The agent reaches the guard by its compose network name; the guard swaps in the real upstream key.
-export const GUARD_BASE_URL = 'http://guard:3000'
-
-/*
- * The single credential ref the box's fake proxy token hides under, unified for the agent's model
- * routes and for the guard's auth check. Every rewritten provider's apiKeyEnv points at this.
- */
-export const PROXY_CREDENTIAL_REF = 'SLOPBOX_PROXY_KEY'
-
-// The agent-side proxy URL each provider's baseURL is rewritten to; the guard routes by provider name.
-export function guardProviderUrl(name) {
-  return `${GUARD_BASE_URL}/api/providers/${name}`
-}
-
-// Generates a URL-safe, base64-encoded random proxy token.
-export function generateProxyToken() {
-  return randomBytes(24).toString('base64url')
-}
-
-// Builds the fake credentials the box is seeded with: a single proxy token standing in for every real key.
-export function buildProxyCredentials(token, ref = PROXY_CREDENTIAL_REF) {
-  return {version: 1, refs: {[ref]: token}}
-}
-
 /*
  * AES-256-GCM envelope for the guard's real credentials. The runner encrypts the
  * serialized credentials JSON with a fresh 256-bit key and IV; the guard receives

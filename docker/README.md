@@ -28,13 +28,6 @@ internal `proxy-net` has no internet route by design).
 The box's own directory name, baked into the image's `WORKDIR`
 (see `docker/agent/Dockerfile`) and used as the mount target below.
 
-### environment.SLOPBOX_PROXY_KEY
-
-The fake proxy token, injected straight into the agent's process env so the
-credential-ref (`apiKeyEnv: SLOPBOX_PROXY_KEY`) resolves from `env` (the
-highest-precedence source in dsh-credentials-local) — no reliance on the seeded
-refs file loading in time or at all.
-
 ### environment.SLOPBOX_CA_CERT (+ ca.crt mount)
 
 The guard's internal CA cert (public only), bind-mounted read-only at
@@ -61,9 +54,11 @@ in the entrypoint rather than in `compose.yml`.)
 
 ## services.guard
 
-The trusted credential-swapping gateway. The agent reaches its model through this
-service with only a fake proxy key; the guard validates it and substitutes the real
-upstream key before forwarding. The real keys never reach the agent container.
+The trusted credential-swapping gateway. The agent reaches its model providers
+directly over intercepted TLS; the guard transparently substitutes the real
+upstream key out of band (see
+[`../docs/tls-interceptor.md`](../docs/tls-interceptor.md)). The real keys never
+reach the agent container.
 
 The guard is also the **egress chokepoint** (router/NAT mode, see
 [`../docs/egress-gateway.md`](../docs/egress-gateway.md)): it holds `cap_add:
@@ -83,7 +78,6 @@ so it is not NATed or logged as egress.
 
 ### environment
 
-- `PROXY_API_KEY`: the fake key the agent authenticates with (generated per box at seed).
 - `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, ca}`
   (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
   into the box as plaintext). The guard reads each provider's key out of
@@ -97,9 +91,6 @@ so it is not NATed or logged as egress.
 
 ### volumes
 
-- The per-box routing table (`provider -> real baseURL + apiKeyEnv ref`), mounted
-  read-only — it holds real upstream URLs, so it is never baked into the guard image,
-  and the guard gets no other access to the box.
 - The AES key file, mounted read-write so the guard can delete it on first use
   (`secrets.key` at `<box>/.slopbox`, owner-only on the host).
 - Durable audit logs, writable by the guard and persisted on the host so they outlive

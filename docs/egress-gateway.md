@@ -13,9 +13,8 @@ SOCKS5 relay were dropped in favour of kernel forwarding, which is simpler,
 handles *all* IP traffic (not just TCP), and removes the failure modes of a
 user-space relay.
 
-Model/API calls stay on the explicit key-swapping broker (`guard:3000`) — the
-guard forwards those with the real upstream key. "SSL termination on the guard /
-transparent model calls" remains a separate, later milestone.
+Model/API calls ride the guard's transparent TLS interceptor, which forwards them
+with the real upstream key (see `docs/tls-interceptor.md`).
 
 ## Architecture: guard as NAT router
 
@@ -134,19 +133,18 @@ own flows).
 
 - **Egress**: router (NAT) mode — kernel forwarding + MASQUERADE + a destination
   blocklist, with flow records from `conntrack -E`.
-- **Model routes**: keep the explicit `http://guard:3000/api/providers/<name>`
-  key-swapping broker; egress routing does not touch it.
+- **Model routes**: the guard's transparent TLS interceptor inherits the model
+  calls (see `docs/tls-interceptor.md`); egress routing does not touch it.
 - **Nested Docker**: scope this pass to the agent's own namespace egress;
   inner-container flow attribution is a follow-up.
 
 ## Deferred (separate milestones)
 
 - **SSL termination on the guard + transparent model calls**: terminate TLS on
-  the guard, validate the fake proxy key, substitute the real key, re-encrypt
-  upstream — so the agent's `baseUrl` is no longer rewritten. This requires the
-  guard back in the *connection* path (TPROXY/redsocks), not just the packet
-  path. See [`tls-interceptor.md`](tls-interceptor.md) and
-  [`proxy-ideas.md`](proxy-ideas.md).
+  the guard, substitute the real key out of band, re-encrypt upstream — so the
+  agent's `baseUrl` is no longer rewritten. This requires the guard back in the
+  *connection* path (TPROXY/redsocks), not just the packet path. See
+  [`tls-interceptor.md`](tls-interceptor.md) and [`proxy-ideas.md`](proxy-ideas.md).
 - **Inner-container (DinD) egress attribution/verification.**
 - **Destination blocklist hardening**: uncommenting the RFC1918 REJECT rules in
   `egress.sh` to seal off host-LAN reachability entirely (currently only

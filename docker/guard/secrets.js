@@ -23,7 +23,7 @@ function fail(message) {
  * Reads and deletes the key file (guarding against an unresolvable/absolute path),
  * then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is
  * absent so the guard can still start (and simply fail upstream calls) rather than
- * crash the whole broker.
+ * crash the whole guard.
  */
 export function decryptSecrets() {
   const blob = process.env.SECRETS_ENCRYPTED

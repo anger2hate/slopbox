@@ -3,18 +3,15 @@
 How the guard gives authenticated access to the agent without revealing secrets.
 
 > **Status / scope.** This document describes the *secret architecture*: where
-> real upstream credentials live, how they reach the guard, and the two places
-> the guard can substitute them for the fake key the agent holds:
+> real upstream credentials live, how they reach the guard, and how the guard
+> substitutes them for whatever the agent holds:
 >
-> - the **explicit broker** ([`server.js`](../docker/guard/server.js),
->   `http://guard:3000/api/providers/<name>`), and
 > - the **transparent interceptor** ([`tls-interceptor.js`](../docker/guard/tls-interceptor.js),
 >   designed in [`tls-interceptor.md`](tls-interceptor.md)), which terminates the
 >   agent's TLS and swaps credentials without a `baseUrl` rewrite (SNI/host keyed).
 >
-> Both consume the same decrypted secret store described below. The broker remains
-> the reachable path today (the agent still points at `guard:3000`); the interceptor
-> is wired and its per-SNI cert minting is enabled by the per-box CA described in
+> The interceptor consumes the decrypted secret store described below. Its per-SNI
+> cert minting is enabled by the per-box CA described in
 > [The internal CA](#the-internal-ca-cert-material).
 
 ## Provider configuration
@@ -68,14 +65,11 @@ services:
 ```
 
 > **Note (implemented surface differs today).** This `services:` table is the
-> intended configuration surface and is **not yet read**. What is live today is
-> the *LLM-provider* path only: the runner derives the guard's routing table from
-> the master DSH profile's `cordis.patch.yml` llm entry
-> ([`remapProviders`](../runner/lib/dsh-seed.js)) and writes it to the per-box
-> `providers.json` (generated at `<box>/.slopbox/.dsh/providers.json`, mounted
-> read-only into the guard). General
-> non-LLM hooks (slack/linear/jira/aws above) and the `proxy_secret` placeholder
-> are still design. See [Implemented flow](#implemented-flow) for what runs now.
+> intended configuration surface and is **not yet read**. The transparent
+> interceptor's allowlist is meant to be sourced from it; until that wiring lands
+> the interceptor starts with an empty allowlist. General non-LLM hooks
+> (slack/linear/jira/aws above) and the `proxy_secret` placeholder are still design.
+> See [Implemented flow](#implemented-flow) for what runs now.
 
 The default `auth` mode: `header`
 
@@ -88,17 +82,16 @@ fine.
 
 > **Architectural note to flag:** the implemented substitution is **header-only**
 > and **`Authorization: Bearer <key>` specifically** — the interceptor rewrites the
-> outbound `Authorization` header to the real key (keyed on SNI/host), and the
-> broker does the same for its `guard:3000` path. A provider whose credential must
-> travel *in the body* (or in `Proxy-Authorization`, or a different header scheme,
-> e.g. `sigv4`) is not yet supported: the interceptor rewrites only the standard
-> `Authorization` line and otherwise forwards bytes untouched.
+> outbound `Authorization` header to the real key (keyed on SNI/host). A provider
+> whose credential must travel *in the body* (or in `Proxy-Authorization`, or a
+> different header scheme, e.g. `sigv4`) is not yet supported: the interceptor
+> rewrites only the standard `Authorization` line and otherwise forwards bytes
+> untouched.
 
 ## How the guard learns and holds secrets
 
-The invariant is the one stated at the top: the agent authenticates with a
-**fake** key; the guard authenticates to the real origin with the **real** key;
-the real key never reaches the agent.
+The invariant is the one stated at the top: the guard authenticates to the real
+origin with the **real** key; the real key never reaches the agent.
 
 ### Implemented flow (today)
 
@@ -115,14 +108,10 @@ The real credentials take this route on every `slopbox up`:
    [`decryptSecrets`](../docker/guard/secrets.js), which reads the key file,
    decrypts `SECRETS_ENCRYPTED`, and **deletes the key file** — the AES key leaves
    disk, and the plaintext credentials live only in the guard's memory.
-4. Per-provider, [`server.js`](../docker/guard/server.js) looks up each provider's
-   real key via `refs[provider.apiKeyEnv]` from the decrypted object, where
-   `apiKeyEnv` comes from the mounted `providers.json`.
-5. The agent presents the fake proxy token (`SLOPBOX_PROXY_KEY`); the guard swaps
-   the **real** key in. In the broker it validates the fake key then rewrites the
-   upstream `Authorization` header; in the interceptor it rewrites the outbound
-   `Authorization` header directly (keyed on SNI/host).
-6. The real keys never reach the agent or any shared filesystem: they are encrypted
+4. The interceptor resolves the real key for an allowlisted host from the decrypted
+   object and rewrites the outbound `Authorization` header directly (keyed on
+   SNI/host).
+5. The real keys never reach the agent or any shared filesystem: they are encrypted
    at rest on the host, decrypted once in the guard's memory, and unrecoverable once
    the guard container stops.
 
@@ -148,8 +137,11 @@ restarts (so the agent's trust stays valid):
 
 ### What is deferred / not yet wired
 
+- **Reading `services:` from `config.yml`** — the interceptor's allowlist is not yet
+  sourced from the `config.yml` `services:` table (the runner's per-box config); until
+  it is, the interceptor starts with an empty allowlist and pipes all traffic raw.
 - **Non-LLM services + richer auth** — the `services:` schema above (slack/linear/
-  jira/aws, `sigv4`, custom middleware) is still design; only LLM providers are live.
+  jira/aws, `sigv4`, custom middleware) is still design.
 
 ## Benefits of this approach
 

@@ -22,7 +22,7 @@ import {createCaSigner} from './ca-signer.js'
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
 
-// Built once at startup from providers.json + the decrypted refs; maps a provider's upstream hostname to {name, apiKeyEnv} so an intercepted flow can pick the right credential.
+// Built once at startup from the allowlisted services + the decrypted refs; maps a service's upstream hostname to {name, apiKeyEnv} so an intercepted flow can pick the right credential.
 let hostLookup = new Map() // hostname (lowercased) -> {name, apiKeyEnv}
 let refs = {}
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
@@ -200,7 +200,7 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets and loaded the routing table. providers maps name -> {apiKeyEnv, baseURL, ...}; secrets is the decrypted credentials object (refs: apiKeyEnv -> key); ca is the box CA ({key, cert} PEM) for minting leaf certs.
+// Entry point called by server.js after it has decrypted the secrets. providers maps name -> {apiKeyEnv, baseURL, ...} (the allowlisted services; sourcing this from config.yml `services` is pending); secrets is the decrypted credentials object (refs: apiKeyEnv -> key); ca is the box CA ({key, cert} PEM) for minting leaf certs.
 export function startInterceptor({providers, secrets, ca}) {
   refs = secrets?.refs ?? {}
   hostLookup = buildHostLookup(providers)

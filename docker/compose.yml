@@ -23,7 +23,6 @@ services:
         ipv4_address: ${SLOPBOX_AGENT_IP}
 
     environment:
-      SLOPBOX_PROXY_KEY: ${SLOPBOX_PROXY_KEY}
       # the guard's proxy-net address, the agent's enforced default gateway (see docker/agent/entrypoint.sh)
       SLOPBOX_GUARD_IP: ${SLOPBOX_GUARD_IP}
       # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/entrypoint.sh)
@@ -67,7 +66,6 @@ services:
       - "127.0.0.1::3080"
 
     environment:
-      PROXY_API_KEY: ${SLOPBOX_PROXY_KEY}
       # the AES-256-GCM ciphertext of the master credentials, plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
       SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
       SECRETS_KEY_FILE: /usr/local/guard/secrets/key
@@ -76,12 +74,10 @@ services:
       GUARD_IP: ${SLOPBOX_GUARD_IP}
 
     volumes:
-      - ${SLOPBOX_PATH}/.slopbox/.dsh/providers.json:/usr/local/guard/providers.json:ro
       - ${SLOPBOX_PATH}/.slopbox/secrets.key:/usr/local/guard/secrets/key
       - ${SLOPBOX_PATH}/.slopbox/logs:/usr/local/guard/logs
 
     expose:
-      - "3000"
       - "53/udp"
       - "53/tcp"
       # tls-interceptor listeners (80/443 REDIRECT targets, reached over loopback)

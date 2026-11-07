@@ -19,7 +19,5 @@ COPY egress.sh /usr/local/bin/egress.sh
 COPY egress-log.sh /usr/local/bin/egress-log.sh
 RUN chmod +x /usr/local/bin/egress.sh /usr/local/bin/egress-log.sh
 
-EXPOSE 3000
-
 ENTRYPOINT ["/usr/local/bin/egress.sh"]
 CMD ["npm", "start"]

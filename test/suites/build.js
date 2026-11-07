@@ -1,43 +1,7 @@
 import {createDecipheriv} from 'node:crypto'
 import {describe, expect, it} from 'vitest'
 
-import {
-  GUARD_BASE_URL,
-  PROXY_CREDENTIAL_REF,
-  buildProxyCredentials,
-  generateProxyToken,
-  guardProviderUrl,
-  sealSecrets
-} from '#runner/lib/build.js'
-
-describe('generateProxyToken', () => {
-  it('returns a URL-safe token and a fresh value each call', () => {
-    const a = generateProxyToken()
-    const b = generateProxyToken()
-
-    expect(a).toMatch(/^[A-Za-z0-9_-]+$/)
-    expect(b).toMatch(/^[A-Za-z0-9_-]+$/)
-    expect(a).not.toBe(b)
-  })
-})
-
-describe('buildProxyCredentials', () => {
-  it('buries the proxy token under the shared proxy ref', () => {
-    const token = generateProxyToken()
-    expect(buildProxyCredentials(token)).toEqual({
-      version: 1,
-      refs: {[PROXY_CREDENTIAL_REF]: token}
-    })
-  })
-
-  it('honours an explicit ref name', () => {
-    const token = generateProxyToken()
-    expect(buildProxyCredentials(token, 'OTHER_KEY')).toEqual({
-      version: 1,
-      refs: {OTHER_KEY: token}
-    })
-  })
-})
+import {sealSecrets} from '#runner/lib/build.js'
 
 describe('sealSecrets', () => {
   function unseal({blob, key}) {
@@ -64,15 +28,5 @@ describe('sealSecrets', () => {
     const b = sealSecrets('{"a":1}')
     expect(a.blob).not.toBe(b.blob)
     expect(a.key).not.toBe(b.key)
-  })
-})
-
-describe('GUARD_BASE_URL / guardProviderUrl', () => {
-  it('points at the guard service in the compose network', () => {
-    expect(GUARD_BASE_URL).toBe('http://guard:3000')
-  })
-
-  it('builds a per-provider proxy URL from the guard base', () => {
-    expect(guardProviderUrl('deepinfra')).toBe('http://guard:3000/api/providers/deepinfra')
   })
 })
