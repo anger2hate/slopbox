@@ -134,9 +134,9 @@ export function extractToken(logs) {
   return match ? match[1] : null
 }
 
-// Builds and starts the agent stack.
+/* Builds and starts the agent stack, forcing container recreation every time so a freshly-seeded secrets.key + SECRETS_ENCRYPTED blob are re-mounted/re-injected (an unchanged-but-already-running container keeps its stale bind mount and env, which broke decryption on re-up after the guard's delete-on-use unlinked the key). */
 export function up({env, project} = {}) {
-  return runDocker(['up', '-d', '--build'], {env, project})
+  return runDocker(['up', '-d', '--build', '--force-recreate'], {env, project})
 }
 
 // Stops and removes the agent stack.

@@ -43,14 +43,18 @@ export function decryptSecrets() {
   if (!keyFile) return fail('no SECRETS_KEY_FILE — cannot recover the AES key')
 
   let keyHex
-  let keyPath
   try {
-    keyPath = keyFile
-    if (!existsSync(keyPath)) return fail('SECRETS_KEY_FILE does not exist')
-    keyHex = readFileSync(keyPath, 'utf8').trim()
-    unlinkSync(keyPath) // delete-on-use
-  } catch {
-    return fail('failed to read the AES key file')
+    if (!existsSync(keyFile)) return fail(`SECRETS_KEY_FILE does not exist: ${keyFile}`)
+    keyHex = readFileSync(keyFile, 'utf8').trim()
+  } catch (err) {
+    return fail(`failed to read the AES key file (${err.code ?? err.message}): ${keyFile}`)
+  }
+  // Delete-on-use: the key leaves disk after decryption; a malformed key is scrubbed below too.
+  try {
+    unlinkSync(keyFile)
+  } catch (err) {
+    /* Recoverable (decryption can still proceed) — do not misreport as a read failure. */
+    emit('secrets', {warning: `unlink failed (${err.code ?? err.message}): ${keyFile}`})
   }
 
   if (!KEY_RE.test(keyHex)) return fail('AES key is malformed (expected 64 hex chars)')
