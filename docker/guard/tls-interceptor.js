@@ -58,7 +58,7 @@ function originalDst(_socket) {
   return {host: null, port: null}
 }
 
-// Parse an HTTP/1.1 request head (up to \r\n\r\n); returns null until complete.
+/* Parse an HTTP/1.1 request head (up to \r\n\r\n); returns -1 until the delimiter is present. The caller caps how much it buffers so a runaway/malformed stream can't grow unbounded; a well-formed request always ends its head with \r\n\r\n well under the cap. */
 function findHeadEnd(buf) {
   const idx = buf.indexOf('\r\n\r\n')
   return idx === -1 ? -1 : idx + 4
@@ -161,6 +161,32 @@ function forwardWithRewrite(client, upstream, service) {
     const headText = buf.slice(0, end - 4).toString('latin1')
     const rest = buf.slice(end)
     const {text, replaced} = rewriteHead(headText, service)
+
+    /*
+     * Forward the body by exact Content-Length rather than streaming whatever remains:
+     * the MITM must preserve byte-level framing so the upstream never mis-reads body
+     * bytes as extra request headers (which nginx surfaces as "request header or cookie
+     * too large"). The head rewrite only mutates the Authorization header value, so
+     * Content-Length (which counts body bytes) is unaffected; we still forward exactly
+     * the body bytes the client declared, and pass any surplus transparently.
+     */
+    const contentLength = /^content-length:\s*(\d+)/im.exec(text)?.[1]
+      ? parseInt(/^content-length:\s*(\d+)/im.exec(text)[1], 10)
+      : null
+    let bodyBytes = 0
+    const flushBody = (part) => {
+      if (contentLength != null && bodyBytes + part.length > contentLength) {
+        // Split at the exact boundary so we never over-send past Content-Length.
+        const take = contentLength - bodyBytes
+        upstream.write(part.slice(0, take))
+        bodyBytes += take
+        if (take < part.length) upstream.write(part.slice(take))
+      } else {
+        upstream.write(part)
+        bodyBytes += part.length
+      }
+    }
+
     if (!replaced) {
       log({event: 'tls-rewrite', host: service.name, replaced: false, error: 'proxy_secret not found in request head; forwarded byte-for-byte with the fake key'})
     } else {
@@ -168,13 +194,32 @@ function forwardWithRewrite(client, upstream, service) {
     }
     /* Debug: capture the exact head we forward (raw, CRLF preserved via latin1) so an upstream 400 "header too large" can be traced to the offending header(s). Emits the head AFTER the proxy_secret swap — precisely what DeepInfra's nginx receives. */
     if (process.env.TLS_DEBUG_HEAD === '1') {
-      log({event: 'tls-debug-head', host: service.name, replaced, headBytes: text.length, head: text})
+      log({event: 'tls-debug-head', host: service.name, replaced, contentLength, headBytes: text.length, head: text})
     }
     upstream.write(Buffer.from(text, 'latin1'))
     headSent = true
     client.removeListener('data', onData)
-    if (rest.length > 0) upstream.write(rest)
-    client.pipe(upstream)
+
+    /* Debug: tally the bytes actually sent after the head, and capture the upstream's
+       first response head, to correlate a 400 "header too large" with the real payload. */
+    if (process.env.TLS_DEBUG_HEAD === '1') {
+      let sentBytes = rest.length
+      let respBuf = Buffer.alloc(0)
+      const onSent = (c) => { sentBytes += c.length }
+      const onResp = (c) => {
+        respBuf = respBuf.length < 4096 ? Buffer.concat([respBuf, c]) : respBuf
+        const e = findHeadEnd(respBuf)
+        if (e !== -1) {
+          upstream.removeListener('data', onResp)
+          log({event: 'tls-debug-resp', host: service.name, sentBodyBytes: sentBytes, declaredContentLength: contentLength, respHead: respBuf.slice(0, e - 4).toString('latin1')})
+        }
+      }
+      client.on('data', onSent)
+      upstream.on('data', onResp)
+    }
+
+    if (rest.length > 0) flushBody(rest)
+    client.on('data', flushBody)
     upstream.pipe(client)
   }
 
