@@ -121,3 +121,78 @@ describe('seedDshHome', () => {
     }
   })
 })
+
+describe('seedDshHome services wiring', () => {
+  /* STALE_PATCH: a master profile whose deepinfra provider still carries the stale proxy
+     form, so we can prove seedDshHome rewrites only apiKeyEnv (and leaves baseURL + models
+     untouched). */
+  const STALE_PATCH = [
+    {
+      id: 'llm-pi-ai',
+      name: '@deepseek-ai/dsh-llm-pi-ai',
+      config: {
+        providers: {
+          deepinfra: {
+            displayName: 'deepinfra',
+            apiKeyEnv: 'SLOPBOX_PROXY_KEY',
+            api: 'openai-completions',
+            baseURL: 'https://api.deepinfra.com/v1/openai',
+            models: [{id: 'm1', name: 'm1'}]
+          }
+        }
+      }
+    }
+  ]
+
+  async function writeBox(box, master) {
+    // config.yml declaring the deepinfra service, pointing at a credential file in the box.
+    await mkdir(join(box, '.slopbox'), {recursive: true})
+    await writeFile(join(box, '.slopbox', 'config.yml'), stringify({services: {
+      deepinfra: {
+        endpoint: 'https://api.deepinfra.com',
+        credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
+        proxy_secret: 'this-is-fake'
+      }
+    }}))
+    await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+
+    await mkdir(join(master, 'profiles', 'web'), {recursive: true})
+    await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(STALE_PATCH))
+  }
+
+  it('ships the resolved services in the sealed payload and seeds the agent (refs + apiKeyEnv)', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      await writeBox(box, master)
+      const result = await seedDshHome(box, '/my-box', master)
+
+      // The sealed payload carries the resolved allowlist (hostname + real key + fake).
+      const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
+      expect(decoded.services).toEqual([{
+        name: 'deepinfra',
+        endpoint: 'https://api.deepinfra.com',
+        hostname: 'api.deepinfra.com',
+        auth: 'header',
+        apiKeyEnv: 'DEEPINFRA_API_KEY',
+        proxySecret: 'this-is-fake',
+        key: 'real-deepinfra-key'
+      }])
+
+      // The agent's credentials are seeded with the fake key under the right slot.
+      const agentCreds = parse(await readFile(join(box, '.slopbox', '.dsh', '.credentials.yaml'), 'utf8'))
+      expect(agentCreds.refs.DEEPINFRA_API_KEY).toBe('this-is-fake')
+
+      // The agent profile's deepinfra provider now references the real slot, leaving baseURL + models untouched.
+      const patch = parse(await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8'))
+      const provider = patch.find((e) => e.id === 'llm-pi-ai').config.providers.deepinfra
+      expect(provider.apiKeyEnv).toBe('DEEPINFRA_API_KEY')
+      expect(provider.baseURL).toBe('https://api.deepinfra.com/v1/openai')
+      expect(provider.models).toEqual([{id: 'm1', name: 'm1'}])
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+})

@@ -21,13 +21,16 @@ export async function up({path = '.', logs = false} = {}) {
   // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
   const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 
-  const {secretsBlob, secretsKey, refs} = await seedDshHome(box, workdir, dshHomeMaster)
+  const {secretsBlob, secretsKey, services} = await seedDshHome(box, workdir, dshHomeMaster)
 
-  const masterRefs = refs
-  if (Object.keys(masterRefs).length === 0) {
-    out('  ! no upstream model keys found in the master credentials — the guard will')
-    out('  ! start but fail upstream calls. Set refs (e.g. refs.DEEPINFRA_API_KEY) in')
-    out(`  ! ${dshHomeMaster}/.credentials.yaml before starting.`)
+  const underProxy = services ?? []
+  if (underProxy.length === 0) {
+    out('  ! no `services:` found in .slopbox/config.yml — the transparent interceptor')
+    out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
+    out('  ! under `services:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
+  } else if (underProxy.some((s) => !s.key)) {
+    out('  ! some services resolve no real key (credentials.path/name unreadable); those')
+    out('  ! hosts will not get a proxy_secret swap.')
   }
 
   out(`starting agent on ${box}`)

@@ -2,11 +2,12 @@
  * Transparent TLS interceptor — see docs/tls-interceptor.md.
  *
  * The guard terminates the agent's TLS as a *server* and re-dials the real origin as a
- * *client*. For allowlisted hosts (the model providers) it rewrites the outbound
- * `Authorization` header to the real upstream key (keyed on SNI/host); for everything else
- * it pipes bytes raw (no termination of the credential). egress.sh REDIRECTs the agent's
- * 80/443 into these ports (kernel PREROUTING, scoped to the internal interface); this
- * process recovers the original destination via SNI (and, where available, SO_ORIGINAL_DST).
+ * *client*. For allowlisted hosts (the model providers declared in config.yml `services:`)
+ * it rewrites the outbound `proxy_secret` (the fake value the agent holds) to the real
+ * upstream key (keyed on SNI/host); for everything else it pipes bytes raw (no termination
+ * of the credential). egress.sh REDIRECTs the agent's 80/443 into these ports (kernel
+ * PREROUTING, scoped to the internal interface); this process recovers the original
+ * destination via SNI (and, where available, SO_ORIGINAL_DST).
  *
  * The server half mints a per-SNI leaf cert signed by the box's internal CA (see
  * ca-signer.js); until that CA material is provisioned the server half refuses the handshake
@@ -22,31 +23,28 @@ import {createCaSigner} from './ca-signer.js'
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
 
-// Built once at startup from the allowlisted services + the decrypted refs; maps a service's upstream hostname to {name, apiKeyEnv} so an intercepted flow can pick the right credential.
-let hostLookup = new Map() // hostname (lowercased) -> {name, apiKeyEnv}
-let refs = {}
+/* Built once at startup from the allowlisted services (resolved from config.yml by the
+   runner and shipped in the sealed payload); maps a service's upstream hostname to
+   {name, key, proxySecret} so an intercepted flow can swap the fake key for the real one. */
+let hostLookup = new Map() // hostname (lowercased) -> {name, key, proxySecret}
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 
-function buildHostLookup(providers) {
+function buildHostLookup(services) {
   const map = new Map()
-  for (const [name, provider] of Object.entries(providers ?? {})) {
-    if (!provider || typeof provider.baseURL !== 'string') continue
-    try {
-      const host = new URL(provider.baseURL).hostname.toLowerCase()
-      map.set(host, {name, apiKeyEnv: provider.apiKeyEnv})
-    } catch {
-      // baseURL without a scheme/hostname cannot be intercepted by SNI.
-    }
+  for (const service of services ?? []) {
+    if (!service || typeof service.hostname !== 'string' || typeof service.key !== 'string') continue
+    map.set(service.hostname.toLowerCase(), {
+      name: service.name,
+      key: service.key,
+      proxySecret: typeof service.proxySecret === 'string' ? service.proxySecret : null
+    })
   }
   return map
 }
 
-// Resolve the real upstream key for a hostname, or null when it is not allowlisted.
-function realKeyFor(hostname) {
-  const hit = hostLookup.get(String(hostname).toLowerCase())
-  if (!hit) return null
-  const key = refs[hit.apiKeyEnv]
-  return typeof key === 'string' && key.length > 0 ? key : null
+// Resolve the swap target for a hostname, or null when it is not allowlisted.
+function swapFor(hostname) {
+  return hostLookup.get(String(hostname).toLowerCase()) ?? null
 }
 
 // Recover the original destination from a REDIRECT'd socket. Node exposes no SO_ORIGINAL_DST directly; this remains a stub so the pure-SNI path is the current recovery (sufficient for 443, and port 80 is 301-redirected onto TLS). See the open question in docs/tls-interceptor.md.
@@ -60,18 +58,12 @@ function findHeadEnd(buf) {
   return idx === -1 ? -1 : idx + 4
 }
 
-// Serialize a request head with the Authorization header replaced (or dropped, when key is null).
-function rewriteHead(headText, key) {
-  const lines = headText.split('\r\n')
-  const out = [lines[0]]
-  for (const line of lines.slice(1)) {
-    if (/^authorization\s*:/i.test(line)) {
-      if (key) out.push(`Authorization: Bearer ${key}`)
-      continue
-    }
-    out.push(line)
-  }
-  return `${out.join('\r\n')}\r\n`
+// Rewrite the head: blind-replace every occurrence of the fake `proxySecret` literal with the real key. Honors the `proxy_secret` contract — the agent sends the fake value, and the guard swaps it out of band, so any header (or part of one) carrying the fake string is corrected. When proxySecret is null, the Authorization header is left as-is (nothing to swap).
+function rewriteHead(headText, service) {
+  const key = service.key
+  const secret = service.proxySecret
+  if (!secret || key === secret) return headText
+  return headText.split(secret).join(key)
 }
 
 function serveTls(tlsPort) {
@@ -98,7 +90,7 @@ function serveTls(tlsPort) {
       return
     }
 
-    const key = realKeyFor(upstreamHost)
+    const service = swapFor(upstreamHost)
 
     // Client half trusts the system CA bundle (real origin verifies normally).
     const upstream = tls.connect({
@@ -106,13 +98,13 @@ function serveTls(tlsPort) {
       port: upstreamPort,
       servername: upstreamHost
     }, () => {
-      // Allowlisted host with a real key: buffer the request head, rewrite Authorization, then forward. Otherwise this is a raw byte pipe (non-credential'd passthrough).
-      if (key == null) {
+      // Allowlisted host with a real key + proxy_secret: buffer the request head, swap the fake for the real key, then forward. Otherwise this is a raw byte pipe (non-credential'd passthrough).
+      if (service == null) {
         client.pipe(upstream)
         upstream.pipe(client)
         return
       }
-      forwardWithRewrite(client, upstream, key)
+      forwardWithRewrite(client, upstream, service)
     })
 
     upstream.on('error', (err) => {
@@ -133,8 +125,8 @@ function serveTls(tlsPort) {
   })
 }
 
-// Buffer the client's request head, rewrite Authorization with the real key, then pipe the rest (body + any already-buffered bytes) straight through to the upstream.
-function forwardWithRewrite(client, upstream, key) {
+// Buffer the client's request head, rewrite the fake proxy_secret with the real key, then pipe the rest (body + any already-buffered bytes) straight through to the upstream.
+function forwardWithRewrite(client, upstream, service) {
   let buf = Buffer.alloc(0)
   let headSent = false
 
@@ -149,7 +141,7 @@ function forwardWithRewrite(client, upstream, key) {
 
     const headText = buf.slice(0, end - 4).toString('latin1')
     const rest = buf.slice(end)
-    upstream.write(Buffer.from(rewriteHead(headText, key), 'latin1'))
+    upstream.write(Buffer.from(rewriteHead(headText, service), 'latin1'))
     headSent = true
     client.removeListener('data', onData)
     if (rest.length > 0) upstream.write(rest)
@@ -200,11 +192,13 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets. providers maps name -> {apiKeyEnv, baseURL, ...} (the allowlisted services; sourcing this from config.yml `services` is pending); secrets is the decrypted credentials object (refs: apiKeyEnv -> key); ca is the box CA ({key, cert} PEM) for minting leaf certs.
-export function startInterceptor({providers, secrets, ca}) {
-  refs = secrets?.refs ?? {}
-  hostLookup = buildHostLookup(providers)
+// Entry point called by server.js after it has decrypted the secrets. services is the resolved allowlist (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `services:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs.
+export function startInterceptor({services, ca}) {
+  hostLookup = buildHostLookup(services)
   signer = createCaSigner(ca)
   serveTls(TLS_SERVER_PORT)
   servePlainHttp(HTTP_SERVER_PORT)
 }
+
+// Exported for tests: the pure mapping + rewrite logic, decoupled from the socket plumbing.
+export {buildHostLookup, rewriteHead}

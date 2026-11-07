@@ -64,12 +64,15 @@ services:
       type: aws
 ```
 
-> **Note (implemented surface differs today).** This `services:` table is the
-> intended configuration surface and is **not yet read**. The transparent
-> interceptor's allowlist is meant to be sourced from it; until that wiring lands
-> the interceptor starts with an empty allowlist. General non-LLM hooks
-> (slack/linear/jira/aws above) and the `proxy_secret` placeholder are still design.
-> See [Implemented flow](#implemented-flow) for what runs now.
+> **Note (implemented surface).** This `services:` table is the configuration
+> surface the runner reads from the box's `.slopbox/config.yml` on every `up`. For
+> each service the runner resolves the real upstream key from `credentials` (path +
+> name, `~` expanded) and ships a normalized allowlist — hostname (from `endpoint`),
+> the resolved real key, and the `proxy_secret` fake — inside the sealed payload, so
+> the transparent interceptor can swap `proxy_secret` → real key for that host. The
+> `auth` modes other than `header` and the general non-LLM hooks (slack/linear/jira/
+> aws) below are still design. See [Implemented flow](#implemented-flow) for what
+> runs now.
 
 The default `auth` mode: `header`
 
@@ -81,12 +84,12 @@ Need to confirm that unlike HTTP body. Risk of blind swap in HTTP header should 
 fine.
 
 > **Architectural note to flag:** the implemented substitution is **header-only**
-> and **`Authorization: Bearer <key>` specifically** — the interceptor rewrites the
-> outbound `Authorization` header to the real key (keyed on SNI/host). A provider
-> whose credential must travel *in the body* (or in `Proxy-Authorization`, or a
-> different header scheme, e.g. `sigv4`) is not yet supported: the interceptor
-> rewrites only the standard `Authorization` line and otherwise forwards bytes
-> untouched.
+> and keyed on the `proxy_secret` literal — the interceptor blind-replaces the fake
+> `proxy_secret` string with the real key (resolved by the runner from
+> `credentials`). A provider whose credential must travel *in the body* (or in
+> `Proxy-Authorization`, or a different header scheme, e.g. `sigv4`) is not yet
+> supported: a body-carried secret is outside the request head the interceptor
+> buffers and rewrites.
 
 ## How the guard learns and holds secrets
 
@@ -97,21 +100,30 @@ origin with the **real** key; the real key never reaches the agent.
 
 The real credentials take this route on every `slopbox up`:
 
-1. The runner reads the master credentials object (`~/.dsh/.credentials.yaml`) and
-   **AES-256-GCM-encrypts** the serialized JSON with a fresh 256-bit key + IV
-   ([`sealSecrets`](../runner/lib/build.js)). The ciphertext + IV + auth tag become
-   a single `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`).
-2. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key`
+1. The runner reads the box's `.slopbox/config.yml` `services:` table and, for each
+   service, resolves the real upstream key from its `credentials` (path + dotted
+   `name`, `~` expanded) — see [`services.js`](../runner/lib/services.js). It also
+   seeds the agent to *send* the fake: it writes the `proxy_secret` value into the
+   agent's `.credentials.yaml` under the service's `apiKeyEnv` slot and points the
+   agent profile's provider `apiKeyEnv` at that same slot (see
+   [`dsh-seed.js`](../runner/lib/dsh-seed.js)).
+2. The runner **AES-256-GCM-encrypts** the payload — `{credentials, ca, services}`
+   (master credentials, the box CA, and the resolved allowlist) — with a fresh
+   256-bit key + IV ([`sealSecrets`](../runner/lib/build.js)). The ciphertext + IV +
+   auth tag become a single `SECRETS_ENCRYPTED` env blob
+   (`<iv hex>.<tag hex>.<ciphertext base64url>`).
+3. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key`
    ([`dsh-seed.js`](../runner/lib/dsh-seed.js)) and **bind-mounted** into the guard
    at `/usr/local/guard/secrets/key` (see [`compose.yml`](../docker/compose.yml)).
-3. On startup [`server.js`](../docker/guard/server.js) calls
+4. On startup [`server.js`](../docker/guard/server.js) calls
    [`decryptSecrets`](../docker/guard/secrets.js), which reads the key file,
    decrypts `SECRETS_ENCRYPTED`, and **deletes the key file** — the AES key leaves
    disk, and the plaintext credentials live only in the guard's memory.
-4. The interceptor resolves the real key for an allowlisted host from the decrypted
-   object and rewrites the outbound `Authorization` header directly (keyed on
-   SNI/host).
-5. The real keys never reach the agent or any shared filesystem: they are encrypted
+5. The interceptor builds a hostname → `{key, proxySecret}` lookup from the resolved
+   allowlist and, for an allowlisted host, blind-replaces the `proxy_secret` literal
+   in the request head with the real key (keyed on SNI/host) — see
+   [`tls-interceptor.js`](../docker/guard/tls-interceptor.js).
+6. The real keys never reach the agent or any shared filesystem: they are encrypted
    at rest on the host, decrypted once in the guard's memory, and unrecoverable once
    the guard container stops.
 
@@ -124,7 +136,7 @@ restarts (so the agent's trust stays valid):
 - [`ensureBoxCa`](../runner/lib/ca.js) generates a self-signed CA via `openssl`,
   persisting `ca.key` + `ca.crt` under `<box>/.slopbox/ca/`.
 - The **CA key + cert** ride the *same* encrypted channel as the credentials: the
-  sealed payload is `{credentials, ca}` (see
+  sealed payload is `{credentials, ca, services}` (see
   [`dsh-seed.js`](../runner/lib/dsh-seed.js)), so only the guard can decrypt the CA
   key. The guard mints a per-SNI leaf cert on demand
   ([`ca-signer.js`](../docker/guard/ca-signer.js), signing with `node-forge`) and
@@ -137,11 +149,17 @@ restarts (so the agent's trust stays valid):
 
 ### What is deferred / not yet wired
 
-- **Reading `services:` from `config.yml`** — the interceptor's allowlist is not yet
-  sourced from the `config.yml` `services:` table (the runner's per-box config); until
-  it is, the interceptor starts with an empty allowlist and pipes all traffic raw.
 - **Non-LLM services + richer auth** — the `services:` schema above (slack/linear/
-  jira/aws, `sigv4`, custom middleware) is still design.
+  jira/aws, `sigv4`, custom middleware) is still design. The `auth` field is read
+  but only `header` is honored today (and substitution is the blind `proxy_secret`
+  swap above).
+- **`baseURL` reconciliation** — the interceptor keys interception on the `endpoint`
+  hostname only; the agent profile's provider `baseURL` is left as-is (the runner
+  patches only `apiKeyEnv`). If `endpoint` and the profile `baseURL` disagree on
+  hostname, the swap won't trigger for the actual host the agent dials.
+- **Body-carried credentials & non-Bearer schemes** — only the request head is
+  buffered/rewritten; a credential that must travel in the body or a non-standard
+  header is not swapped.
 
 ## Benefits of this approach
 

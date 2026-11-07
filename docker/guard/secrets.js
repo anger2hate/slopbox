@@ -16,7 +16,7 @@ const KEY_RE = /^[0-9a-f]{64}$/
 
 function fail(message) {
   console.warn(JSON.stringify({event: 'secrets', error: message}))
-  return {credentials: {refs: {}}, ca: null}
+  return {credentials: {refs: {}}, ca: null, services: []}
 }
 
 /*
@@ -59,11 +59,15 @@ export function decryptSecrets() {
       decipher.final()
     ])
     const parsed = JSON.parse(plaintext.toString('utf8'))
-    // Normalize to {credentials, ca}, tolerating the older {version, refs} shape.
+    // Normalize to {credentials, ca, services}, tolerating the older {version, refs} shape.
     if (parsed && parsed.credentials) {
-      return {credentials: parsed.credentials, ca: parsed.ca ?? null}
+      return {
+        credentials: parsed.credentials,
+        ca: parsed.ca ?? null,
+        services: Array.isArray(parsed.services) ? parsed.services : []
+      }
     }
-    return {credentials: parsed ?? {refs: {}}, ca: null}
+    return {credentials: parsed ?? {refs: {}}, ca: null, services: []}
   } catch {
     return fail('failed to decrypt SECRETS_ENCRYPTED')
   }

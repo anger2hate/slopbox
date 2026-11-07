@@ -78,11 +78,12 @@ so it is not NATed or logged as egress.
 
 ### environment
 
-- `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, ca}`
+- `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, ca, services}`
   (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
-  into the box as plaintext). The guard reads each provider's key out of
-  `credentials.refs` by its `apiKeyEnv` ref, and the box's internal CA key/cert out of
-  `ca` to mint per-SNI leaf certs for the interceptor.
+  into the box as plaintext). The guard reads the resolved allowlist out of `services`
+  (each entry's `hostname`, real `key`, and `proxySecret`) to swap credentials, and the
+  box's internal CA key/cert out of `ca` to mint per-SNI leaf certs for the interceptor.
+  `credentials` carries the master refs for the runner's bookkeeping.
 - `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
   use so the key leaves disk after startup (see
   [`../docs/guard-proxy.md`](../docs/guard-proxy.md)).

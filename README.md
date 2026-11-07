@@ -177,9 +177,18 @@ mount:
   read_only: false        # expose the directory without write access
   ignore: []              # paths the agent cannot read
 
-# (proxyguard integration will slot in here later)
-# proxy:
-#   allow: []
+# Declare upstream services whose real credentials the guard swaps in transparently
+# (the agent holds `proxy_secret`; the guard replaces it with the real key). See
+# docs/guard-proxy.md.
+services:
+  deepinfra:
+    endpoint: https://api.deepinfra.com
+    auth: header          # default (only `header` is honored today)
+    credentials:
+      type: yaml          # explicit path when filename is ambiguous
+      path: ~/.dsh/.credentials
+      name: refs.DEEPINFRA_API_KEY
+    proxy_secret: this-is-fake
 ```
 
 > **Networking note (planned).** Each box's internal network is derived

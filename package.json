@@ -14,6 +14,7 @@
   },
   "imports": {
     "#eslint/*": "./eslint/*",
+    "#guard/*": "./docker/guard/*",
     "#runner/*": "./runner/*",
     "#test/*": "./test/*"
   },
