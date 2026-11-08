@@ -56,7 +56,7 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_SUBNET: subnet,
     SLOPBOX_GUARD_IP: guardIp(box),
     SLOPBOX_AGENT_IP: agentIp(box),
-    /* Guard wiring: the AES-encrypted real credentials. The blob goes as env; the raw key is
+    /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */
     SLOPBOX_SECRETS_KEY: process.env.SLOPBOX_SECRETS_KEY || secretsKey,

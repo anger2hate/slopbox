@@ -1,12 +1,8 @@
 /*
- * Guard-side secret decryption.
- *
- * The runner (host side) AES-256-GCM-encrypts the payload (master credentials + the
- * box's internal CA key/cert) and passes the guard two things: the ciphertext blob as
- * `SECRETS_ENCRYPTED` and the raw 256-bit key via a mounted file whose path is
- * `SECRETS_KEY_FILE`. On startup the guard decrypts once, then unlinks the key file so
- * the key leaves disk (see docs/guard-proxy.md). The plaintext is held only in this
- * process's memory for the container's lifetime.
+ * Guard-side secret decryption: AES-256-GCM-decrypts SECRETS_ENCRYPTED (ciphertext +
+ * IV + tag) with the key from the mounted SECRETS_KEY_FILE, then unlinks the key file so
+ * it leaves disk. Plaintext lives only in this process's memory. See
+ * docs/guard-services/README.md.
  */
 
 import {createDecipheriv} from 'node:crypto'
@@ -15,11 +11,8 @@ import {emit} from './logger.js'
 
 const KEY_RE = /^[0-9a-f]{64}$/
 
-/*
- * Reports a fatal secrets problem to the persistent log (via the logger) and
- * falls back to stderr if the logger itself is not available, then returns the
- * neutral "no credentials" shape so the guard still starts but fails upstream.
- */
+// Logs a fatal secrets problem and returns the neutral "no credentials" shape so the
+// guard still starts (and fails upstream) rather than crashing.
 function fail(message) {
   try {
     emit('secrets', {error: message})
@@ -29,12 +22,8 @@ function fail(message) {
   return {credentials: {refs: {}}, ca: null, services: []}
 }
 
-/*
- * Reads and deletes the key file (guarding against an unresolvable/absolute path),
- * then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is
- * absent so the guard can still start (and simply fail upstream calls) rather than
- * crash the whole guard.
- */
+// Reads + deletes the key file, then returns a decryptor over SECRETS_ENCRYPTED.
+// Returns {} when either input is absent so the guard starts but fails upstream.
 export function decryptSecrets() {
   const blob = process.env.SECRETS_ENCRYPTED
   const keyFile = process.env.SECRETS_KEY_FILE

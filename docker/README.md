@@ -8,7 +8,7 @@ A per-box **internal** network so the guard has a stable IP the agent can point 
 DNS server at (guard runs the DNS forwarder/logger on `:53`). `internal: true` means
 there is no bridge-NAT default route to the host/internet — the agent's only path out
 is its pinned gateway (the guard), which is the whole point of the egress gateway
-(see [`../docs/egress-gateway.md`](../docs/egress-gateway.md)). The subnet is **not**
+(see [`../docs/guard-services/egress.md`](../docs/guard-services/egress.md)). The subnet is **not**
 hard-coded: the runner derives a unique `10.<x>.<y>.0/24` per box (from the box path)
 and passes it as `SLOPBOX_SUBNET`, so multiple boxes can run side by side without
 Docker failing on an overlapping pool ("invalid pool request: Pool overlaps with
@@ -57,11 +57,11 @@ in the entrypoint rather than in `compose.yml`.)
 The trusted credential-swapping gateway. The agent reaches its model providers
 directly over intercepted TLS; the guard transparently substitutes the real
 upstream key out of band (see
-[`../docs/tls-interceptor.md`](../docs/tls-interceptor.md)). The real keys never
+[`../docs/guard-services/README.md`](../docs/guard-services/README.md)). The real keys never
 reach the agent container.
 
 The guard is also the **egress chokepoint** (router/NAT mode, see
-[`../docs/egress-gateway.md`](../docs/egress-gateway.md)): it holds `cap_add:
+[`../docs/guard-services/egress.md`](../docs/guard-services/egress.md)): it holds `cap_add:
 NET_ADMIN` so its `egress.sh` startup script can enable `ip_forward` and install
 FORWARD + MASQUERADE rules. The guard forwards the agent's transit traffic out of
 `guard-egress` while NATing its source; a FORWARD REJECT blocklist keeps the
@@ -86,7 +86,7 @@ so it is not NATed or logged as egress.
   `credentials` carries the master refs for the runner's bookkeeping.
 - `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
   use so the key leaves disk after startup (see
-  [`../docs/guard-proxy.md`](../docs/guard-proxy.md)).
+  [`../docs/guard-services/README.md`](../docs/guard-services/README.md)).
 - `GUARD_LOG_DIR`: where audit logs (`dns.log`, and later `conn.log`) are written;
   mounted below so they persist on the host at `<box>/.slopbox/logs`.
 

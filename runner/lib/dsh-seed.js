@@ -87,15 +87,11 @@ async function seedWorkspace(box, workdir) {
 
 /*
  * Seeds the box's dsh home, returning {secretsBlob, secretsKey} for the compose env.
- * secretsBlob is the AES-256-GCM ciphertext the guard decrypts (SECRETS_ENCRYPTED) and
- * secretsKey is the raw key, written to the box's key file and mounted into the guard,
- * which deletes it after first use (see docs/guard-proxy.md).
- *
- * The sealed payload carries the master credentials (real refs), the box's internal CA
- * key + cert, and the resolved `services` allowlist (from config.yml) so the guard knows
- * which hosts to intercept and what real key to swap in for each host's `proxy_secret`.
- * The CA's public cert is also persisted at <box>/.slopbox/ca/ca.crt for the (untrusted)
- * agent to mount and trust.
+ * secretsBlob is the AES-256-GCM ciphertext (SECRETS_ENCRYPTED); secretsKey is the raw key
+ * written to the box's key file, which the guard deletes on first use
+ * (docs/guard-services/README.md). The sealed payload carries the master credentials, the
+ * box's internal CA key+cert, and the resolved `services` allowlist; the CA's public cert is
+ * also persisted at <box>/.slopbox/ca/ca.crt for the agent to mount and trust.
  */
 export async function seedDshHome(box, workdir, master) {
   await seedProfiles(box, master)

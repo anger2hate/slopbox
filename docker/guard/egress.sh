@@ -1,23 +1,16 @@
 #!/bin/sh
 #
-# Egress router for the guard (router mode, see docs/egress-gateway.md).
+# Egress router for the guard (router mode, see docs/guard-services/egress.md).
 #
-# The agent has no direct default route: its gateway is this guard, so every
-# outbound packet it sends lands here to be forwarded. This script turns the
-# guard into a NAT router:
-#
-#   agent ──(proxy-net, internal)──> guard ──(guard-egress)──> internet
-#
+# The agent's gateway is this guard, so every outbound packet lands here. This script
+# turns the guard into a NAT router:
 #   - FORWARD accept + ESTABLISHED/RELATED reply, MASQUERADE out guard-egress
 #   - a destination blocklist (cloud metadata, loopback, link-local, invalid)
-#     so the untrusted agent cannot reach the host's cloud/LAN implicitly
-#   - DNS egress is DROP'd so the agent cannot bypass the dns-server.js domain
-#     logger (which stays the single DNS path)
+#   - DNS egress DROP'd so the agent cannot bypass the dns-server.js domain logger
+#   - 80/443 REDIRECT'd into tls-interceptor.js (see docs/guard-services/README.md)
 #
-# Logging: there is deliberately NO `-j LOG` here — the kernel LOG target writes
-# to the host ring buffer (dmesg), which this container cannot read, and it would
-# carry no domain name anyway. Flow records instead come from `conntrack -E` via
-# a small reader (see docker/guard/egress-log.sh / egress-log.js) into conn.log.
+# Flow records come from `conntrack -E` via egress-log.sh (no `-j LOG` — that writes
+# to the host dmesg ring buffer this container can't read).
 
 set -eu
 
@@ -74,7 +67,7 @@ log() {
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 169.254.0.0/16 -j REJECT   # cloud/link-local metadata (SSRF)
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 127.0.0.0/8      -j REJECT   # loopback
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 0.0.0.0/8        -j REJECT   # invalid host range
-# Optionally seal off the host's LAN/other boxes entirely (see egress-gateway.md):
+# Optionally seal off the host's LAN/other boxes entirely (see docs/guard-services/egress.md):
 #   iptables -A FORWARD -i "${INTERNAL_IF}" -d 10.0.0.0/8     -j REJECT
 #   iptables -A FORWARD -i "${INTERNAL_IF}" -d 172.16.0.0/12  -j REJECT
 #   iptables -A FORWARD -i "${INTERNAL_IF}" -d 192.168.0.0/16 -j REJECT
@@ -94,7 +87,7 @@ iptables -A FORWARD -i "${EGRESS_IF}" -o "${INTERNAL_IF}" -m conntrack --ctstate
 # host's public IP. Double-NAT, but that's how a nested bridge is NAT'd end to end.
 iptables -t nat -A POSTROUTING -o "${EGRESS_IF}" -j MASQUERADE
 
-# ---- transparent TLS interception (see docs/tls-interceptor.md) ----
+# ---- transparent TLS interception (see docs/guard-services/README.md) ----
 # Divert the agent's 80/443 into the user-space tls-interceptor. Keyed to the
 # *ingress* interface so the guard's own upstream dials (which egress guard-egress)
 # never loop back through the interceptor. REDIRECT rewrites the destination to the

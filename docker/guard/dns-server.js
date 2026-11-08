@@ -1,13 +1,6 @@
 /*
- * Cooperative DNS forwarder / logger for the guard.
- *
- * The agent is pointed at this server (via compose `dns:`) so the guard can
- * observe every domain name the agent tries to resolve. It is a *forwarder*,
- * not a hijacker: it returns real answers from the upstream resolver, so it
- * cannot break the agent's traffic (inference included).
- *
- * The traffic hijack + IP-capture (transparent egress) is a later phase; this
- * module is intentionally only the "log domain names" step.
+ * DNS forwarder/logger: the agent is pointed here (compose `dns:`) so the guard observes
+ * every domain it resolves. It returns real answers (it's a forwarder, not a hijacker).
  */
 
 import dns2 from 'dns2'

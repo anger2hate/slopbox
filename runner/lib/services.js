@@ -7,23 +7,10 @@ import {readConfig} from '#runner/lib/mode.js'
 import {readYaml} from '#runner/util/yaml.js'
 
 /*
- * Resolves the box's `config.yml` `services:` table into the normalized allowlist the
- * guard consumes. This is the *bare minimum* configuration surface for LLM inference
- * proxying: each service names its real upstream endpoint (whose hostname keys SNI
- * interception), its auth method (header), where its real credential lives (path +
- * name — relative to what we can read on the host), and a `proxy_secret` the agent
- * holds in place of the real key.
- *
- * Example:
- *   services:
- *     deepinfra:
- *       endpoint: https://api.deepinfra.com
- *       auth: header
- *       credentials:
- *         type: yaml
- *         path: ~/.dsh/.credentials
- *         name: refs.DEEPINFRA_API_KEY
- *       proxy_secret: this-is-fake
+ * Resolves the box's `config.yml` `services:` table into the normalized allowlist the guard
+ * consumes. Each service names its real upstream endpoint (hostname keys SNI interception),
+ * its auth method, where its real credential lives (path + dotted name), and the
+ * `proxy_secret` the agent holds in place of the real key.
  */
 
 // One credential `name` may be a dotted path into the credential file (e.g. refs.DEEPINFRA_API_KEY); the *last* segment is the apiKeyEnv slot the agent's provider block references, while the full dotted path locates the real key inside the credential object.

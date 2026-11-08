@@ -1,25 +1,15 @@
 /*
- * Transparent TLS interceptor — see docs/tls-interceptor.md.
+ * Transparent TLS interceptor — see docs/guard-services/README.md.
  *
- * The guard terminates the agent's TLS as a *server* and re-dials the real origin as a
- * *client*. For allowlisted hosts (the model providers declared in config.yml `services:`)
- * it swaps the outbound `proxy_secret` (the fake value the agent holds) for the real
- * upstream key (keyed on SNI/host); for everything else it pipes bytes raw (no termination
- * of the credential). egress.sh REDIRECTs the agent's 80/443 into these ports (kernel
- * PREROUTING, scoped to the internal interface); this process recovers the original
- * destination via SNI (and, where available, SO_ORIGINAL_DST).
+ * Terminates the agent's TLS as a server and re-dials the real origin as a client.
+ * Allowlisted hosts get proxy_secret -> real-key swapped (keyed on SNI/host); everything
+ * else is piped raw. egress.sh REDIRECTs 80/443 here; destination recovers via SNI
+ * (and SO_ORIGINAL_DST where available). Per-SNI leaf certs are minted by ca-signer.js
+ * from the box CA; the client half trusts the system CA bundle.
  *
- * The server half mints a per-SNI leaf cert signed by the box's internal CA (see
- * ca-signer.js); until that CA material is provisioned the server half refuses the handshake
- * rather than impersonating any host. The client half trusts the system CA bundle, so the
- * real origin verifies normally.
- *
- * The allowlisted path does NOT re-frame HTTP by hand. The decrypted client socket is fed
- * into a plain Node http.Server, and each request is forwarded by http-proxy-middleware
- * (which uses Node's battle-tested HTTP/1.1 client to re-frame the request line, headers,
- * Content-Length/chunked body, and keep-alive correctly). Hand-rolling that framing was the
- * root cause of the DeepInfra `400 Request Header Or Cookie Too Large` (see
- * docs/tls-interceptor-400-deepinfra.md).
+ * The allowlisted path feeds the decrypted socket into a plain Node http.Server forwarded
+ * by http-proxy-middleware — we do not hand-frame HTTP (the DeepInfra 400 bug in the
+ * archive was caused by exactly that).
  */
 
 import http from 'node:http'
@@ -63,7 +53,7 @@ function swapFor(hostname, lookup = hostLookup) {
   return lookup.get(String(hostname).toLowerCase()) ?? null
 }
 
-// Recover the original destination from a REDIRECT'd socket. Node exposes no SO_ORIGINAL_DST directly; this remains a stub so the pure-SNI path is the current recovery (sufficient for 443, and port 80 is 301-redirected onto TLS). See the open question in docs/tls-interceptor.md.
+// Recover the original destination from a REDIRECT'd socket. Node exposes no SO_ORIGINAL_DST directly; this remains a stub so the pure-SNI path is the current recovery (sufficient for 443, and port 80 is 301-redirected onto TLS).
 function originalDst(_socket) {
   return {host: null, port: null}
 }

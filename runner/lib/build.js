@@ -1,10 +1,9 @@
 import {createCipheriv, randomBytes} from 'node:crypto'
 
 /*
- * AES-256-GCM envelope for the guard's real credentials. The runner encrypts the
- * serialized credentials JSON with a fresh 256-bit key and IV; the guard receives
- * the ciphertext + IV + tag as a single `SECRETS_ENCRYPTED` env blob and the raw
- * key via a mounted file it deletes after first use (see docs/guard-proxy.md).
+ * AES-256-GCM envelope for the guard's real credentials. Encrypts with a fresh key+IV; the
+ * guard gets the blob as `SECRETS_ENCRYPTED` and the key via a mounted file it deletes on
+ * first use (docs/guard-services/README.md).
  */
 
 // One combined, env-safe payload the guard reads as SECRETS_ENCRYPTED: `<iv hex>.<tag hex>.<ciphertext base64url>`; the AES key travels separately.
