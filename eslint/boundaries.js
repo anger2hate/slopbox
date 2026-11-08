@@ -10,30 +10,38 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 /* Architecture boundaries: classify the repo's layers and declare who may depend on whom.
 
    Layers (elements, matched by folder):
-     cli      bin/               CLI entrypoint — depends on actions + util
-     actions  runner/actions/    command verbs — depends on util + wrappers + lib
-     lib      runner/lib/        domain logic — depends on lib + util + wrappers
-     wrappers runner/wrappers/   git/docker process wrappers — depends on util
+     cli      bin/               CLI entrypoint — depends on actions + config + util
+     actions  runner/actions/    command verbs — depends on agent + config + lib + util + wrappers
+     lib      runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
+     agent    runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
+     wrappers runner/wrappers/   git/docker/openssl process wrappers — depends on util
      util     runner/util/       leaf helpers — depends only on node: builtins
      guard    docker/guard/      standalone package — isolated from the runner
 
-   File categories:
-     test     test/** and *.test.js — may import anything (only these may import #guard/*) */
+   File categories (single files too small to be an element folder):
+     config   runner/config.js   on-disk box state (layout + config.yml) — depends on util
+     test     test/** and *.test.js — may import anything (only these may import #guard/*)
+
+   `checkInternals: true` makes same-element edges (lib→lib, guard→guard, …) subject to
+   the policies instead of silently allowed, so "lib modules never import each other" is
+   actually enforced rather than merely documented. */
 const ELEMENTS = [
   {type: 'cli', pattern: 'bin'},
   {type: 'actions', pattern: 'runner/actions'},
   {type: 'lib', pattern: 'runner/lib'},
+  {type: 'agent', pattern: 'runner/agent'},
   {type: 'wrappers', pattern: 'runner/wrappers'},
   {type: 'util', pattern: 'runner/util'},
   {type: 'guard', pattern: 'docker/guard'}
 ]
 
 const FILES = [
+  {pattern: 'runner/config.js', category: 'config'},
   {pattern: 'test/**/*', category: 'test'},
   {pattern: '**/*.test.js', category: 'test'}
 ]
 
-const TYPES = ['cli', 'actions', 'lib', 'wrappers', 'util', 'guard']
+const TYPES = ['cli', 'actions', 'lib', 'agent', 'wrappers', 'util', 'guard']
 
 export default {
   files: ['**/*.js'],
@@ -65,21 +73,40 @@ export default {
   rules: {
     'boundaries/dependencies': [2, {
       default: 'disallow',
+      checkInternals: true,
       policies: [
         // util is a leaf.
         {from: {element: {type: 'util'}}, allow: {to: {element: {types: []}}}},
+
+        // config reads/writes the box's on-disk state; it only reaches into util.
+        {from: {file: {categories: ['config']}}, allow: {to: {element: {types: ['util']}}}},
+
         // wrappers may reach into util.
         {from: {element: {type: 'wrappers'}}, allow: {to: {element: {types: ['util']}}}},
-        // lib may reach util + wrappers + its own layer.
-        {from: {element: {type: 'lib'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
-        // actions may reach util + wrappers + lib.
-        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['util', 'wrappers', 'lib']}}}},
-        // The CLI may reach actions + util.
+
+        // lib may reach config + util + wrappers, but NEVER its own layer (no lib→lib).
+        {from: {element: {type: 'lib'}}, allow: {to: {element: {types: ['util', 'wrappers']}}}},
+        {from: {element: {type: 'lib'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'lib'}}, disallow: {to: {element: {types: ['lib']}}}, message: 'No lib→lib dependencies: lib modules must not import one another'},
+
+        // agent (dsh integration) composes lib + util + wrappers + config.
+        {from: {element: {type: 'agent'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
+        {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['config']}}}},
+
+        // actions may reach agent + lib + util + wrappers + config, and its own layer (helper actions).
+        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['agent', 'actions', 'lib', 'util', 'wrappers']}}}},
+        {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['config']}}}},
+
+        // The CLI may reach actions + util + config.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},
+        {from: {element: {type: 'cli'}}, allow: {to: {file: {categories: ['config']}}}},
+
         // The guard is standalone: it imports only from within itself (relative ./), never the runner.
         {from: {element: {type: 'guard'}}, allow: {to: {element: {types: ['guard']}}}},
-        // Tests may import from any layer...
+
+        // Tests may import from any layer and the config file...
         {from: {file: {categories: ['test']}}, allow: {to: {element: {types: TYPES}}}},
+        {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['config']}}}},
         // ...and from other test files / fixtures.
         {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['test']}}}}
       ]

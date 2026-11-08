@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {clone} from '#runner/wrappers/git.js'
-import {repoClonePath} from '#runner/lib/config.js'
+import {repoClonePath} from '#runner/config.js'
 
 /*
  * Provisioning side effect for repo mode: ensures the agent clone exists. This lives in

@@ -2,7 +2,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE, projectName, containerWorkdir, mountSource} from '#runner/lib/box.js'
-import {waitForToken, seedDshHome} from '#runner/lib/dsh.js'
+import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
 import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode} from '#runner/lib/mode.js'

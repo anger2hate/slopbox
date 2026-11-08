@@ -10,7 +10,7 @@ import {
   detectMode,
   resolveMode
 } from '#runner/lib/mode.js'
-import {repoClonePath} from '#runner/lib/config.js'
+import {repoClonePath} from '#runner/config.js'
 import {mountSource, containerWorkdir, projectName} from '#runner/lib/box.js'
 import {ensureRepoClone} from '#runner/actions/clone.js'
 import {setEnabled} from '#runner/util/logger.js'

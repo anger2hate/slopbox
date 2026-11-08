@@ -5,7 +5,7 @@ import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
 import {SERVICE} from '#runner/lib/box.js'
-import {CONFIG_DIR} from '#runner/lib/config.js'
+import {CONFIG_DIR} from '#runner/config.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
 import {resolveServices} from '#runner/lib/services.js'

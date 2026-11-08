@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-import {repoClonePath} from '#runner/lib/config.js'
+import {repoClonePath} from '#runner/config.js'
 
 // The agent service in docker/compose.yml, and the agent port it serves.
 export const SERVICE = 'agent'

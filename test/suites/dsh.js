@@ -7,7 +7,7 @@ import {describe, expect, it} from 'vitest'
 
 import {parse, stringify} from 'yaml'
 
-import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/lib/dsh.js'
+import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 
 async function tempDir(prefix = 'slopbox-dsh-') {

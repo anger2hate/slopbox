@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs'
 
 import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE, projectName, mountSource} from '#runner/lib/box.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
-import {configPath, readConfig} from '#runner/lib/config.js'
+import {configPath, readConfig} from '#runner/config.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 

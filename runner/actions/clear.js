@@ -3,7 +3,7 @@ import {join} from 'node:path'
 
 import {SERVICE, COMPOSE_FILE, projectName} from '#runner/lib/box.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
-import {CONFIG_DIR, repoClonePath} from '#runner/lib/config.js'
+import {CONFIG_DIR, repoClonePath} from '#runner/config.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 

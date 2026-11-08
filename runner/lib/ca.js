@@ -3,7 +3,7 @@ import {mkdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {genCa} from '#runner/wrappers/openssl.js'
-import {CONFIG_DIR} from '#runner/lib/config.js'
+import {CONFIG_DIR} from '#runner/config.js'
 
 const DAYS = 3650 // long-lived internal CA (agent trust stays valid across restarts)
 

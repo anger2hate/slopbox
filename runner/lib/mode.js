@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
-import {CONFIG_DIR, configPath, readConfig, writeConfig} from '#runner/lib/config.js'
+import {CONFIG_DIR, configPath, readConfig, writeConfig} from '#runner/config.js'
 
 export const MODES = ['dir', 'repo']
 
