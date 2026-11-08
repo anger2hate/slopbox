@@ -1,124 +1,161 @@
-# Dev — `runner/resolver.js` + `config.schema.json`
+# Dev — `resolvers/`, `actions/`, and the `box` schema
 
-Refactoring season, part two.
+Refactoring season, part two (revised).
 
-## Problem
+## The idea
 
-Every action that targets a box (`up`, `down`, `clear`, `status`) repeats the
-same setup dance:
+An `actions/resolvers` split:
+
+- **`runner/resolvers/`** — function wrappers that *translate* the loose inputs a
+  verb receives (CLI options, `config.yml`, and general runtime facts like
+  "does `.git` exist here" / "is this running") into **domain-specific,
+  schema-validated** objects.
+- **`runner/actions/`** — the bare domain actions, operating only on those
+  resolved objects.
+- **`bin/slopbox.js`** — keeps importing from `#runner/actions/...` unchanged:
+  `actions/` exposes an index that pulls in the resolvers and wraps them, so the
+  CLI's public surface does not move.
+
+Two domain objects fall out:
+
+| object | resolver | feeds |
+|---|---|---|
+| `box` | `resolveBox(path, cliOpts)` | `up`, `down`, `status`, `clear` |
+| `boxes` | `resolveBoxes(cliOpts)` | `list` |
+
+`box` is a single path → one resolved box. `boxes` is an enumeration over machine
+state (Docker compose stacks), not a config read — a third input kind the
+resolver layer exists to own.
+
+## What the split buys
+
+The current `actions/*.js` files are already *two things fused*: they run
+`resolvePath` → `isDirectory` → `resolveMode` → `mountSource` / `ensureRepoClone`
+and *then* do the real work. So this is not adding a layer, it's **splitting that
+fusion apart** along the seam that already exists.
+
+After the split:
+
+- **Actions are dumb and domain-pure.** `up(box, options)` operates on a resolved
+  `box` + validated options: no `resolvePath`, no `isDirectory` guard, no
+  `resolveMode` boilerplate repeated in four files. Trivially testable with a
+  hand-built box.
+- **Resolvers are the composition point** for the three input kinds (CLI flags /
+  `config.yml` / runtime facts), merging them into one validated object. "One
+  door" applied per-verb instead of only to config.
+- **The box is fully materialized.** The resolver eagerly resolves `mode`,
+  `config`, and `services` into **plain values** on the object; the action never
+  calls `await box.getMode()`. No lazy accessors leak into the domain layer, so
+  actions stay side-effect-free and synchronous in shape.
 
 ```js
-const box = resolvePath(path)
-if (!isDirectory(box)) throw new Error(`slopbox: no directory at ${box}`)
-const mode = await resolveMode(box)
-const mount = mode === 'repo' ? await ensureRepoClone(box) : mountSource(box, mode)
-const workdir = containerWorkdir(box)
+// a resolved box — all plain values, no methods
+const box = {
+  path,              // absolute string
+  name,              // basename
+  workdir,           // container WORKDIR
+  project,           // compose project name
+  mode,              // 'dir' | 'repo'  (already resolved)
+  mount,             // host path mounted at workdir
+  config,            // schema-validated config.yml object (defaults filled)
+  services           // normalized services allowlist
+}
 ```
 
-The resolution logic is split across `config.js` (layout + `config.yml` surface),
-`mode.js` (detection/persistence), `services.js` (allowlist normalization), and
-`lib/box.js` (pure path → project/workdir/mount helpers). What the actions get is
-a bare **string path**, then each one re-derives the same derived fields.
+## The seam, verb by verb
 
-## Goal
+| verb | bare action (in `actions/`) | resolver (in `resolvers/`) |
+|---|---|---|
+| `up` | `up(box, options)` | resolve box + merge `--logs` → call `up` |
+| `down` | `down(box)` | resolve box → call `down` |
+| `status` | `status(box)` | resolve box → call `status` |
+| `clear` | `clear(box, {scope})` | resolve box + validate `scope` → call `clear` |
+| `list` | `list(boxes, {all, quiet})` | `resolveBoxes()` → call `list` |
+| `help` | `showHelp(command, program)` — sync, no box | passthrough (no schema, no box) |
 
-One function answers "what is this box, and what is its effective runtime
-config?":
+`help` is the odd one out: it has no box and no schema. It stays a bare action;
+its resolver (if any) is a no-op passthrough. `list` is the other special case —
+its resolver reads **Docker state**, not a path, which is exactly the "runtime
+facts" input the layer is for.
+
+## Where the pieces live
+
+```
+runner/
+  actions/            # bare domain actions + index.js (wraps resolvers)
+    up.js             #   export function up(box, options)   — no path string, no CLI flags
+    list.js           #   export function list(boxes, opts)
+    index.js          #   imports resolvers, re-exports handler under the verb name
+  resolvers/          # adapters: CLI/config/runtime → validated domain objects
+    up.js             #   (cliOpts) => resolveBox + resolveOpts => up(box, opts)
+    down.js
+    status.js
+    clear.js
+    list.js
+    resolve-box.js    #   shared: path + cli opts + config + runtime facts -> box
+    resolve-boxes.js  #   shared: enumerate stacks -> boxes[]
+  config.schema.json  # the box config spec
+  lib/
+    config-schema.js  # ajv wrapper: validateConfig -> {valid, config, errors}
+    ...               # mode / services / box helpers, now consumed by resolvers
+```
+
+`bin/slopbox.js` stays:
 
 ```js
-const box = resolve(path)
-box.path     // absolute path (string)
-box.name     // basename
-box.workdir  // container WORKDIR
-box.getMode()      // => Promise<'dir' | 'repo'>  (lazily resolved + cached)
-box.getConfig()    // => Promise<object>             (validated config.yml)
-box.getServices()  // => Promise<array>              (normalized allowlist)
+import {up, down, status, clear, list, showHelp} from '#runner/actions/index.js'
 ```
 
-The box object carries the cheap, path-derived data eagerly and exposes the
-stateful, config-derived data through lazy accessors. This keeps `resolve()` **synchronous**
-(no hidden write to `config.yml`) while still letting callers say
-`await box.getMode()` exactly where they need the answer.
+So the CLI reads from `actions/` exactly as it does today.
 
-## Design
+## The schema (unchanged from the prior round)
 
-### 1. `runner/resolver.js` — the single entry point
+`config.schema.json` remains the chokepoint: parser output *and* CLI flags merge
+into one object, then go through `validateConfig` before any action sees them.
+Fail-closed (`additionalProperties: false`) so typos surface instead of silently
+dropping config. This is what replaces the ad-hoc checks currently spread across
+`mode.js` (`MODES.includes`) and `services.js` (per-field `typeof` coercion).
 
-`resolve(path)` returns a frozen-ish box object. It **does not** read or write
-`config.yml` itself; it wires the accessors to the existing modules:
+## Boundary model (eslint)
 
-- `getMode()` → `resolveMode(box.path)` (mode.js), cached on first call.
-- `getConfig()` → `readConfig` + **schema validation**, cached.
-- `getServices()` → `resolveServices(box.path)`, cached.
+`eslint/boundaries.js` does not yet know about `resolvers/`. The split implies
+one of:
 
-`lib/box.js` keeps its pure helpers (`projectName`, `containerWorkdir`,
-`mountSource`, `COMPOSE_FILE`, etc.) — they're already shared and well-factored.
-The resolver *composes* them rather than replacing them.
+1. **New `resolvers` element** — `resolvers → lib + config + util + actions`
+   (resolvers are allowed to call bare actions), with `actions` becoming a
+   near-leaf (agent + lib + util + wrappers + config, but *no* `resolvers` and,
+   ideally, no more `resolveMode`/`resolvePath` reach-up). This is the clean
+   outcome and worth the small config change.
+2. **Fold resolvers under the existing `actions` element** — zero lint change, but
+   then `actions → actions` (already allowed) quietly covers `resolvers → action`
+   edges and the architectural intent is only in the doc, not enforced. Weaker.
 
-The `resolvePath` + `isDirectory` guard moves into `resolve()` so the four actions
-drop their duplicated validation.
+Lean to option 1: it makes the seam a *real* boundary instead of a comment.
 
-### 2. `runner/config.schema.json` — the box config spec
+## Migration path (phased, green at each step)
 
-A JSON Schema describing `.slopbox/config.yml`. This is the chokepoint between
-"initial setup" (parse `config.yml`, or assemble defaults, and CLI flags) and
-"what the actions do".
+1. **Scaffold** — `config.schema.json`, `lib/config-schema.js`, `resolvers/`
+   `resolve-box.js` / `resolve-boxes.js`, `actions/index.js`, ajv dep. No verb
+   rewired yet. (Ajv + schema already landed; the rest is additive.)
+2. **Split one verb end-to-end (`up`)** — `actions/up.js` becomes the bare
+   `up(box, options)`; `resolvers/up.js` does the resolution; `actions/index.js`
+   re-exports it. `bin/slopbox.js` unchanged. Reference implementation for the
+   rest.
+3. **Repeat for `down`, `status`, `clear`, `list`, `help`.**
+4. **Tighten boundaries** — add the `resolvers` element + policies (option 1), and
+   let `services.js` / `mode.js` trust the schema instead of re-coercing.
 
-Today validation is ad-hoc and scattered:
-
-- `mode.js` hand-checks `mode` against `MODES`.
-- `services.js` defensively coerces every field (`typeof raw?.endpoint === 'string'`, …)
-  because nothing upstream guarantees shape.
-- Planned fields (`runtime`, `mount.read_only`, `network.subnet`) have no surface.
-
-The schema makes all of that one obvious place, and it is what future CLI flags
-layer on top of: **file config and flag config merge into the same object, then go
-through the same `validate` — one door.**
-
-Schema shape (top level):
-
-- `mode` — `enum: ["dir","repo"]`.
-- `runtime` — string (image/runtime hint).
-- `mount` — object: `read_only` (boolean), `ignore` (array of strings).
-- `network` — object: `subnet` (string).
-- `services` — map of service name → `{ endpoint, auth, credentials, proxy_secret }`.
-
-Unknown keys: rejected (fail-closed), so we surface typos instead of silently
-dropping config.
-
-### 3. `runner/lib/config-schema.js` — the validator
-
-Thin wrapper over **ajv** (added as a dependency). Exposes:
-
-- `validateConfig(data)` → `{valid, errors, config}` where `config` is the
-  defaults-filled, type-coerced object.
-- `configErrors(errors)` → printable lines for the CLI.
-
-This replaces `mode.js`'s inline `MODES.includes()` check and lets `services.js`
-drop its per-field coercion in a follow-up.
-
-## Dependencies
-
-Add `ajv` (v8, `^8.20.0`). Chosen per decision: battle-tested JSON Schema
-validation beats a hand-rolled ~60-line validator, at the cost of one dep.
-
-## Migration path (phased, so nothing breaks)
-
-1. **Scaffold** — add `ajv`, `resolver.js`, `config.schema.json`,
-   `config-schema.js`; nothing imports the resolver yet. Tests still green.
-2. **Thread `resolve()` through actions** — `up`/`down`/`clear`/`status` take the
-   box object instead of re-deriving `mode`/`mount`/`workdir`.
-3. **Wire validation into `getConfig()`** and simplify `services.js` +
-   `mode.js` to trust the schema.
-
-Each step is independently committable and green.
+Step 1 is committed already (resolver scaffold as `resolvers/`-equivalent).
+Steps 2–4 are the actual refactor.
 
 ## Open questions
 
-- Freeze the box object, or leave it mutable? (Lean: freeze — it's a resolved
-  value, not a scratchpad.)
-- Does `getConfig()` persist defaults back to `config.yml` when absent (as
-  `resolveMode` does today), or stay read-only? (Lean: stay read-only here;
-  keep the persist-on-first-run side effect in the existing `mode.js` path.)
+- **`clear` scope validation** — move the `SCOPES` enum check into the `clear`
+  resolver (schema-validate `scope`) or keep it in the bare action? Lean:
+  resolver, so `clear(box, {scope})` can assume a valid scope.
+- **`actions/index.js` vs. per-verb re-export** — one index wrapping all resolvers
+  (single import site for `bin`), or have each `actions/<verb>.js` import and
+  re-export its resolver? Lean: bare actions stay per-file; a single `index.js`
+  owns `bin`'s imports.
 
 Vamos!
