@@ -2,12 +2,7 @@
 
 import {Command} from 'commander'
 
-import {up} from '#runner/actions/up.js'
-import {down} from '#runner/actions/down.js'
-import {list} from '#runner/actions/list.js'
-import {clear} from '#runner/actions/clear.js'
-import {status} from '#runner/actions/status.js'
-import {showHelp} from '#runner/actions/help.js'
+import {up, down, list, clear, status, showHelp} from '#runner/actions/index.js'
 import {err, out} from '#runner/util/logger.js'
 
 function buildProgram() {

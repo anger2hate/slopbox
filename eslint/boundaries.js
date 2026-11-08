@@ -21,6 +21,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 
    File categories (single files too small to be an element folder):
      config   runner/config.js   on-disk box state (layout + config.yml) — depends on util
+     barrel   runner/actions/index.js   CLI import surface — the one actions file allowed to reach resolvers
      test     test/** and *.test.js — may import anything (only these may import #guard/*)
 
    `checkInternals: true` makes same-element edges (lib→lib, guard→guard, …) subject to
@@ -39,6 +40,7 @@ const ELEMENTS = [
 
 const FILES = [
   {pattern: 'runner/config.js', category: 'config'},
+  {pattern: 'runner/actions/index.js', category: 'barrel'},
   {pattern: 'test/**/*', category: 'test'},
   {pattern: '**/*.test.js', category: 'test'}
 ]
@@ -98,6 +100,9 @@ export default {
         // actions (bare domain verbs) reach agent/lib/util/wrappers/config, never resolvers or each other.
         {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['agent', 'lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['config']}}}},
+
+        // The CLI import barrel (runner/actions/index.js) is the one actions file allowed to reach resolvers.
+        {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['resolvers', 'actions']}}}},
 
         // resolvers (input adapters) reach bare actions/lib/util/wrappers/config, plus their own layer.
         {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['actions', 'resolvers', 'lib', 'util', 'wrappers']}}}},

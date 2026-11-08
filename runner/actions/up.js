@@ -1,30 +1,20 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE, projectName, containerWorkdir, mountSource} from '#runner/lib/box.js'
+import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE} from '#runner/lib/box.js'
 import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
 import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
-import {resolvePath, isDirectory} from '#runner/util/path.js'
-import {resolveMode} from '#runner/lib/mode.js'
-import {ensureRepoClone} from '#runner/lib/clone.js'
 import {err, out} from '#runner/util/logger.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/lib/network.js'
 
-// Resolve the box, build/start its agent stack, then print the GUI URL.
-export async function up({path = '.', logs = false} = {}) {
-  const box = resolvePath(path)
-  if (!isDirectory(box)) {
-    throw new Error(`slopbox: no directory at ${box}`)
-  }
-
-  const mode = await resolveMode(box)
-  const mount = mode === 'repo' ? await ensureRepoClone(box) : mountSource(box, mode)
-  const workdir = containerWorkdir(box)
-
+/* Bare domain action: build/start a materialized box's agent stack, then print the GUI URL.
+   `box` is fully resolved (path/mode/mount/services/config) by the resolver layer; this file
+   never reaches into the filesystem to re-derive them. */
+export async function up(box, {logs = false} = {}) {
   // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
   const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 
-  const {secretsBlob, secretsKey, services} = await seedDshHome(box, workdir, dshHomeMaster)
+  const {secretsBlob, secretsKey, services} = await seedDshHome(box.path, box.workdir, dshHomeMaster)
 
   const underProxy = services ?? []
   if (underProxy.length === 0) {
@@ -36,28 +26,28 @@ export async function up({path = '.', logs = false} = {}) {
     out('  ! hosts will not get a proxy_secret swap.')
   }
 
-  out(`starting agent on ${box}`)
-  if (mode === 'repo') {
-    out(`  → repo mode — working on a clone at ${mount} (mounted at ${workdir})`)
+  out(`starting agent on ${box.path}`)
+  if (box.mode === 'repo') {
+    out(`  → repo mode — working on a clone at ${box.mount} (mounted at ${box.workdir})`)
   } else {
-    out(`  → dir mode — mounting ${mount} directly at ${workdir} (read + write)`)
+    out(`  → dir mode — mounting ${box.mount} directly at ${box.workdir} (read + write)`)
   }
 
-  const project = projectName(box)
+  const project = box.project
   // The box's unique subnet (so multiple boxes never collide on a hard-coded pool); the guard stays at a stable .10 address on it, which the agent's `dns:` entry points at so the guard keeps observing DNS (domain logging).
-  const subnet = proxySubnet(box)
+  const subnet = proxySubnet(box.path)
   // Full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
   const env = {
     ...process.env,
-    SLOPBOX_PATH: box,
+    SLOPBOX_PATH: box.path,
     DSH_HOME_MASTER: dshHomeMaster,
-    SLOPBOX_MODE: mode,
-    SLOPBOX_MOUNT: mount,
-    SLOPBOX_WORKDIR: workdir,
+    SLOPBOX_MODE: box.mode,
+    SLOPBOX_MOUNT: box.mount,
+    SLOPBOX_WORKDIR: box.workdir,
     SLOPBOX_SUBNET: subnet,
-    SLOPBOX_GUARD_IP: guardIp(box),
-    SLOPBOX_AGENT_IP: agentIp(box),
+    SLOPBOX_GUARD_IP: guardIp(box.path),
+    SLOPBOX_AGENT_IP: agentIp(box.path),
     /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */

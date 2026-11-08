@@ -17,8 +17,8 @@ export function detectMode(box) {
   }
 }
 
-// Resolves the effective mode, persisting it when config.yml is missing. An explicit `mode` wins; otherwise auto-detect.
-export async function resolveMode(box) {
+// Resolves the effective mode, persisting it when config.yml is missing unless `persist` is false (read-only verbs like status/list must not write state). An explicit `mode` wins; otherwise auto-detect.
+export async function resolveMode(box, persist = true) {
   const exists = existsSync(configPath(box))
   const config = exists ? await readConfig(box) : null
   const requested = config?.mode
@@ -33,7 +33,7 @@ export async function resolveMode(box) {
 
   const mode = detectMode(box)
 
-  if (!exists) {
+  if (!exists && persist) {
     await mkdir(join(box, CONFIG_DIR), {recursive: true})
     await writeConfig(box, {mode})
   }
