@@ -3,8 +3,7 @@ import {existsSync} from 'node:fs'
 import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises'
 import {basename, dirname, join} from 'node:path'
 
-import {sealSecrets} from '#runner/lib/build.js'
-import {readYaml} from '#runner/util/yaml.js'
+import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import {CONFIG_DIR} from '#runner/lib/mode.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
 import {resolveServices} from '#runner/lib/services.js'
@@ -34,18 +33,6 @@ async function seedProfiles(box, master) {
   const src = join(master, 'profiles')
   if (!existsSync(src)) return
   await copyTree(src, join(boxDshHome(box), 'profiles'))
-}
-
-// Reads the whole master credentials object; the guard's encrypted SECRETS_ENCRYPTED is built from this. Returns {} when absent.
-async function readMasterCredentials(master) {
-  const src = join(master, '.credentials.yaml')
-  if (!existsSync(src)) return {}
-  try {
-    const data = await readYaml(src)
-    return data && typeof data === 'object' ? data : {}
-  } catch {
-    return {}
-  }
 }
 
 // Builds the durable workspace.json registering `workdir` as the default workspace.
@@ -106,11 +93,4 @@ export async function seedDshHome(box, workdir, master) {
   await seedWorkspace(box, workdir)
   await writeSecretsKey(box, key)
   return {secretsBlob: blob, secretsKey: key, refs: credentials?.refs ?? {}, services}
-}
-
-// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh).
-async function writeSecretsKey(box, key) {
-  const file = join(box, CONFIG_DIR, 'secrets.key')
-  await mkdir(join(box, CONFIG_DIR), {recursive: true})
-  await writeFile(file, `${key}\n`, {mode: 0o600})
 }

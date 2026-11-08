@@ -1,7 +1,7 @@
 import {createDecipheriv} from 'node:crypto'
 import {describe, expect, it} from 'vitest'
 
-import {sealSecrets} from '#runner/lib/build.js'
+import {sealSecrets} from '#runner/lib/secrets.js'
 
 describe('sealSecrets', () => {
   function unseal({blob, key}) {

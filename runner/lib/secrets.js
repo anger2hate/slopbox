@@ -1,0 +1,47 @@
+import {createCipheriv, randomBytes} from 'node:crypto'
+import {existsSync} from 'node:fs'
+import {mkdir, writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+
+import {readYaml} from '#runner/util/yaml.js'
+import {CONFIG_DIR} from '#runner/lib/mode.js'
+
+/*
+ * Runner-side secret handling.
+ *
+ * The runner AES-256-GCM-encrypts the master credentials (+ box CA + resolved services
+ * allowlist) with a fresh 256-bit key and IV; the guard receives the ciphertext + IV +
+ * tag as a single `SECRETS_ENCRYPTED` env blob and the raw key via a mounted file it
+ * deletes after first use (see docs/guard-proxy.md). Everything the runner needs to
+ * read, seal, and persist those secrets lives here.
+ */
+
+// One combined, env-safe payload the guard reads as SECRETS_ENCRYPTED: `<iv hex>.<tag hex>.<ciphertext base64url>`; the AES key travels separately.
+export function sealSecrets(json) {
+  const key = randomBytes(32) // AES-256
+  const iv = randomBytes(12)  // GCM recommended IV length
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(json, 'utf8'), cipher.final()])
+  const tag = cipher.getAuthTag()
+  const blob = `${iv.toString('hex')}.${tag.toString('hex')}.${ciphertext.toString('base64url')}`
+  return {blob, key: key.toString('hex')}
+}
+
+// Reads the whole master credentials object; the guard's encrypted SECRETS_ENCRYPTED is built from this. Returns {} when absent.
+export async function readMasterCredentials(master) {
+  const src = join(master, '.credentials.yaml')
+  if (!existsSync(src)) return {}
+  try {
+    const data = await readYaml(src)
+    return data && typeof data === 'object' ? data : {}
+  } catch {
+    return {}
+  }
+}
+
+// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh).
+export async function writeSecretsKey(box, key) {
+  const file = join(box, CONFIG_DIR, 'secrets.key')
+  await mkdir(join(box, CONFIG_DIR), {recursive: true})
+  await writeFile(file, `${key}\n`, {mode: 0o600})
+}

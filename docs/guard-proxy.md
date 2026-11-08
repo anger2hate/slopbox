@@ -109,7 +109,7 @@ The real credentials take this route on every `slopbox up`:
    agent sends in place of the real key, which is what the guard swaps.
 2. The runner **AES-256-GCM-encrypts** the payload — `{credentials, ca, services}`
    (master credentials, the box CA, and the resolved allowlist) — with a fresh
-   256-bit key + IV ([`sealSecrets`](../runner/lib/build.js)). The ciphertext + IV +
+   256-bit key + IV ([`sealSecrets`](../runner/lib/secrets.js)). The ciphertext + IV +
    auth tag become a single `SECRETS_ENCRYPTED` env blob
    (`<iv hex>.<tag hex>.<ciphertext base64url>`).
 3. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key`
