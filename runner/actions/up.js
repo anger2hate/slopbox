@@ -6,7 +6,7 @@ import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
 import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode} from '#runner/lib/mode.js'
-import {ensureRepoClone} from '#runner/actions/clone.js'
+import {ensureRepoClone} from '#runner/lib/clone.js'
 import {err, out} from '#runner/util/logger.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/lib/network.js'
 

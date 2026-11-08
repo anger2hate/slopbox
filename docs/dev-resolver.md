@@ -78,6 +78,14 @@ its resolver (if any) is a no-op passthrough. `list` is the other special case �
 its resolver reads **Docker state**, not a path, which is exactly the "runtime
 facts" input the layer is for.
 
+### `ensureRepoClone` is not an action (done)
+
+The old `actions/clone.js` held `ensureRepoClone` — the repo-mode clone side
+effect. It now lives at `lib/clone.js`, alongside the other runtime-fact
+resolvers (`mode.js`, `ca.js`, `services.js`). Actions are entrypoints from
+`bin`, not helper functions. When `resolvers/` lands, `resolve-box.js` will call
+it to materialize `box.mount`; it never comes back into `actions/`.
+
 ## Where the pieces live
 
 ```
@@ -93,11 +101,13 @@ runner/
     clear.js
     list.js
     resolve-box.js    #   shared: path + cli opts + config + runtime facts -> box
+                      #   (calls lib/clone.js for the repo-mode mount)
     resolve-boxes.js  #   shared: enumerate stacks -> boxes[]
   config.schema.json  # the box config spec
   lib/
-    config-schema.js  # ajv wrapper: validateConfig -> {valid, config, errors}
-    ...               # mode / services / box helpers, now consumed by resolvers
+    clone.js          #   ensureRepoClone — runtime fact: does the agent clone exist
+    config-schema.js  #   ajv wrapper: validateConfig -> {valid, config, errors}
+    ...               #   mode / services / box helpers, consumed by resolvers
 ```
 
 `bin/slopbox.js` stays:

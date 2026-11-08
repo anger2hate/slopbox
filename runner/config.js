@@ -5,7 +5,7 @@ import {readYaml, writeYaml} from '#runner/util/yaml.js'
 /*
  * The box's on-disk state lives at <box>/.slopbox/. This module owns the layout
  * constants and the config.yml read/write surface; mode detection/resolution and the
- * git-clone side effect live elsewhere (see mode.js and actions/clone.js).
+ * git-clone side effect live elsewhere (see mode.js and lib/clone.js).
  */
 
 export const CONFIG_DIR = '.slopbox'

@@ -5,8 +5,9 @@ import {clone} from '#runner/wrappers/git.js'
 import {repoClonePath} from '#runner/config.js'
 
 /*
- * Provisioning side effect for repo mode: ensures the agent clone exists. This lives in
- * actions (not lib) because it invokes the git CLI via the wrapper — lib stays side-effect-free.
+ * Provisioning side effect for repo mode: ensures the agent clone exists. It lives in
+ * lib alongside the other runtime-fact resolvers (mode.js, ca.js, services.js), not in
+ * actions — actions are the entrypoints from bin, not helper functions.
  */
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
