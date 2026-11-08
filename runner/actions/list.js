@@ -1,4 +1,4 @@
-import {composeLs, projectDiskAndMemory, isBoxProject} from '#runner/lib/compose.js'
+import {composeLs, projectDiskAndMemory, isBoxProject} from '#runner/wrappers/docker.js'
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
 import {out} from '#runner/util/logger.js'
 

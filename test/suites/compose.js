@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {extractToken, waitForToken} from '#runner/lib/compose.js'
+import {extractToken, waitForToken} from '#runner/wrappers/docker.js'
 
 describe('extractToken', () => {
   it('pulls the token out of a dsh web: URL line', () => {

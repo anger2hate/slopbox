@@ -1,7 +1,7 @@
 import {rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {down, isRunning, projectName} from '#runner/lib/compose.js'
+import {down, isRunning, projectName} from '#runner/wrappers/docker.js'
 import {CONFIG_DIR, repoClonePath} from '#runner/lib/mode.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'

@@ -1,10 +1,10 @@
-import {spawn} from 'node:child_process'
 import {existsSync, statSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
 import {basename, join} from 'node:path'
 
+import {clone} from '#runner/wrappers/git.js'
 import {readYaml, writeYaml} from '#runner/util/yaml.js'
-import {out, warn} from '#runner/util/logger.js'
+import {warn} from '#runner/util/logger.js'
 
 export const CONFIG_DIR = '.slopbox'
 export const CONFIG_FILE = 'config.yml'
@@ -75,33 +75,14 @@ export function mountSource(box, mode) {
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
 export async function ensureRepoClone(box) {
-  const clone = repoClonePath(box)
-  if (existsSync(join(clone, '.git'))) return clone
-  if (existsSync(clone)) {
+  const clonePath = repoClonePath(box)
+  if (existsSync(join(clonePath, '.git'))) return clonePath
+  if (existsSync(clonePath)) {
     throw new Error(
-      `${clone} exists but is not a git clone. Remove it and re-run slopbox up.`
+      `${clonePath} exists but is not a git clone. Remove it and re-run slopbox up.`
     )
   }
 
-  await gitClone(box, clone)
-  return clone
-}
-
-function gitClone(src, dest) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('git', ['clone', src, dest])
-    let stderr = ''
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
-    child.on('error', reject)
-    child.on('close', (code) => {
-      if (code === 0) {
-        out(`cloned agent repo to ${dest}`)
-        resolve()
-      } else {
-        reject(new Error(`git clone ${src} ${dest} exited with code ${code}${stderr ? `:\n${stderr.trim()}` : ''}`))
-      }
-    })
-  })
+  await clone(box, clonePath)
+  return clonePath
 }

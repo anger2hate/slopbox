@@ -5,11 +5,11 @@ import {join} from 'node:path'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {status} from '#runner/actions/status.js'
-import {isRunning, hostPort} from '#runner/lib/compose.js'
+import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
 
 // Stub the compose seam at the module boundary, so the runtime stays clean.
-vi.mock('#runner/lib/compose.js', async (importOriginal) => {
+vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,

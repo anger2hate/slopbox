@@ -1,6 +1,6 @@
 import {existsSync} from 'node:fs'
 
-import {isRunning, hostPort, projectName} from '#runner/lib/compose.js'
+import {isRunning, hostPort, projectName} from '#runner/wrappers/docker.js'
 import {configPath, readConfig, mountSource} from '#runner/lib/mode.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'

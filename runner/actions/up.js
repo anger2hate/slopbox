@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, up as upStack, hostPort, waitForToken, followLogs} from '#runner/lib/compose.js'
+import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, up as upStack, hostPort, waitForToken, followLogs} from '#runner/wrappers/docker.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'

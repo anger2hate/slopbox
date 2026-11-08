@@ -1,4 +1,4 @@
-import {down as downStack, isRunning, projectName} from '#runner/lib/compose.js'
+import {down as downStack, isRunning, projectName} from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
