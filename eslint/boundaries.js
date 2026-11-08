@@ -10,13 +10,14 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 /* Architecture boundaries: classify the repo's layers and declare who may depend on whom.
 
    Layers (elements, matched by folder):
-     cli      bin/               CLI entrypoint — depends on actions + config + util
-     actions  runner/actions/    command verbs — depends on agent + config + lib + util + wrappers
-     lib      runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
-     agent    runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
-     wrappers runner/wrappers/   git/docker/openssl process wrappers — depends on util
-     util     runner/util/       leaf helpers — depends only on node: builtins
-     guard    docker/guard/      standalone package — isolated from the runner
+     cli       bin/               CLI entrypoint — depends on actions + config + util
+     actions   runner/actions/    bare domain actions — depends on agent + lib + util + wrappers + config (near-leaf)
+     resolvers runner/resolvers/  input adapters (CLI/config/runtime → box) — depends on actions + lib + config + util + wrappers
+     lib       runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
+     agent     runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
+     wrappers  runner/wrappers/   git/docker/openssl process wrappers — depends on util
+     util      runner/util/       leaf helpers — depends only on node: builtins
+     guard     docker/guard/      standalone package — isolated from the runner
 
    File categories (single files too small to be an element folder):
      config   runner/config.js   on-disk box state (layout + config.yml) — depends on util
@@ -28,6 +29,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 const ELEMENTS = [
   {type: 'cli', pattern: 'bin'},
   {type: 'actions', pattern: 'runner/actions'},
+  {type: 'resolvers', pattern: 'runner/resolvers'},
   {type: 'lib', pattern: 'runner/lib'},
   {type: 'agent', pattern: 'runner/agent'},
   {type: 'wrappers', pattern: 'runner/wrappers'},
@@ -41,7 +43,7 @@ const FILES = [
   {pattern: '**/*.test.js', category: 'test'}
 ]
 
-const TYPES = ['cli', 'actions', 'lib', 'agent', 'wrappers', 'util', 'guard']
+const TYPES = ['cli', 'actions', 'resolvers', 'lib', 'agent', 'wrappers', 'util', 'guard']
 
 export default {
   files: ['**/*.js'],
@@ -93,9 +95,13 @@ export default {
         {from: {element: {type: 'agent'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['config']}}}},
 
-        // actions may reach agent + lib + util + wrappers + config, and its own layer (helper actions).
-        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['agent', 'actions', 'lib', 'util', 'wrappers']}}}},
+        // actions (bare domain verbs) reach agent/lib/util/wrappers/config, never resolvers or each other.
+        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['agent', 'lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['config']}}}},
+
+        // resolvers (input adapters) reach bare actions/lib/util/wrappers/config, plus their own layer.
+        {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['actions', 'resolvers', 'lib', 'util', 'wrappers']}}}},
+        {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['config']}}}},
 
         // The CLI may reach actions + util + config.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},
