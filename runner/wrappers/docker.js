@@ -1,60 +1,20 @@
-import {createHash} from 'node:crypto'
 import {execFile, spawn} from 'node:child_process'
-import {basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-import {parseMemUsageBytes} from '#runner/util/format.js'
+/* Thin transport over the `docker` CLI. Every function maps 1:1 to a docker (or docker
+   compose) invocation; slopbox-specific meaning (service names, ports, project naming,
+   log parsing) lives in runner/lib and is passed in as explicit arguments here. */
 
-// The agent service in docker/compose.yml, and the agent port it serves.
-export const SERVICE = 'agent'
-export const AGENT_PORT = 3080
-
-// The service that publishes the agent UI port to the host: the guard (the agent sits on the internal proxy-net, where Docker won't publish ports; the guard relays to it).
-export const UI_PUBLISH_SERVICE = 'guard'
-
-// Every box's compose project name starts with this prefix (see projectName).
-const PROJECT_PREFIX = 'slopbox_'
-
-// `slopbox list` matches this shape so it only reports box stacks, never unrelated projects.
-export const PROJECT_NAME_PATTERN = /^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/
-
-// True when `name` looks like one of our box project names.
-export function isBoxProject(name) {
-  return PROJECT_NAME_PATTERN.test(name)
-}
-
-// The compose file for every box stack lives at <repo>/docker/compose.yml.
-export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yml', import.meta.url))
-
-// All compose commands run from the repo root (the parent of runner/).
+// All docker commands run from the repo root (the parent of runner/wrappers/).
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
-// One path → one agent: the project derives from the normalized box path, so same-named boxes stay distinct.
-export function projectName(box) {
-  const slug = basename(box)
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30)
-    .replace(/-+$/g, '')
-  const digest = createHash('sha256').update(box).digest('hex').slice(0, 8)
-  return `${PROJECT_PREFIX}${slug || 'box'}-${digest}`
-}
-
-// Builds `docker compose -f <file> [-p <project>] <args...>`.
-function composeArgs(project, args) {
-  const base = ['compose', '-f', COMPOSE_FILE]
-  return project ? [...base, '-p', project, ...args] : [...base, ...args]
-}
-
 // Runs `docker <args>` from the repo root; with `capture` resolves stdout, else streams and resolves undefined.
-function runDocker(args, {capture = false, project, env = process.env} = {}) {
-  const dockerArgs = project ? composeArgs(project, args) : args
+function run(args, {capture = false, env = process.env} = {}) {
   const opts = {cwd: repoRoot, env, stdio: capture ? 'pipe' : 'inherit'}
 
   if (capture) {
     return new Promise((resolve, reject) => {
-      execFile('docker', dockerArgs, opts, (err, stdout, stderr) => {
+      execFile('docker', args, opts, (err, stdout, stderr) => {
         if (err) {
           const detail = String(stderr).trim()
           const base = `docker ${args.join(' ')} failed`
@@ -67,11 +27,11 @@ function runDocker(args, {capture = false, project, env = process.env} = {}) {
   }
 
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', dockerArgs, opts)
+    const child = spawn('docker', args, opts)
     child.on('error', reject)
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (code === 0) {
-        resolve()
+        resolve(signal)
       } else {
         reject(new Error(`docker ${args.join(' ')} exited with code ${code}`))
       }
@@ -79,63 +39,52 @@ function runDocker(args, {capture = false, project, env = process.env} = {}) {
   })
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-// Pulls the token out of dsh's URL line (e.g. "…/?token=abc_123-XYZ"); the most recent, or null.
-export function extractToken(logs) {
-  const urlLines = String(logs ?? '').split('\n').filter((line) => line.includes('dsh web:'))
-  if (urlLines.length === 0) return null
-  const match = urlLines.at(-1).match(/token=([A-Za-z0-9_-]+)/)
-  return match ? match[1] : null
+// Builds `docker compose -f <file> [-p <project>] <args...>`.
+function composeArgs(file, project, args) {
+  const base = ['compose', '-f', file]
+  return project ? [...base, '-p', project, ...args] : [...base, ...args]
 }
 
-// Builds + starts the agent stack; --force-recreate re-mounts the fresh secrets.key and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
-export function up({env, project} = {}) {
-  return runDocker(['up', '-d', '--build', '--force-recreate'], {env, project})
+// Runs `docker compose -f <file> [-p <project>] <args>`; `capture` resolves stdout.
+function compose(file, project, args, {capture = false, env = process.env} = {}) {
+  return run(composeArgs(file, project, args), {capture, env})
 }
 
-// Stops and removes the agent stack.
-export function down({env, project} = {}) {
-  return runDocker(['down'], {env, project})
+// Builds + starts the stack; --force-recreate re-mounts the fresh secrets.key and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
+export function up({file, project, env} = {}) {
+  return compose(file, project, ['up', '-d', '--build', '--force-recreate'], {env})
 }
 
-// Returns true if the agent service has a running container.
-export async function isRunning({env, project} = {}) {
-  const out = await runDocker(['ps', '-q', SERVICE], {capture: true, env, project})
+// Stops and removes the stack.
+export function down({file, project, env} = {}) {
+  return compose(file, project, ['down'], {env})
+}
+
+// Returns true if `service` has a running container.
+export async function isRunning({file, project, service, env} = {}) {
+  const out = await compose(file, project, ['ps', '-q', service], {capture: true, env})
   return out.length > 0
 }
 
-// Returns the published host address (e.g. "127.0.0.1:52186") for the agent UI port, published on the guard (UI_PUBLISH_SERVICE) and relayed to the agent.
-export async function hostPort({env, project} = {}) {
+// Returns the published host address (e.g. "127.0.0.1:52186") published on `service` for `port`.
+export async function hostPort({file, project, service, port, env} = {}) {
   try {
-    const out = await runDocker(['port', UI_PUBLISH_SERVICE, String(AGENT_PORT)], {capture: true, env, project})
+    const out = await compose(file, project, ['port', service, String(port)], {capture: true, env})
     return out.split('\n').map((line) => line.trim()).find(Boolean) ?? null
   } catch {
     return null
   }
 }
 
-// Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline.
-export async function waitForToken({env, project, timeoutMs = 90000, intervalMs = 500, logs} = {}) {
-  const readLogs = logs ?? (async () => runDocker(['logs', '--no-color', SERVICE], {capture: true, env, project}))
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    let token = null
-    try {
-      token = extractToken(await readLogs())
-    } catch {
-      // The container may not be producing logs yet; retry.
-    }
-    if (token !== null) return token
-    if (Date.now() >= deadline) return null
-    await sleep(intervalMs)
-  }
+// Captures `service`'s logs and returns them as a string.
+export async function logs({file, project, service, env} = {}) {
+  return compose(file, project, ['logs', '--no-color', service], {capture: true, env})
 }
 
-// Follows the agent's logs. Resolves with {code, signal} when the follow ends.
-export function followLogs({env, project} = {}) {
+// Follows `service`'s logs. Resolves with {code, signal} when the follow ends.
+export function followLogs({file, project, service, env} = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', composeArgs(project, ['logs', '-f', SERVICE]), {
+    const child = spawn('docker', composeArgs(file, project, ['logs', '-f', service]), {
       cwd: repoRoot,
       env,
       stdio: 'inherit'
@@ -148,50 +97,23 @@ export function followLogs({env, project} = {}) {
 // Lists compose projects via `docker compose ls --format json`. `all` includes stopped projects.
 export async function composeLs({all = false, env = process.env} = {}) {
   const args = ['compose', 'ls', '--format', 'json', ...(all ? ['--all'] : [])]
-  const out = String(await runDocker(args, {capture: true, env})).trim()
+  const out = String(await run(args, {capture: true, env})).trim()
   if (!out) return []
   return JSON.parse(out)
 }
 
-// Per-box DISK (writable layers + distinct image sizes) and MEMORY; best-effort, resolving to 0 on failure.
-export async function projectDiskAndMemory(project, {env = process.env} = {}) {
-  const empty = {diskBytes: 0, memoryBytes: 0}
-  try {
-    const idsOut = await runDocker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${project}`], {capture: true, env})
-    const ids = idsOut.split('\n').map((line) => line.trim()).filter(Boolean)
-    if (ids.length === 0) return empty
+// Lists container ids via `docker ps`; `quiet` returns ids only.
+export async function ps({filter, all = false, quiet = false, env = process.env} = {}) {
+  const args = ['ps', ...(all ? ['-a'] : []), ...(quiet ? ['-q'] : []), ...(filter ? ['--filter', filter] : [])]
+  return run(args, {capture: true, env})
+}
 
-    const containers = JSON.parse(await runDocker(['inspect', ...ids], {capture: true, env}))
-    const imageIds = new Set()
-    let diskBytes = 0
-    const runningIds = []
-    for (const container of containers) {
-      diskBytes += container.SizeRw ?? 0
-      if (container.Image) imageIds.add(container.Image)
-      if (container.State?.Running) runningIds.push(container.Id)
-    }
+// Runs `docker inspect <ids...>` and returns raw JSON.
+export async function inspect({ids, env = process.env} = {}) {
+  return run(['inspect', ...ids], {capture: true, env})
+}
 
-    if (imageIds.size > 0) {
-      const images = JSON.parse(await runDocker(['inspect', ...imageIds], {capture: true, env}))
-      diskBytes += images.reduce((sum, image) => sum + (image.Size ?? 0), 0)
-    }
-
-    let memoryBytes = 0
-    if (runningIds.length > 0) {
-      const stats = await runDocker(['stats', '--no-stream', '--format', '{{json .}}', ...runningIds], {capture: true, env})
-      for (const line of stats.split('\n')) {
-        const text = line.trim()
-        if (!text) continue
-        try {
-          memoryBytes += parseMemUsageBytes(JSON.parse(text).MemUsage)
-        } catch {
-          // A malformed stats line should not fail the whole listing.
-        }
-      }
-    }
-
-    return {diskBytes, memoryBytes}
-  } catch {
-    return empty
-  }
+// Runs `docker stats --no-stream --format '{{json .}}' <ids...>` and returns raw lines.
+export async function stats({ids, env = process.env} = {}) {
+  return run(['stats', '--no-stream', '--format', '{{json .}}', ...ids], {capture: true, env})
 }

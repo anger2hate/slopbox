@@ -1,7 +1,8 @@
 import {rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {down, isRunning, projectName} from '#runner/wrappers/docker.js'
+import {SERVICE, COMPOSE_FILE, projectName} from '#runner/lib/box.js'
+import {down, isRunning} from '#runner/wrappers/docker.js'
 import {CONFIG_DIR, repoClonePath} from '#runner/lib/mode.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
@@ -21,12 +22,13 @@ export async function clear(scope, {path = '.'} = {}) {
   }
 
   const project = projectName(box)
+  const opts = {file: COMPOSE_FILE, project}
 
   if (scope === undefined || scope === 'docker') {
-    const running = await isRunning({project})
+    const running = await isRunning({...opts, service: SERVICE})
     if (running) {
       out(`stopping agent on ${box}`)
-      await down({project})
+      await down(opts)
       out('agent stopped')
     } else if (scope === 'docker') {
       out(`no agent running on ${box}`)

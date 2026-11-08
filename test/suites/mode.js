@@ -14,7 +14,7 @@ import {
   ensureRepoClone,
   containerWorkdir
 } from '#runner/lib/mode.js'
-import {projectName} from '#runner/wrappers/docker.js'
+import {projectName} from '#runner/lib/box.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 beforeEach(() => setEnabled(false))

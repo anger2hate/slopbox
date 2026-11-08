@@ -1,7 +1,9 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, COMPOSE_FILE, projectName, up as upStack, hostPort, waitForToken, followLogs} from '#runner/wrappers/docker.js'
+import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE, projectName} from '#runner/lib/box.js'
+import {waitForToken} from '#runner/lib/dsh.js'
+import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveMode, mountSource, ensureRepoClone, containerWorkdir} from '#runner/lib/mode.js'
 import {seedDshHome} from '#runner/lib/dsh-seed.js'
@@ -63,12 +65,12 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob,
     TLS_DEBUG_HEAD: process.env.TLS_DEBUG_HEAD || '0'
   }
-  const opts = {env, project}
+  const opts = {file: COMPOSE_FILE, env, project}
 
   await upStack(opts)
 
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
-  const host = await hostPort(opts)
+  const host = await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
   if (!host) {
     errNoAgentPort(SERVICE, compose)
     process.exitCode = 1
@@ -86,7 +88,7 @@ export async function up({path = '.', logs = false} = {}) {
 
   if (!logs) return
 
-  const {code, signal} = await followLogs(opts)
+  const {code, signal} = await followLogs({...opts, service: SERVICE})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
 }

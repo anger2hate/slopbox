@@ -1,16 +1,25 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {composeLs, projectDiskAndMemory, isBoxProject} from '#runner/wrappers/docker.js'
+import {composeLs} from '#runner/wrappers/docker.js'
+import {projectDiskAndMemory} from '#runner/lib/usage.js'
+import {isBoxProject} from '#runner/lib/box.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
 import {list} from '#runner/actions/list.js'
 import {setOutput} from '#runner/util/logger.js'
 
-// Stub the compose seam at the module boundary, so the runtime stays clean.
+// Stub the compose seam at the docker wrapper and usage modules, so the runtime stays clean.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    composeLs: vi.fn(async () => []),
+    composeLs: vi.fn(async () => [])
+  }
+})
+
+vi.mock('#runner/lib/usage.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
     projectDiskAndMemory: vi.fn(async () => ({diskBytes: 0, memoryBytes: 0}))
   }
 })

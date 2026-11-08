@@ -1,6 +1,7 @@
 import {existsSync} from 'node:fs'
 
-import {isRunning, hostPort, projectName} from '#runner/wrappers/docker.js'
+import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE, projectName} from '#runner/lib/box.js'
+import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {configPath, readConfig, mountSource} from '#runner/lib/mode.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
@@ -13,15 +14,16 @@ export async function status({path = '.'} = {}) {
   }
 
   const project = projectName(box)
-  const file = configPath(box)
-  const config = existsSync(file) ? await readConfig(box) : null
+  const configFile = configPath(box)
+  const config = existsSync(configFile) ? await readConfig(box) : null
   const mode = typeof config?.mode === 'string' ? config.mode : null
 
-  outBoxDetails(box, mode, file)
+  outBoxDetails(box, mode, configFile)
 
-  const running = await isRunning({project})
+  const opts = {file: COMPOSE_FILE, project}
+  const running = await isRunning({...opts, service: SERVICE})
   if (running) {
-    const host = await hostPort({project})
+    const host = await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
     out(`Status  running${host ? ` — ${host}` : ''}`)
   } else {
     out('Status  stopped')

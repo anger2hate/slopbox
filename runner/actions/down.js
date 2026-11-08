@@ -1,4 +1,5 @@
-import {down as downStack, isRunning, projectName} from '#runner/wrappers/docker.js'
+import {SERVICE, COMPOSE_FILE, projectName} from '#runner/lib/box.js'
+import {down as downStack, isRunning} from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 
@@ -10,9 +11,9 @@ export async function down({path = '.'} = {}) {
   }
 
   const project = projectName(box)
-  const opts = {project}
+  const opts = {file: COMPOSE_FILE, project}
 
-  if (!(await isRunning(opts))) {
+  if (!(await isRunning({...opts, service: SERVICE}))) {
     out(`no agent running on ${box}`)
     return
   }

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {extractToken, waitForToken} from '#runner/wrappers/docker.js'
+import {extractToken, waitForToken} from '#runner/lib/dsh.js'
 
 describe('extractToken', () => {
   it('pulls the token out of a dsh web: URL line', () => {
@@ -41,14 +41,14 @@ describe('waitForToken', () => {
       return calls >= 2 ? 'dsh web: http://127.0.0.1:3080/?token=tok123' : 'booting...'
     }
 
-    await expect(waitForToken({logs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
+    await expect(waitForToken({readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
     expect(calls).toBe(2)
   })
 
   it('returns null when the token never appears', async () => {
     const fakeLogs = async () => 'booting...'
 
-    await expect(waitForToken({logs: fakeLogs, timeoutMs: 10, intervalMs: 2})).resolves.toBeNull()
+    await expect(waitForToken({readLogs: fakeLogs, timeoutMs: 10, intervalMs: 2})).resolves.toBeNull()
   })
 
   it('keeps polling while the logs are unavailable', async () => {
@@ -59,6 +59,6 @@ describe('waitForToken', () => {
       return 'dsh web: http://127.0.0.1:3080/?token=tok123'
     }
 
-    await expect(waitForToken({logs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
+    await expect(waitForToken({readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
   })
 })
