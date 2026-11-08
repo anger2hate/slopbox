@@ -11,8 +11,7 @@ import {emit} from './logger.js'
 
 const KEY_RE = /^[0-9a-f]{64}$/
 
-// Logs a fatal secrets problem and returns the neutral "no credentials" shape so the
-// guard still starts (and fails upstream) rather than crashing.
+// Logs a fatal secrets problem and returns the neutral "no credentials" shape so the guard still starts (and fails upstream) rather than crashing.
 function fail(message) {
   try {
     emit('secrets', {error: message})
@@ -22,8 +21,7 @@ function fail(message) {
   return {credentials: {refs: {}}, ca: null, services: []}
 }
 
-// Reads + deletes the key file, then returns a decryptor over SECRETS_ENCRYPTED.
-// Returns {} when either input is absent so the guard starts but fails upstream.
+// Reads + deletes the key file, then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is absent so the guard starts but fails upstream.
 export function decryptSecrets() {
   const blob = process.env.SECRETS_ENCRYPTED
   const keyFile = process.env.SECRETS_KEY_FILE
