@@ -1,9 +1,5 @@
 /*
- * Guard audit logger: appends JSON Lines to a host-persistent file under the
- * box's `.slopbox/logs` directory (mounted writable into the guard at
- * GUARD_LOG_DIR). The file is the authoritative audit record and survives the
- * container being stopped or removed; callers also emit to stdout for live
- * `docker compose logs guard` flow.
+ * Appends JSON Lines to a host-persistent file under GUARD_LOG_DIR and mirrors to stdout.
  */
 
 import {mkdirSync, appendFileSync, openSync} from 'node:fs'

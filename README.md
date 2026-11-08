@@ -179,7 +179,7 @@ mount:
 
 # Declare upstream services whose real credentials the guard swaps in transparently
 # (the agent holds `proxy_secret`; the guard replaces it with the real key). See
-# docs/guard-proxy.md.
+# docs/guard-services/README.md.
 services:
   deepinfra:
     endpoint: https://api.deepinfra.com

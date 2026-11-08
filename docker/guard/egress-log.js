@@ -1,28 +1,10 @@
 /*
- * Reader for `conntrack -E -e NEW -o xml` (via egress-log.sh).
+ * Reads `conntrack -E -e NEW -o xml` (via egress-log.sh) and normalizes each flow into
+ * the shared `conn` stream. The conntrack release here (1.4.7) has no `json` mode, only
+ * `xml`; parsing is defensive (rejects nothing, nulls for missing fields).
  *
- * The conntrack-tools release on Debian bookworm (1.4.7) has no `json` output
- * mode — only `xml`, whose event stream looks like:
- *
- *   <flow type="new">
- *     <meta direction="original">
- *       <layer3 protonum="2" protoname="ipv4"><src>A.B.C.D</src><dst>W.X.Y.Z</dst></layer3>
- *       <layer4 protonum="6" protoname="tcp"><sport>58070</sport><dport>8080</dport></layer4>
- *     </meta>
- *     <meta direction="reply">...</meta>
- *     <meta direction="independent">...</meta>
- *   </flow>
- *
- * This parser is intentionally defensive: it rejects nothing, emits `null` for
- * missing fields, and a malformed/maligned line can never take the logger down.
- * Each NEW flow is normalised into the same `conn` stream the rest of the guard
- * uses, so records interleave with the dns/server entries in the host-persisted
- * GUARD_LOG_DIR/conn.log.
- *
- * Domain names are not available here (NAT sees only IP:port). Name attribution
- * comes from the dns-server.js forwarder's dns.log, correlated against the
- * resolved IP — the same "best-effort" domain<->IP mapping documented in
- * docs/egress-gateway.md.
+ * Domain names aren't available at this layer (NAT sees only IP:port); attribution comes
+ * from dns-server.js's dns.log. See docs/guard-services/egress.md.
  */
 
 import readline from 'node:readline'

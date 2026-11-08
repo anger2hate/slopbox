@@ -21,8 +21,7 @@ export function caDir(box) {
 
 /*
  * Returns {key, cert} PEM strings for the box's internal CA, generating it (via openssl)
- * on first use and reusing it thereafter. The private key never leaves the runner/guard
- * path; the public cert is also written to <box>/.slopbox/ca/ca.crt for the agent mount.
+ * on first use and reusing it thereafter so the agent's trust stays valid across restarts.
  */
 export async function ensureBoxCa(box) {
   const dir = caDir(box)

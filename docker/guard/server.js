@@ -10,6 +10,6 @@ const ca = secrets.ca ?? null
 const services = secrets.services ?? []
 
 /* Transparent 80/443 interception with proxy_secret -> real-key swap for allowlisted hosts
-   (see docs/tls-interceptor.md). The allowlist is resolved from the box's config.yml
+   (see docs/guard-services/README.md). The allowlist is resolved from the box's config.yml
    `services:` by the runner and shipped inside the sealed payload. */
 startInterceptor({services, ca})

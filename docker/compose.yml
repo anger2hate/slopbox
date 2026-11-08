@@ -1,5 +1,5 @@
 networks:
-  # proxy-net is internal (no bridge-NAT default route to host/internet): the agent's only path out is its pinned gateway (the guard). See docs/egress-gateway.md.
+  # proxy-net is internal (no bridge-NAT default route to host/internet): the agent's only path out is its pinned gateway (the guard). See docs/guard-services/egress.md.
   proxy-net:
     internal: true
     ipam:

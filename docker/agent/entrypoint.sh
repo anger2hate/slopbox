@@ -2,12 +2,11 @@
 #
 # Agent entrypoint: start the DinD daemon, then dsh.
 #
-# Egress note (see docs/egress-gateway.md): the agent is untrusted and must reach
-# the internet only through the guard. The default route is pinned here rather
-# than in compose.yml (compose has no per-service `gateway` key). The guard runs a
-# NAT router (see docker/guard/egress.sh), so every outbound flow the agent dials
-# — including inner DinD containers egressing through this namespace — is
-# forwarded, rewritten and logged by the guard.
+# Egress note (see docs/guard-services/egress.md): the agent must reach the internet only
+# through the guard. The default route is pinned here rather than in compose.yml (compose has
+# no per-service `gateway` key); the guard's NAT router (docker/guard/egress.sh) then
+# forwards and logs every outbound flow, including inner DinD containers egressing through
+# this namespace.
 
 set -eu
 

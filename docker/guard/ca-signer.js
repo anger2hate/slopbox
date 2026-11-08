@@ -1,13 +1,7 @@
 /*
- * Per-SNI leaf-certificate minting for the TLS interceptor.
- *
- * The guard holds the box's internal CA (key + cert, decrypted from the sealed secret
- * payload). For each intercepted SNI it mints a fresh leaf certificate signed by that CA,
- * so the agent — which trusts only the CA's public cert — accepts the forged handshake.
- * Leaf certs are cached per servername for the process lifetime.
- *
- * Upstream (client) trust is intentionally left to Node's default system CA bundle, so the
- * real origin is verified normally; no explicit UPSTREAM_CA is needed.
+ * Mints a per-SNI leaf cert signed by the box's internal CA (key+cert, decrypted from the
+ * sealed payload) for the TLS interceptor. Leaf certs are cached per servername. Upstream
+ * (client) trust stays on Node's system CA bundle.
  */
 
 import forge from 'node-forge'

@@ -1,12 +1,7 @@
 /*
- * TCP relay that exposes the agent's dsh web UI to the host.
- *
- * The agent lives on the *internal* `proxy-net`, from which Docker will not
- * publish ports (see docs/egress-gateway.md / docker/README.md). The guard sits
- * on both `proxy-net` and the non-internal `guard-egress`, so the UI port is
- * published on the guard (compose `ports:`) and this relay forwards the bytes to
- * the agent over `proxy-net`. It is a raw TCP pipe, so the dsh UI's HTTP +
- * websocket traffic passes through unchanged.
+ * Raw TCP relay exposing the agent's dsh UI (HTTP + websocket) to the host. The agent is on
+ * the internal `proxy-net` (no host port publish), so the guard publishes the port and pipes
+ * bytes to the agent. See docs/guard-services/egress.md.
  */
 
 import net from 'node:net'
