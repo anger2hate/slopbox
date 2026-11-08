@@ -51,6 +51,8 @@ export default {
       'bin/**/*.js',
       'test/**/*.js'
     ],
+    // Vendored deps are not a layer — keep them from masquerading as `guard`.
+    'boundaries/ignore': ['**/node_modules/**'],
     // `#runner/*` etc. are package.json "imports" subpath aliases; resolve them to real paths.
     'import/resolver': {
       [aliasResolver]: {},
