@@ -1,27 +1,20 @@
-import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {mkdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-const DAYS = 3650 // long-lived internal CA (agent trust stays valid across restarts)
+import {genCa} from '#runner/wrappers/openssl.js'
+import {CONFIG_DIR} from '#runner/lib/config.js'
 
-function execFileP(file, args) {
-  return new Promise((resolve, reject) => {
-    execFile(file, args, (err, _stdout, stderr) => {
-      if (err) reject(new Error(`${file} ${args.join(' ')} failed: ${String(stderr).trim() || err.message}`))
-      else resolve()
-    })
-  })
-}
+const DAYS = 3650 // long-lived internal CA (agent trust stays valid across restarts)
 
 // A box-local CA lives at <box>/.slopbox/ca/ (ca.key + ca.crt). It is generated once and reused on subsequent starts so the agent's trust store remains valid.
 export function caDir(box) {
-  return join(box, '.slopbox', 'ca')
+  return join(box, CONFIG_DIR, 'ca')
 }
 
 /*
- * Returns {key, cert} PEM strings for the box's internal CA, generating it (via openssl)
- * on first use and reusing it thereafter so the agent's trust stays valid across restarts.
+ * Returns {key, cert} PEM strings for the box's internal CA, generating it on first use
+ * and reusing it thereafter so the agent's trust stays valid across restarts.
  */
 export async function ensureBoxCa(box) {
   const dir = caDir(box)
@@ -33,17 +26,12 @@ export async function ensureBoxCa(box) {
   }
 
   await mkdir(dir, {recursive: true, mode: 0o700})
-  await execFileP('openssl', [
-    'req', '-x509',
-    '-newkey', 'rsa:2048',
-    '-nodes',
-    '-keyout', keyPath,
-    '-out', certPath,
-    '-days', String(DAYS),
-    '-subj', '/CN=slopbox-internal-ca',
-    '-addext', 'basicConstraints=critical,CA:TRUE',
-    '-addext', 'keyUsage=critical,keyCertSign,cRLSign'
-  ])
+  await genCa({
+    keyOut: keyPath,
+    certOut: certPath,
+    days: DAYS,
+    subject: '/CN=slopbox-internal-ca'
+  })
 
   return {key: await readFile(keyPath, 'utf8'), cert: await readFile(certPath, 'utf8')}
 }
