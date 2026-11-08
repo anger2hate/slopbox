@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto'
 import {basename} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
+import {repoClonePath} from '#runner/lib/config.js'
+
 // The agent service in docker/compose.yml, and the agent port it serves.
 export const SERVICE = 'agent'
 export const AGENT_PORT = 3080
@@ -33,4 +35,14 @@ export function projectName(box) {
     .replace(/-+$/g, '')
   const digest = createHash('sha256').update(box).digest('hex').slice(0, 8)
   return `${PROJECT_PREFIX}${slug || 'box'}-${digest}`
+}
+
+// The container WORKDIR: the box's directory name, rooted at /.
+export function containerWorkdir(box) {
+  return `/${basename(box) || 'slopbox'}`
+}
+
+// The host path mounted at containerWorkdir(box): the box in dir mode, the clone in repo mode.
+export function mountSource(box, mode) {
+  return mode === 'repo' ? repoClonePath(box) : box
 }

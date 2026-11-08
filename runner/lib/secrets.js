@@ -4,7 +4,7 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
-import {CONFIG_DIR} from '#runner/lib/mode.js'
+import {CONFIG_DIR} from '#runner/lib/config.js'
 
 /*
  * Runner-side secret handling.

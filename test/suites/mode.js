@@ -8,13 +8,11 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 import {
   detectMode,
-  resolveMode,
-  mountSource,
-  repoClonePath,
-  ensureRepoClone,
-  containerWorkdir
+  resolveMode
 } from '#runner/lib/mode.js'
-import {projectName} from '#runner/lib/box.js'
+import {repoClonePath} from '#runner/lib/config.js'
+import {mountSource, containerWorkdir, projectName} from '#runner/lib/box.js'
+import {ensureRepoClone} from '#runner/actions/clone.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 beforeEach(() => setEnabled(false))

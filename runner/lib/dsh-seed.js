@@ -4,7 +4,7 @@ import {mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises'
 import {basename, dirname, join} from 'node:path'
 
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
-import {CONFIG_DIR} from '#runner/lib/mode.js'
+import {CONFIG_DIR} from '#runner/lib/config.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
 import {resolveServices} from '#runner/lib/services.js'
 

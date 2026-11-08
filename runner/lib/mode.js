@@ -1,14 +1,10 @@
 import {existsSync, statSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
-import {basename, join} from 'node:path'
+import {join} from 'node:path'
 
-import {clone} from '#runner/wrappers/git.js'
-import {readYaml, writeYaml} from '#runner/util/yaml.js'
 import {warn} from '#runner/util/logger.js'
+import {CONFIG_DIR, configPath, readConfig, writeConfig} from '#runner/lib/config.js'
 
-export const CONFIG_DIR = '.slopbox'
-export const CONFIG_FILE = 'config.yml'
-export const CLONE_DIR = 'agent-repo'
 export const MODES = ['dir', 'repo']
 
 // The detection rule is literal: a `.git` entry directly in the path means repo mode; slopbox never walks up.
@@ -18,20 +14,6 @@ export function detectMode(box) {
     return 'repo'
   } catch {
     return 'dir'
-  }
-}
-
-export function configPath(box) {
-  return join(box, CONFIG_DIR, CONFIG_FILE)
-}
-
-// Reads <box>/.slopbox/config.yml. Returns null when absent, else an object.
-export async function readConfig(box) {
-  try {
-    const data = await readYaml(configPath(box))
-    return data === null || data === undefined ? {} : data
-  } catch {
-    return null
   }
 }
 
@@ -53,36 +35,8 @@ export async function resolveMode(box) {
 
   if (!exists) {
     await mkdir(join(box, CONFIG_DIR), {recursive: true})
-    await writeYaml(configPath(box), {mode})
+    await writeConfig(box, {mode})
   }
 
   return mode
-}
-
-// The container WORKDIR: the box's directory name, rooted at /.
-export function containerWorkdir(box) {
-  return `/${basename(box) || 'slopbox'}`
-}
-
-export function repoClonePath(box) {
-  return join(box, CONFIG_DIR, CLONE_DIR)
-}
-
-// The host path mounted at containerWorkdir(box): the box in dir mode, the clone in repo mode.
-export function mountSource(box, mode) {
-  return mode === 'repo' ? repoClonePath(box) : box
-}
-
-// Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
-export async function ensureRepoClone(box) {
-  const clonePath = repoClonePath(box)
-  if (existsSync(join(clonePath, '.git'))) return clonePath
-  if (existsSync(clonePath)) {
-    throw new Error(
-      `${clonePath} exists but is not a git clone. Remove it and re-run slopbox up.`
-    )
-  }
-
-  await clone(box, clonePath)
-  return clonePath
 }
