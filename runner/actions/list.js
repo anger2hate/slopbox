@@ -1,14 +1,9 @@
-import {isBoxProject} from '#runner/lib/box.js'
 import {projectDiskAndMemory} from '#runner/lib/usage.js'
-import {composeLs} from '#runner/wrappers/docker.js'
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
 import {out} from '#runner/util/logger.js'
 
-// Enumerate box stacks on this machine.
-export async function list({all = false, quiet = false} = {}) {
-  const stacks = await composeLs({all})
-  const boxes = stacks.filter((stack) => isBoxProject(stack.Name))
-
+// Bare domain action: render a list of box stacks (already enumerated + filtered by the resolver). `boxes` are compose stack objects with `Name`/`Status`; this file never queries docker.
+export async function list(boxes, {quiet = false} = {}) {
   if (quiet) {
     for (const box of boxes) {
       out(box.Name)

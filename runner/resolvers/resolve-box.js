@@ -1,9 +1,7 @@
-import {basename} from 'node:path'
-
-import {resolvePath, isDirectory} from '#runner/util/path.js'
+import {resolveBase} from '#runner/resolvers/resolve-base.js'
 import {resolveMode} from '#runner/lib/mode.js'
 import {ensureRepoClone} from '#runner/lib/clone.js'
-import {mountSource, projectName, containerWorkdir} from '#runner/lib/box.js'
+import {mountSource} from '#runner/lib/box.js'
 import {readConfig} from '#runner/config.js'
 import {resolveServices} from '#runner/lib/services.js'
 import {validateConfig} from '#runner/lib/config-schema.js'
@@ -30,22 +28,16 @@ async function readValidatedConfig(boxPath) {
 
 // Resolve `path` into a materialized box. `persist` controls whether mode resolution may write a missing config.yml (up does; read-only verbs like status/list must not).
 export async function resolveBox({path = '.', persist = true} = {}) {
-  const absolute = resolvePath(path)
-  if (!isDirectory(absolute)) {
-    throw new Error(`slopbox: no directory at ${absolute}`)
-  }
+  const base = resolveBase({path})
 
-  const mode = await resolveMode(absolute, persist)
-  const mount = mode === 'repo' ? await ensureRepoClone(absolute) : mountSource(absolute, mode)
+  const mode = await resolveMode(base.path, persist)
+  const mount = mode === 'repo' ? await ensureRepoClone(base.path) : mountSource(base.path, mode)
 
   return Object.freeze({
-    path: absolute,
-    name: basename(absolute) || 'slopbox',
-    workdir: containerWorkdir(absolute),
-    project: projectName(absolute),
+    ...base,
     mode,
     mount,
-    config: await readValidatedConfig(absolute),
-    services: await resolveServices(absolute)
+    config: await readValidatedConfig(base.path),
+    services: await resolveServices(base.path)
   })
 }

@@ -4,7 +4,7 @@ import {composeLs} from '#runner/wrappers/docker.js'
 import {projectDiskAndMemory} from '#runner/lib/usage.js'
 import {isBoxProject} from '#runner/lib/box.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
-import {list} from '#runner/actions/list.js'
+import {list} from '#runner/resolvers/list.js'
 import {setOutput} from '#runner/util/logger.js'
 
 // Stub the compose seam at the docker wrapper and usage modules, so the runtime stays clean.
