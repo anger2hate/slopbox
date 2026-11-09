@@ -3,6 +3,8 @@ import {fileURLToPath} from 'node:url'
 
 import Ajv from 'ajv'
 
+import {readConfig} from '#runner/config.js'
+
 /*
  * Validation surface for `.slopbox/config.yml`. This is the chokepoint between
  * initial setup (parse config.yml, assemble defaults, and CLI flags) and what the
@@ -48,4 +50,17 @@ export function configErrors(errors) {
     const msg = err.message ?? 'invalid'
     return `${where}: ${msg}`
   })
+}
+
+// Reads <box>/.slopbox/config.yml and schema-validates it: {} when absent/empty, else the defaults-filled config — or throws (fail closed) on an invalid config.yml.
+export async function readValidatedConfig(boxPath) {
+  const raw = await readConfig(boxPath)
+  if (raw === null || raw === undefined) return {}
+  if (Array.isArray(raw)) return {}
+  const {valid, config, errors} = await validateConfig(raw)
+  if (!valid) {
+    const lines = errors.map((line) => `  - ${line}`).join('\n')
+    throw new Error(`invalid .slopbox/config.yml:\n${lines}`)
+  }
+  return config
 }
