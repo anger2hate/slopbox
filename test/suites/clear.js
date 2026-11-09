@@ -4,9 +4,13 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {clear} from '#runner/resolvers/clear.js'
+import {clear as clearAction} from '#runner/actions/clear.js'
+import {clear as resolveClear} from '#runner/resolvers/clear.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
 import {setEnabled} from '#runner/util/logger.js'
+
+// Compose the resolver with its bare action, exactly as the CLI barrel does.
+const clear = resolveClear(clearAction)
 
 // Stub the compose seam at the module boundary, so the runtime stays clean.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

@@ -12,7 +12,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
    Layers (elements, matched by folder):
      cli       bin/               CLI entrypoint — depends on actions + config + util
      actions   runner/actions/    bare domain actions — depends on agent + lib + util + wrappers + config (near-leaf)
-     resolvers runner/resolvers/  input adapters (CLI/config/runtime → box) — depends on actions + lib + config + util + wrappers
+     resolvers runner/resolvers/  functional input wrappers (CLI/config/runtime → box, delegate to an injected action) — depends on resolvers + lib + config + util + wrappers (NEVER actions/agent)
      lib       runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
      agent     runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
      wrappers  runner/wrappers/   git/docker/openssl process wrappers — depends on util
@@ -104,9 +104,10 @@ export default {
         // The CLI import barrel (runner/actions/index.js) is the one actions file allowed to reach resolvers.
         {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['resolvers', 'actions']}}}},
 
-        // resolvers (input adapters) reach bare actions/lib/util/wrappers/config, plus their own layer.
-        {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['actions', 'resolvers', 'lib', 'util', 'wrappers']}}}},
+        // resolvers (functional wrappers) reach lib/util/wrappers/config plus their own layer, but NEVER actions (they receive the bare action in their signature instead).
+        {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['resolvers', 'lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['actions', 'agent']}}}, message: 'No resolvers→actions/agent: resolvers receive the bare action in their signature and never import it'},
 
         // The CLI may reach actions + util + config.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},

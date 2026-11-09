@@ -4,9 +4,13 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {status} from '#runner/resolvers/status.js'
+import {status as statusAction} from '#runner/actions/status.js'
+import {status as resolveStatus} from '#runner/resolvers/status.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
+
+// Compose the resolver with its bare action, exactly as the CLI barrel does.
+const status = resolveStatus(statusAction)
 
 // Stub the compose seam at the module boundary, so the runtime stays clean.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

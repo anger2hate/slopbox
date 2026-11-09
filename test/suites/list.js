@@ -4,8 +4,12 @@ import {composeLs} from '#runner/wrappers/docker.js'
 import {projectDiskAndMemory} from '#runner/lib/usage.js'
 import {isBoxProject} from '#runner/lib/box.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
-import {list} from '#runner/resolvers/list.js'
+import {list as listAction} from '#runner/actions/list.js'
+import {list as resolveList} from '#runner/resolvers/list.js'
 import {setOutput} from '#runner/util/logger.js'
+
+// Compose the resolver with its bare action, exactly as the CLI barrel does.
+const list = resolveList(listAction)
 
 // Stub the compose seam at the docker wrapper and usage modules, so the runtime stays clean.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
