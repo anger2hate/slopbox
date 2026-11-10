@@ -71,13 +71,23 @@ const box = {
   project,       // compose project name
   mode,          // 'dir' | 'repo'
   mount,         // host path mounted at workdir
-  config,        // validated config.yml object (defaults filled)
+  config,        // validated config.yml object (defaults filled), or null
+  configExists,  // is config.yml on disk yet
+  configPath,    // <box>/.slopbox/config.yml (string, even if not written yet)
+  configDir,     // <box>/.slopbox (the box's on-disk state dir)
+  clonePath,     // repo-mode clone dir (== mount in repo mode)
+  composeFile,   // the shared docker/compose.yml path
   services,      // normalized services allowlist
   repoExists,    // does the repo-mode clone already exist
   isRunning,     // is the agent stack up
   host,          // published host address (e.g. 127.0.0.1:52186), or null
 }
 ```
+
+Every box-scoped path/derivation is a fact on the object; actions stop re-deriving
+`repoClonePath`, `CONFIG_DIR`, or `COMPOSE_FILE` from the box — they read
+`clonePath` / `configDir` / `composeFile` instead. (`SERVICE`, `AGENT_PORT`,
+`UI_PUBLISH_SERVICE` stay as shared topology constants — they are not box-scoped.)
 
 `isRunning` / `host` being facts is what lets `status` (and everything else) read
 them off `box` instead of importing `docker` inside the action — the original

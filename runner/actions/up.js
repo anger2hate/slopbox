@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE, COMPOSE_FILE} from '#runner/lib/box.js'
+import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE} from '#runner/lib/box.js'
 import {ensureRepoClone} from '#runner/lib/clone.js'
 import {writeConfig} from '#runner/config.js'
 import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
@@ -46,7 +46,7 @@ export async function up(box, {logs = false} = {}) {
   // The box's unique subnet (so multiple boxes never collide on a hard-coded pool); the guard stays at a stable .10 address on it, which the agent's `dns:` entry points at so the guard keeps observing DNS (domain logging).
   const subnet = proxySubnet(box.path)
   // Full compose prefix for hints, so they work when pasted from any directory.
-  const compose = `docker compose -f ${COMPOSE_FILE} -p ${project}`
+  const compose = `docker compose -f ${box.composeFile} -p ${project}`
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.path,
@@ -64,7 +64,7 @@ export async function up(box, {logs = false} = {}) {
     SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob,
     TLS_DEBUG_HEAD: process.env.TLS_DEBUG_HEAD || '0'
   }
-  const opts = {file: COMPOSE_FILE, env, project}
+  const opts = {file: box.composeFile, env, project}
 
   await upStack(opts)
 

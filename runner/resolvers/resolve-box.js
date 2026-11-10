@@ -1,11 +1,12 @@
 import {existsSync} from 'node:fs'
+import {join} from 'node:path'
 
 import {resolveBase} from '#runner/resolvers/resolve-base.js'
 import {resolveMode} from '#runner/lib/mode.js'
 import {resolveServices} from '#runner/lib/services.js'
 import {readValidatedConfig} from '#runner/lib/config-schema.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/lib/box.js'
-import {repoClonePath, configPath} from '#runner/config.js'
+import {repoClonePath, configPath, CONFIG_DIR} from '#runner/config.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
 /*
@@ -46,6 +47,9 @@ export async function resolveBox({path = '.'} = {}) {
     config,
     configExists,
     configPath: configFile,
+    configDir: join(base.path, CONFIG_DIR),
+    clonePath: repoPath,
+    composeFile: COMPOSE_FILE,
     services,
     repoExists,
     isRunning: running,
