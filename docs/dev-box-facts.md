@@ -65,29 +65,37 @@ Why this beats per-verb subsets, despite some facts being unused by some verbs:
 
 ```js
 const box = {
-  path,          // absolute string
-  name,          // basename
-  workdir,       // container WORKDIR
-  project,       // compose project name
-  mode,          // 'dir' | 'repo'
-  mount,         // host path mounted at workdir
-  config,        // validated config.yml object (defaults filled), or null
-  configExists,  // is config.yml on disk yet
-  configPath,    // <box>/.slopbox/config.yml (string, even if not written yet)
-  configDir,     // <box>/.slopbox (the box's on-disk state dir)
-  clonePath,     // repo-mode clone dir (== mount in repo mode)
-  composeFile,   // the shared docker/compose.yml path
-  services,      // normalized services allowlist
-  repoExists,    // does the repo-mode clone already exist
-  isRunning,     // is the agent stack up
-  host,          // published host address (e.g. 127.0.0.1:52186), or null
+  path,              // absolute string
+  name,              // basename
+  workdir,           // container WORKDIR
+  project,           // compose project name
+  mode,              // 'dir' | 'repo'
+  mount,             // host path mounted at workdir
+  config,            // validated config.yml object (defaults filled), or null
+  configExists,      // is config.yml on disk yet
+  configPath,        // <box>/.slopbox/config.yml (string, even if not written yet)
+  configDir,         // <box>/.slopbox (the box's on-disk state dir)
+  clonePath,         // repo-mode clone dir (== mount in repo mode)
+  composeFile,       // the shared docker/compose.yml path
+  service,           // the agent service name ('agent')
+  agentPort,         // the agent's internal port (3080)
+  uiPublishService,  // the service that publishes the UI port ('guard')
+  subnet,            // this box's unique proxy subnet (10.x.y.z/29)
+  guardIp,           // the guard's stable address on that subnet
+  agentIp,           // the agent's address on that subnet
+  services,          // normalized services allowlist
+  repoExists,        // does the repo-mode clone already exist
+  isRunning,         // is the agent stack up
+  host,              // published host address (e.g. 127.0.0.1:52186), or null
 }
 ```
 
-Every box-scoped path/derivation is a fact on the object; actions stop re-deriving
-`repoClonePath`, `CONFIG_DIR`, or `COMPOSE_FILE` from the box — they read
-`clonePath` / `configDir` / `composeFile` instead. (`SERVICE`, `AGENT_PORT`,
-`UI_PUBLISH_SERVICE` stay as shared topology constants — they are not box-scoped.)
+A **box is the whole stack** — the guard container, the agent container, the shared
+subnet, the compose project, the state dir. So every value that describes it
+(`service`/`agentPort`/`uiPublishService`, the derived `subnet`/`guardIp`/`agentIp`,
+the paths) is a box fact. Actions stop re-deriving or importing them from
+`lib/box.js`/`lib/network.js`/`config.js` — they read them off `box`. Only the
+resolver derives them.
 
 `isRunning` / `host` being facts is what lets `status` (and everything else) read
 them off `box` instead of importing `docker` inside the action — the original

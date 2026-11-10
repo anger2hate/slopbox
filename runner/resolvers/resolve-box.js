@@ -6,6 +6,7 @@ import {resolveMode} from '#runner/lib/mode.js'
 import {resolveServices} from '#runner/lib/services.js'
 import {readValidatedConfig} from '#runner/lib/config-schema.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/lib/box.js'
+import {proxySubnet, guardIp, agentIp} from '#runner/lib/network.js'
 import {repoClonePath, configPath, CONFIG_DIR} from '#runner/config.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
@@ -50,6 +51,13 @@ export async function resolveBox({path = '.'} = {}) {
     configDir: join(base.path, CONFIG_DIR),
     clonePath: repoPath,
     composeFile: COMPOSE_FILE,
+    // The whole box = the agent + guard containers plus the shared subnet they live on.
+    service: SERVICE,
+    agentPort: AGENT_PORT,
+    uiPublishService: UI_PUBLISH_SERVICE,
+    subnet: proxySubnet(base.path),
+    guardIp: guardIp(base.path),
+    agentIp: agentIp(base.path),
     services,
     repoExists,
     isRunning: running,

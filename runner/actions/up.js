@@ -1,13 +1,11 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {SERVICE, AGENT_PORT, UI_PUBLISH_SERVICE} from '#runner/lib/box.js'
 import {ensureRepoClone} from '#runner/lib/clone.js'
 import {writeConfig} from '#runner/config.js'
 import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
 import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
 import {err, out} from '#runner/util/logger.js'
-import {proxySubnet, guardIp, agentIp} from '#runner/lib/network.js'
 
 /* Bare domain action: build/start a materialized box's agent stack, then print the GUI URL.
    `box` is fully resolved (path/mode/mount/services/config + repoExists/isRunning/host) read-only by the resolver layer; this file performs the mutations the resolver defers (clone + config write), then seeds and starts. */
@@ -43,8 +41,6 @@ export async function up(box, {logs = false} = {}) {
   }
 
   const project = box.project
-  // The box's unique subnet (so multiple boxes never collide on a hard-coded pool); the guard stays at a stable .10 address on it, which the agent's `dns:` entry points at so the guard keeps observing DNS (domain logging).
-  const subnet = proxySubnet(box.path)
   // Full compose prefix for hints, so they work when pasted from any directory.
   const compose = `docker compose -f ${box.composeFile} -p ${project}`
   const env = {
@@ -54,9 +50,9 @@ export async function up(box, {logs = false} = {}) {
     SLOPBOX_MODE: box.mode,
     SLOPBOX_MOUNT: box.mount,
     SLOPBOX_WORKDIR: box.workdir,
-    SLOPBOX_SUBNET: subnet,
-    SLOPBOX_GUARD_IP: guardIp(box.path),
-    SLOPBOX_AGENT_IP: agentIp(box.path),
+    SLOPBOX_SUBNET: box.subnet,
+    SLOPBOX_GUARD_IP: box.guardIp,
+    SLOPBOX_AGENT_IP: box.agentIp,
     /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */
@@ -69,9 +65,9 @@ export async function up(box, {logs = false} = {}) {
   await upStack(opts)
 
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
-  const host = await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
+  const host = await hostPort({...opts, service: box.uiPublishService, port: box.agentPort})
   if (!host) {
-    errNoAgentPort(SERVICE, compose)
+    errNoAgentPort(box)
     process.exitCode = 1
     return
   }
@@ -82,33 +78,33 @@ export async function up(box, {logs = false} = {}) {
 
   // The URL is the deliverable — print it last, then optionally tail logs.
   out()
-  outUrlSection(host, token, compose, SERVICE)
+  outUrlSection(host, token, compose, box)
   out()
 
   if (!logs) return
 
-  const {code, signal} = await followLogs({...opts, service: SERVICE})
+  const {code, signal} = await followLogs({...opts, service: box.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
 }
 
 // Print the reason the agent port was never published, plus the command to diagnose it.
-function errNoAgentPort(service, compose) {
-  err(`up: the container is up but port ${AGENT_PORT} is not published.`)
-  err(`    check: ${compose} ps && ${compose} logs ${service}`)
+function errNoAgentPort(box) {
+  err(`up: the container is up but port ${box.agentPort} is not published.`)
+  err(`    check: docker compose -f ${box.composeFile} -p ${box.project} ps && docker compose -f ${box.composeFile} -p ${box.project} logs ${box.service}`)
 }
 
 // Print the agent UI URL and hints for tailing/stopping the stack.
-function outUrlSection(host, token, compose, service) {
+function outUrlSection(host, token, compose, box) {
   if (token) {
     out(`  agent UI : http://${host}/?token=${token}`)
   } else {
     out(`  agent UI : http://${host}/?token=<not printed yet>`)
     out('              no dsh web: line found — dsh may still be booting.')
-    out(`              check: ${compose} logs ${service}`)
+    out(`              check: ${compose} logs ${box.service}`)
     out('              or simply re-run this command once it\'s up (it\'s quick).')
   }
   out()
-  out(`  logs     : ${compose} logs -f ${service}   (Ctrl-C keeps it running)`)
+  out(`  logs     : ${compose} logs -f ${box.service}   (Ctrl-C keeps it running)`)
   out(`  down     : ${compose} down`)
 }
