@@ -3,7 +3,6 @@ import {existsSync} from 'node:fs'
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {parse} from 'yaml'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 import {
@@ -90,15 +89,14 @@ describe('detectMode', () => {
 })
 
 describe('resolveMode', () => {
-  it('auto-detects and writes .slopbox/config.yml when it is absent', async () => {
+  it('auto-detects without writing .slopbox/config.yml (read-only)', async () => {
     const dir = await tempDir()
 
     try {
       const mode = await resolveMode(dir)
 
       expect(mode).toBe('dir')
-      const parsed = parse(await readFile(join(dir, '.slopbox', 'config.yml'), 'utf8'))
-      expect(parsed.mode).toBe('dir')
+      expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

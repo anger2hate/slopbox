@@ -5,19 +5,21 @@ import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/resolve-box.js'
-import {clone} from '#runner/wrappers/git.js'
 import {repoClonePath} from '#runner/config.js'
 import {setEnabled} from '#runner/util/logger.js'
 
-// Stub the git seam so repo-mode resolution never spawns a real `git clone`.
-vi.mock('#runner/wrappers/git.js', async (importOriginal) => {
+// Stub the runtime docker + git seams so read-only resolution returns clean facts without touching the host.
+vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   const actual = await importOriginal()
-  return {...actual, clone: vi.fn(async () => {})}
+  return {
+    ...actual,
+    isRunning: vi.fn(async () => false),
+    hostPort: vi.fn(async () => null)
+  }
 })
 
 beforeEach(() => {
   setEnabled(false)
-  clone.mockClear()
 })
 afterEach(() => setEnabled(true))
 
@@ -42,8 +44,10 @@ describe('resolveBox', () => {
       expect(box.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
       expect(box.mode).toBe('dir')
       expect(box.mount).toBe(dir)
-      // A missing config.yml is written during up-style resolution (persist defaults true).
-      expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(true)
+      // Resolution is read-only — no config.yml materializes (that is `up`'s job).
+      expect(box.configExists).toBe(false)
+      expect(box.config).toBeNull()
+      expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -62,13 +66,14 @@ describe('resolveBox', () => {
 
       expect(box.mode).toBe('dir')
       expect(box.config.mode).toBe('dir')
+      expect(box.configExists).toBe(true)
       expect(box.services[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
-  it('materializes a repo-mode box with a clone mount (git stubbed)', async () => {
+  it('materializes a repo-mode box with a clone mount and repoExists fact (read-only, no clone)', async () => {
     const dir = await tempDir()
     await mkdir(join(dir, '.git'))
 
@@ -77,7 +82,8 @@ describe('resolveBox', () => {
 
       expect(box.mode).toBe('repo')
       expect(box.mount).toBe(repoClonePath(dir))
-      expect(clone).toHaveBeenCalledWith(dir, repoClonePath(dir))
+      // The resolver only REPORTS the clone fact; it never clones (up does).
+      expect(box.repoExists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -95,11 +101,11 @@ describe('resolveBox', () => {
     }
   })
 
-  it('does not write state when persist is false (read-only verb)', async () => {
+  it('never writes state — resolution is read-only even with no config.yml', async () => {
     const dir = await tempDir()
 
     try {
-      const box = await resolveBox({path: dir, persist: false})
+      const box = await resolveBox({path: dir})
 
       expect(box.mode).toBe('dir')
       expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(false)

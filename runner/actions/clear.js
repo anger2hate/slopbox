@@ -1,18 +1,17 @@
 import {rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {SERVICE, COMPOSE_FILE} from '#runner/lib/box.js'
-import {down, isRunning} from '#runner/wrappers/docker.js'
+import {COMPOSE_FILE} from '#runner/lib/box.js'
+import {down} from '#runner/wrappers/docker.js'
 import {CONFIG_DIR, repoClonePath} from '#runner/config.js'
 import {out} from '#runner/util/logger.js'
 
-// Bare domain action: remove a materialized box and/or its state. `scope` is already validated by the resolver ('docker' | 'agent-repo' | undefined); undefined clears Docker AND deletes .slopbox.
+// Bare domain action: remove a materialized box and/or its state. `scope` is already validated by the resolver ('docker' | 'agent-repo' | undefined); undefined clears Docker AND deletes .slopbox. `box.isRunning` is a resolved read-only fact.
 export async function clear(box, {scope} = {}) {
   const opts = {file: COMPOSE_FILE, project: box.project}
 
   if (scope === undefined || scope === 'docker') {
-    const running = await isRunning({...opts, service: SERVICE})
-    if (running) {
+    if (box.isRunning) {
       out(`stopping agent on ${box.path}`)
       await down(opts)
       out('agent stopped')

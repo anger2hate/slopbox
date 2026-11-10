@@ -8,7 +8,7 @@ export async function status(box) {
   out(`Config  ${box.configExists ? box.configPath : '(not written yet)'}`)
 
   if (box.isRunning) {
-    out(`Status  running${host ? ` — ${host}` : ''}`)
+    out(`Status  running${box.host ? ` — ${box.host}` : ''}`)
   } else {
     out('Status  stopped')
   }

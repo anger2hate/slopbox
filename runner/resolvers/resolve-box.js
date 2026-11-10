@@ -1,24 +1,54 @@
+import {existsSync} from 'node:fs'
+
 import {resolveBase} from '#runner/resolvers/resolve-base.js'
 import {resolveMode} from '#runner/lib/mode.js'
-import {ensureRepoClone} from '#runner/lib/clone.js'
-import {mountSource} from '#runner/lib/box.js'
 import {resolveServices} from '#runner/lib/services.js'
 import {readValidatedConfig} from '#runner/lib/config-schema.js'
+import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/lib/box.js'
+import {repoClonePath, configPath} from '#runner/config.js'
+import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
-// Resolve `path` into a materialized box. Facts (mode + validated config + services) are read first, with `persist` gating whether mode resolution may write a missing config.yml; the repo clone is the one materialize side effect and only runs when persisting (up). Read-only callers (persist:false) get mode/mount/config/services without any write or clone.
-export async function resolveBox({path = '.', persist = true} = {}) {
+/*
+ * Resolve `path` into one monolithic, fully-populated box-facts object. This is the
+ * single read-only resolution shared by every single-box verb (up/down/status/clear); a
+ * resolver never writes, clones, or mutates docker — it only *reports* facts, so any
+ * action can assume every field is present and reach into `box` for anything (verbose
+ * mode just dumps the object).
+ *
+ * Mutation is deliberately absent here and belongs downstream in the verbs: `up` clones
+ * the repo (when `repoExists` is false) and writes a missing config.yml after it receives
+ * this object.
+ */
+export async function resolveBox({path = '.'} = {}) {
   const base = resolveBase({path})
 
-  const mode = await resolveMode(base.path, persist)
-  const mount = mode === 'repo'
-    ? (persist ? await ensureRepoClone(base.path) : mountSource(base.path, mode))
-    : mountSource(base.path, mode)
+  // Mode is resolved read-only: an explicit config.yml `mode` wins, else auto-detect; a missing config.yml is NOT written here (that is `up`'s job).
+  const mode = await resolveMode(base.path)
+
+  const repoPath = repoClonePath(base.path)
+  const repoExists = existsSync(repoPath)
+
+  const configFile = configPath(base.path)
+  const configExists = existsSync(configFile)
+  const config = configExists ? await readValidatedConfig(base.path) : null
+  const services = await resolveServices(base.path)
+
+  const opts = {file: COMPOSE_FILE, project: base.project}
+  const running = await isRunning({...opts, service: SERVICE})
+  const host = running
+    ? await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
+    : null
 
   return Object.freeze({
     ...base,
     mode,
-    mount,
-    config: await readValidatedConfig(base.path),
-    services: await resolveServices(base.path)
+    mount: mode === 'repo' ? repoPath : base.path,
+    config,
+    configExists,
+    configPath: configFile,
+    services,
+    repoExists,
+    isRunning: running,
+    host
   })
 }
