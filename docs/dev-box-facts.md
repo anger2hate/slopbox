@@ -116,3 +116,22 @@ not resolution — running/stopping a stack is the verb's job, not fact-gatherin
 `help` is already correctly the odd one out: in `runner/actions/index.js`,
 `showHelp` is re-exported raw and never wrapped, where `up/down/status/clear/list`
 run `resolve*(action)`. This doc just names that as the rule.
+
+## TODO — CLI preflight (planned)
+
+The three process wrappers (`docker`, `git`, `openssl` in `runner/wrappers/`) shell
+out to well-known binaries by name, with **no preflight**. If any is missing (or too
+old), the first invocation surfaces as a raw stack trace (an `ENOENT` / error from
+`execFile`/`spawn`) — late, verbose, and unhelpful.
+
+This belongs in the read-only facts, gathered up front like everything else:
+
+- `docker` — available? `docker --version` (also drives `docker compose`, so an old
+  Docker without the `compose` subcommand matters).
+- `git` — available? `git --version`.
+- `openssl` — available? `openssl version`.
+
+Proposed shape: a read-only runtime-facts check (alongside `resolveBoxes`'s
+machine-state read) that records per-tool `{path, version, ok}` facts, so a missing
+prerequisite is a one-line "install docker" message instead of a crash, and so
+`status --verbose` can show the detected toolchain. Not yet implemented.
