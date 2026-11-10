@@ -1,42 +1,23 @@
-import {ensureRepoClone} from '#runner/lib/clone.js'
-import {writeConfig} from '#runner/config.js'
-import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
-import {up as upStack, hostPort, followLogs} from '#runner/wrappers/docker.js'
+import * as clone from '#runner/lib/clone.js'
+import * as config from '#runner/config.js'
+import * as dsh from '#runner/agent/dsh.js'
+import * as docker from '#runner/wrappers/docker.js'
 import {err, out} from '#runner/util/logger.js'
 
-/* Bare domain action: build/start a materialized box's agent stack, then print the GUI URL.
-   `box` is fully resolved (path/mode/mount/services/config + repoExists/isRunning/host) read-only by the resolver layer; this file performs the mutations the resolver defers (clone + config write), then seeds and starts. */
 export async function up(box, {logs = false} = {}) {
-  // Mutations the resolver DEFERRED (resolvers are read-only): clone a repo-mode box whose clone does not yet exist, and persist the detected mode when config.yml is absent.
-  if (box.mode === 'repo' && !box.repoExists) {
-    await ensureRepoClone(box.path)
-  }
-  if (!box.configExists) {
-    await writeConfig(box.path, {mode: box.mode})
-  }
 
-  const {secretsBlob, secretsKey, services} = await seedDshHome(box.path, box.workdir)
+  // Write config if necessary.
+  if (!box.configExists) await config.writeConfig(box.path, {mode: box.mode})
 
-  const underProxy = services ?? []
-  if (underProxy.length === 0) {
-    out('  ! no `services:` found in .slopbox/config.yml — the transparent interceptor')
-    out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
-    out('  ! under `services:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
-  } else if (underProxy.some((s) => !s.key)) {
-    out('  ! some services resolve no real key (credentials.path/name unreadable); those')
-    out('  ! hosts will not get a proxy_secret swap.')
-  }
+  // Setup repo if necesseary.
+  if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
 
-  out(`starting agent on ${box.path}`)
-  if (box.mode === 'repo') {
-    out(`  → repo mode — working on a clone at ${box.mount} (mounted at ${box.workdir})`)
-  } else {
-    out(`  → dir mode — mounting ${box.mount} directly at ${box.workdir} (read + write)`)
-  }
+  // Seed dsh home and manage secrets (probably those two things should be spearate)
+  const {secretsBlob, secretsKey, services} = await dsh.seedDshHome(box.path, box.workdir)
 
-  const project = box.project
-  // Full compose prefix for hints, so they work when pasted from any directory.
-  const compose = `docker compose -f ${box.composeFile} -p ${project}`
+  outPreBuildInfo(box, services)
+
+  // Env for the docker compose up call.
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.path,
@@ -53,12 +34,15 @@ export async function up(box, {logs = false} = {}) {
     SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob,
     TLS_DEBUG_HEAD: process.env.TLS_DEBUG_HEAD || '0'
   }
-  const opts = {file: box.composeFile, env, project}
 
-  await upStack(opts)
+  // Docker options
+  const opts = {file: box.composeFile, env, project: box.project}
+
+  // Docker compose up sets up the entire stack.
+  await docker.up(opts)
 
   // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
-  const host = await hostPort({...opts, service: box.uiPublishService, port: box.agentPort})
+  const host = await docker.hostPort({...opts, service: box.uiPublishService, port: box.agentPort})
   if (!host) {
     errNoAgentPort(box)
     process.exitCode = 1
@@ -67,18 +51,37 @@ export async function up(box, {logs = false} = {}) {
 
   // dsh prints its URL line some time after boot — up to 90s on a cold start.
   out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
-  const token = await waitForToken(opts)
+  const token = await dsh.waitForToken(opts)
 
   // The URL is the deliverable — print it last, then optionally tail logs.
   out()
-  outUrlSection(host, token, compose, box)
+  outUrlSection(host, token, box)
   out()
 
   if (!logs) return
 
-  const {code, signal} = await followLogs({...opts, service: box.service})
+  const {code, signal} = await docker.followLogs({...opts, service: box.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
+}
+
+function outPreBuildInfo(box, services) {
+  const underProxy = services ?? []
+  if (underProxy.length === 0) {
+    out('  ! no `services:` found in .slopbox/config.yml — the transparent interceptor')
+    out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
+    out('  ! under `services:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
+  } else if (underProxy.some((s) => !s.key)) {
+    out('  ! some services resolve no real key (credentials.path/name unreadable); those')
+    out('  ! hosts will not get a proxy_secret swap.')
+  }
+
+  out(`starting agent on ${box.path}`)
+  if (box.mode === 'repo') {
+    out(`  → repo mode — working on a clone at ${box.mount} (mounted at ${box.workdir})`)
+  } else {
+    out(`  → dir mode — mounting ${box.mount} directly at ${box.workdir} (read + write)`)
+  }
 }
 
 // Print the reason the agent port was never published, plus the command to diagnose it.
@@ -88,7 +91,9 @@ function errNoAgentPort(box) {
 }
 
 // Print the agent UI URL and hints for tailing/stopping the stack.
-function outUrlSection(host, token, compose, box) {
+function outUrlSection(host, token, box) {
+  // Full compose prefix for hints, so they work when pasted from any directory.
+  const compose = `docker compose -f ${box.composeFile} -p ${box.project}`
   if (token) {
     out(`  agent UI : http://${host}/?token=${token}`)
   } else {
