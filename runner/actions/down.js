@@ -1,4 +1,4 @@
-import {down as downStack} from '#runner/wrappers/docker.js'
+import * as docker from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
 
 // Bare domain action: tear down a materialized box's agent stack. Idempotent: reports and exits cleanly if nothing is running (`box.isRunning` was resolved read-only by the resolver).
@@ -11,6 +11,6 @@ export async function down(box) {
   }
 
   out(`taking down agent on ${box.path}`)
-  await downStack(opts)
+  await docker.down(opts)
   out('agent down')
 }

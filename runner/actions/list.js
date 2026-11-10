@@ -2,7 +2,6 @@ import {projectDiskAndMemory} from '#runner/lib/usage.js'
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
 import {out} from '#runner/util/logger.js'
 
-// Bare domain action: render a list of box stacks (already enumerated + filtered by the resolver). `boxes` are compose stack objects with `Name`/`Status`; this file never queries docker.
 export async function list(boxes, {quiet = false} = {}) {
   if (quiet) {
     for (const box of boxes) {

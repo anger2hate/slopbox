@@ -1,6 +1,6 @@
 import {rm} from 'node:fs/promises'
 
-import {down} from '#runner/wrappers/docker.js'
+import * as docker from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
 
 // Bare domain action: remove a materialized box and/or its state. `scope` is already validated by the resolver ('docker' | 'agent-repo' | undefined); undefined clears Docker AND deletes .slopbox. `box.isRunning`/`box.configDir`/`box.clonePath` are resolved read-only facts.
@@ -10,7 +10,7 @@ export async function clear(box, {scope} = {}) {
   if (scope === undefined || scope === 'docker') {
     if (box.isRunning) {
       out(`stopping agent on ${box.path}`)
-      await down(opts)
+      await docker.down(opts)
       out('agent stopped')
     } else if (scope === 'docker') {
       out(`no agent running on ${box.path}`)

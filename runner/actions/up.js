@@ -15,6 +15,7 @@ export async function up(box, {logs = false} = {}) {
   // Seed dsh home and manage secrets (probably those two things should be spearate)
   const {secretsBlob, secretsKey, services} = await dsh.seedDshHome(box.path, box.workdir)
 
+  // Log pre build info.
   outPreBuildInfo(box, services)
 
   // Env for the docker compose up call.
