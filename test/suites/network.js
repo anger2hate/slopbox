@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {proxySubnet, guardIp, agentIp} from '#runner/lib/network.js'
+import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
 
 // Splits "10.a.b.c/29" into its numeric octets and the prefix length.
 function parse(subnet) {

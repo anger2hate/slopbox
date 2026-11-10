@@ -1,4 +1,4 @@
-import {isBoxProject} from '#runner/lib/box.js'
+import {isBoxProject} from '#runner/resolvers/name.js'
 import {composeLs} from '#runner/wrappers/docker.js'
 
 // Enumerate the box stacks on this machine (a runtime-facts input, not a path). `all` includes stopped projects; the result is filtered to slopbox stacks only.

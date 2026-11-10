@@ -67,6 +67,8 @@ describe('extractToken', () => {
 })
 
 describe('waitForToken', () => {
+  const boxStub = {composeFile: '/repo/docker/compose.yml', project: 'slopbox_box-00000000', service: 'agent'}
+
   it('returns the token as soon as it appears in the logs', async () => {
     let calls = 0
     const fakeLogs = async () => {
@@ -74,14 +76,14 @@ describe('waitForToken', () => {
       return calls >= 2 ? 'dsh web: http://127.0.0.1:3080/?token=tok123' : 'booting...'
     }
 
-    await expect(waitForToken({readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
+    await expect(waitForToken(boxStub, {readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
     expect(calls).toBe(2)
   })
 
   it('returns null when the token never appears', async () => {
     const fakeLogs = async () => 'booting...'
 
-    await expect(waitForToken({readLogs: fakeLogs, timeoutMs: 10, intervalMs: 2})).resolves.toBeNull()
+    await expect(waitForToken(boxStub, {readLogs: fakeLogs, timeoutMs: 10, intervalMs: 2})).resolves.toBeNull()
   })
 
   it('keeps polling while the logs are unavailable', async () => {
@@ -92,13 +94,13 @@ describe('waitForToken', () => {
       return 'dsh web: http://127.0.0.1:3080/?token=tok123'
     }
 
-    await expect(waitForToken({readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
+    await expect(waitForToken(boxStub, {readLogs: fakeLogs, intervalMs: 1})).resolves.toBe('tok123')
   })
 })
 
 describe('boxDshHome', () => {
   it('lives under .slopbox/.dsh', () => {
-    expect(boxDshHome('/data/my-box')).toBe('/data/my-box/.slopbox/.dsh')
+    expect(boxDshHome({path: '/data/my-box'})).toBe('/data/my-box/.slopbox/.dsh')
   })
 })
 
@@ -113,7 +115,7 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      const {secretsBlob, secretsKey, refs} = await seedDshHome(box, '/my-box')
+      const {secretsBlob, secretsKey, refs} = await seedDshHome({path: box, workdir: '/my-box'})
 
       // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
@@ -151,7 +153,7 @@ describe('seedDshHome', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      const {secretsBlob, secretsKey} = await seedDshHome(box, '/my-box')
+      const {secretsBlob, secretsKey} = await seedDshHome({path: box, workdir: '/my-box'})
 
       const emptyDecoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(emptyDecoded.credentials).toEqual({})
@@ -177,7 +179,7 @@ describe('seedDshHome', () => {
       const existing = '{"keep": true}\n'
       await writeFile(join(dir, 'workspace.json'), existing)
 
-      await seedDshHome(box, '/my-box')
+      await seedDshHome({path: box, workdir: '/my-box'})
 
       expect(await readFile(join(dir, 'workspace.json'), 'utf8')).toBe(existing)
     } finally {
@@ -231,7 +233,7 @@ describe('seedDshHome services wiring', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
       await writeBox(box, master)
-      const result = await seedDshHome(box, '/my-box')
+      const result = await seedDshHome({path: box, workdir: '/my-box'})
 
       // The sealed payload carries the resolved allowlist (hostname + real key + fake).
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))

@@ -94,7 +94,7 @@ A **box is the whole stack** — the guard container, the agent container, the s
 subnet, the compose project, the state dir. So every value that describes it
 (`service`/`agentPort`/`uiPublishService`, the derived `subnet`/`guardIp`/`agentIp`,
 the paths) is a box fact. Actions stop re-deriving or importing them from
-`lib/box.js`/`lib/network.js`/`config.js` — they read them off `box`. Only the
+`resolvers/name.js`/`resolvers/network.js`/`config.js` — they read them off `box`. Only the
 resolver derives them.
 
 `isRunning` / `host` being facts is what lets `status` (and everything else) read

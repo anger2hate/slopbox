@@ -15,7 +15,7 @@ export async function up({path = '.', logs = false} = {}) {
   if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
 
   // Seed dsh home and manage secrets (probably those two things should be spearate)
-  const {secretsBlob, secretsKey, services} = await dsh.seedDshHome(box.path, box.workdir)
+  const {secretsBlob, secretsKey, services} = await dsh.seedDshHome(box)
 
   // Log pre build info.
   outPreBuildInfo(box, services)
@@ -54,7 +54,7 @@ export async function up({path = '.', logs = false} = {}) {
 
   // dsh prints its URL line some time after boot — up to 90s on a cold start.
   out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
-  const token = await dsh.waitForToken(opts)
+  const token = await dsh.waitForToken(box, {env})
 
   // The URL is the deliverable — print it last, then optionally tail logs.
   out()

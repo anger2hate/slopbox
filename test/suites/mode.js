@@ -8,9 +8,9 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import {
   detectMode,
   resolveMode
-} from '#runner/lib/mode.js'
+} from '#runner/resolvers/mode.js'
 import {repoClonePath} from '#runner/config.js'
-import {mountSource, containerWorkdir, projectName} from '#runner/lib/box.js'
+import {mountSource, containerWorkdir, projectName} from '#runner/resolvers/name.js'
 import {ensureRepoClone} from '#runner/lib/clone.js'
 import {setEnabled} from '#runner/util/logger.js'
 

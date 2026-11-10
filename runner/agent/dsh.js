@@ -5,7 +5,6 @@ import {homedir} from 'node:os'
 import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
-import {SERVICE} from '#runner/lib/box.js'
 import {CONFIG_DIR} from '#runner/config.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
@@ -28,9 +27,10 @@ export function extractToken(rawLogs) {
   return match ? match[1] : null
 }
 
-// Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline.
-export async function waitForToken({file, project, env, timeoutMs = 90000, intervalMs = 500, readLogs} = {}) {
-  const poll = readLogs ?? (async () => logs({file, project, service: SERVICE, env}))
+// Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline. Takes the resolved `box` facts object for the compose file/project/service, plus the compose `env` built downstream — dsh.js no longer re-imports the service name or compose path; it reads them off `box`.
+export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
+  const {composeFile: file, project, service} = box
+  const poll = readLogs ?? (async () => logs({file, project, service, env}))
   const deadline = Date.now() + timeoutMs
   for (;;) {
     let token = null
@@ -45,9 +45,9 @@ export async function waitForToken({file, project, env, timeoutMs = 90000, inter
   }
 }
 
-// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh).
+// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the box path is read off `box.path`.
 export function boxDshHome(box) {
-  return join(box, CONFIG_DIR, '.dsh')
+  return join(box.path, CONFIG_DIR, '.dsh')
 }
 
 // Copies the master profile directory into the box's dsh home when it exists.
@@ -102,17 +102,19 @@ async function seedWorkspace(box, workdir) {
  * box's internal CA key+cert, and the resolved `services` allowlist; the CA's public cert is
  * also persisted at <box>/.slopbox/ca/ca.crt for the agent to mount and trust.
  *
+ * Takes the resolved `box` facts object (path + workdir ride on it), not raw primitives.
  * The shared "master" dsh home (profiles + credentials) every box seeds from is resolved
  * here — DSH_HOME_MASTER, defaulting to ~/.dsh — and is none of the caller's business.
  */
-export async function seedDshHome(box, workdir) {
+export async function seedDshHome(box) {
+  const {path, workdir} = box
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   await seedProfiles(box, master)
   const credentials = await readMasterCredentials(master)
-  const services = await resolveServices(box)
-  const ca = await ensureBoxCa(box)
+  const services = await resolveServices(path)
+  const ca = await ensureBoxCa(path)
   const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services}))
   await seedWorkspace(box, workdir)
-  await writeSecretsKey(box, key)
+  await writeSecretsKey(path, key)
   return {secretsBlob: blob, secretsKey: key, refs: credentials?.refs ?? {}, services}
 }
