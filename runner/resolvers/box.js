@@ -1,7 +1,7 @@
 import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {resolveBase} from '#runner/resolvers/resolve-base.js'
+import {resolveBase} from '#runner/resolvers/base.js'
 import {resolveMode} from '#runner/lib/mode.js'
 import {resolveServices} from '#runner/lib/services.js'
 import {readValidatedConfig} from '#runner/lib/config-schema.js'

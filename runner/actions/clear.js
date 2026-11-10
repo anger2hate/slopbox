@@ -2,9 +2,18 @@ import {rm} from 'node:fs/promises'
 
 import * as docker from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 
-// Bare domain action: remove a materialized box and/or its state. `scope` is already validated by the resolver ('docker' | 'agent-repo' | undefined); undefined clears Docker AND deletes .slopbox. `box.isRunning`/`box.configDir`/`box.clonePath` are resolved read-only facts.
-export async function clear(box, {scope} = {}) {
+// Valid `clear` scopes. A bare `clear` tears down Docker AND deletes .slopbox.
+const SCOPES = ['docker', 'agent-repo']
+
+// Remove a materialized box and/or its state. Performs its own scope validation up front, then resolves read-only box facts.
+export async function clear(scope, {path = '.'} = {}) {
+  if (scope !== undefined && !SCOPES.includes(scope)) {
+    throw new Error(`slopbox: unknown clear scope "${scope}" (expected "docker", "agent-repo", or nothing)`)
+  }
+
+  const box = await resolveBox({path})
   const opts = {file: box.composeFile, project: box.project}
 
   if (scope === undefined || scope === 'docker') {

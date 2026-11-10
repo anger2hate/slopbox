@@ -1,6 +1,8 @@
 import {out} from '#runner/util/logger.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 
-export async function status(box) {
+export async function status({path = '.'} = {}) {
+  const box = await resolveBox({path})
   outBoxDetails(box)
 
   if (box.isRunning) {

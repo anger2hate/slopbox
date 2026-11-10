@@ -11,8 +11,8 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 
    Layers (elements, matched by folder):
      cli       bin/               CLI entrypoint — depends on actions + config + util
-     actions   runner/actions/    bare domain actions — depends on agent + lib + util + wrappers + config (near-leaf)
-     resolvers runner/resolvers/  functional input wrappers (CLI/config/runtime → box, delegate to an injected action) — depends on resolvers + lib + config + util + wrappers (NEVER actions/agent)
+     actions   runner/actions/    commander handlers — resolve via resolvers, then run their own domain code; depends on resolvers + agent + lib + util + wrappers + config
+     resolvers runner/resolvers/  read-only fact resolution (CLI/config/runtime → box) — depends on resolvers + lib + config + util + wrappers (NEVER actions/agent)
      lib       runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
      agent     runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
      wrappers  runner/wrappers/   git/docker/openssl process wrappers — depends on util
@@ -21,7 +21,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 
    File categories (single files too small to be an element folder):
      config   runner/config.js   on-disk box state (layout + config.yml) — depends on util
-     barrel   runner/actions/index.js   CLI import surface — the one actions file allowed to reach resolvers
+     barrel   runner/actions/index.js   CLI import surface — a flat re-export of the actions
      test     test/** and *.test.js — may import anything (only these may import #guard/*)
 
    `checkInternals: true` makes same-element edges (lib→lib, guard→guard, …) subject to
@@ -97,17 +97,17 @@ export default {
         {from: {element: {type: 'agent'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['config']}}}},
 
-        // actions (bare domain verbs) reach agent/lib/util/wrappers/config, never resolvers or each other.
-        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['agent', 'lib', 'util', 'wrappers']}}}},
+        // actions (commander handlers) resolve via resolvers, then run their code; they reach resolvers/agent/lib/util/wrappers/config, never each other.
+        {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['resolvers', 'agent', 'lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['config']}}}},
 
-        // The CLI import barrel (runner/actions/index.js) is the one actions file allowed to reach resolvers.
-        {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['resolvers', 'actions']}}}},
+        // The CLI import barrel (runner/actions/index.js) is a flat re-export of the actions.
+        {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['actions']}}}},
 
-        // resolvers (functional wrappers) reach lib/util/wrappers/config plus their own layer, but NEVER actions (they receive the bare action in their signature instead).
+        // resolvers only resolve facts: they reach lib/util/wrappers/config plus their own layer, but NEVER actions or agent (they sit below the action layer).
         {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['resolvers', 'lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['config']}}}},
-        {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['actions', 'agent']}}}, message: 'No resolvers→actions/agent: resolvers receive the bare action in their signature and never import it'},
+        {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['actions', 'agent']}}}, message: 'No resolvers→actions/agent: resolvers only report facts and never depend on the action layer'},
 
         // The CLI may reach actions + util + config.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},

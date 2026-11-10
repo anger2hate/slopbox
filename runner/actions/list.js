@@ -1,8 +1,10 @@
 import {projectDiskAndMemory} from '#runner/lib/usage.js'
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
 import {out} from '#runner/util/logger.js'
+import {resolveBoxes} from '#runner/resolvers/boxes.js'
 
-export async function list(boxes, {quiet = false} = {}) {
+export async function list({all = false, quiet = false} = {}) {
+  const boxes = await resolveBoxes({all})
   if (quiet) {
     for (const box of boxes) {
       out(box.Name)

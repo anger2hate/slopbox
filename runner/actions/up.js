@@ -3,8 +3,10 @@ import * as config from '#runner/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {err, out} from '#runner/util/logger.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 
-export async function up(box, {logs = false} = {}) {
+export async function up({path = '.', logs = false} = {}) {
+  const box = await resolveBox({path})
 
   // Write config if necessary.
   if (!box.configExists) await config.writeConfig(box.path, {mode: box.mode})

@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
-import {resolveBox} from '#runner/resolvers/resolve-box.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 import {repoClonePath} from '#runner/config.js'
 import {setEnabled} from '#runner/util/logger.js'
 

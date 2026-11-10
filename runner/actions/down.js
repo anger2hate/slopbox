@@ -1,8 +1,10 @@
 import * as docker from '#runner/wrappers/docker.js'
 import {out} from '#runner/util/logger.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 
-// Bare domain action: tear down a materialized box's agent stack. Idempotent: reports and exits cleanly if nothing is running (`box.isRunning` was resolved read-only by the resolver).
-export async function down(box) {
+// Tear down a materialized box's agent stack. Idempotent: reports and exits cleanly if nothing is running.
+export async function down({path = '.'} = {}) {
+  const box = await resolveBox({path})
   const opts = {file: box.composeFile, project: box.project}
 
   if (!box.isRunning) {
