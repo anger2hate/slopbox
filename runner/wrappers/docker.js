@@ -60,10 +60,14 @@ export function down({file, project, env} = {}) {
   return compose(file, project, ['down'], {env})
 }
 
-// Returns true if `service` has a running container.
+// Returns true if `service` has a running container. A compose failure (e.g. "no such service" for a stack that was never brought up) means "not running", so it returns false rather than throwing — mirroring hostPort's null-on-failure.
 export async function isRunning({file, project, service, env} = {}) {
-  const out = await compose(file, project, ['ps', '-q', service], {capture: true, env})
-  return out.length > 0
+  try {
+    const out = await compose(file, project, ['ps', '-q', service], {capture: true, env})
+    return out.length > 0
+  } catch {
+    return false
+  }
 }
 
 // Returns the published host address (e.g. "127.0.0.1:52186") published on `service` for `port`.
