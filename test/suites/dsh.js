@@ -3,7 +3,7 @@ import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {createDecipheriv} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 
 import {parse, stringify} from 'yaml'
 
@@ -108,11 +108,12 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
       await writeMaster(master, {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      const {secretsBlob, secretsKey, refs} = await seedDshHome(box, '/my-box', master)
+      const {secretsBlob, secretsKey, refs} = await seedDshHome(box, '/my-box')
 
       // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
@@ -148,7 +149,9 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
-      const {secretsBlob, secretsKey} = await seedDshHome(box, '/my-box', master)
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      const {secretsBlob, secretsKey} = await seedDshHome(box, '/my-box')
 
       const emptyDecoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(emptyDecoded.credentials).toEqual({})
@@ -168,12 +171,13 @@ describe('seedDshHome', () => {
     const master = await tempDir()
 
     try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
       const dir = join(box, '.slopbox', '.dsh', 'storages')
       await mkdir(dir, {recursive: true})
       const existing = '{"keep": true}\n'
       await writeFile(join(dir, 'workspace.json'), existing)
 
-      await seedDshHome(box, '/my-box', master)
+      await seedDshHome(box, '/my-box')
 
       expect(await readFile(join(dir, 'workspace.json'), 'utf8')).toBe(existing)
     } finally {
@@ -225,8 +229,9 @@ describe('seedDshHome services wiring', () => {
     const master = await tempDir()
 
     try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
       await writeBox(box, master)
-      const result = await seedDshHome(box, '/my-box', master)
+      const result = await seedDshHome(box, '/my-box')
 
       // The sealed payload carries the resolved allowlist (hostname + real key + fake).
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))

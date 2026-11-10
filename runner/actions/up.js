@@ -1,6 +1,3 @@
-import {homedir} from 'node:os'
-import {join} from 'node:path'
-
 import {ensureRepoClone} from '#runner/lib/clone.js'
 import {writeConfig} from '#runner/config.js'
 import {waitForToken, seedDshHome} from '#runner/agent/dsh.js'
@@ -10,9 +7,6 @@ import {err, out} from '#runner/util/logger.js'
 /* Bare domain action: build/start a materialized box's agent stack, then print the GUI URL.
    `box` is fully resolved (path/mode/mount/services/config + repoExists/isRunning/host) read-only by the resolver layer; this file performs the mutations the resolver defers (clone + config write), then seeds and starts. */
 export async function up(box, {logs = false} = {}) {
-  // The shared "master" dsh home (profiles + credentials) every box seeds from. Defaults to ~/.dsh; overridable via DSH_HOME_MASTER.
-  const dshHomeMaster = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
-
   // Mutations the resolver DEFERRED (resolvers are read-only): clone a repo-mode box whose clone does not yet exist, and persist the detected mode when config.yml is absent.
   if (box.mode === 'repo' && !box.repoExists) {
     await ensureRepoClone(box.path)
@@ -21,7 +15,7 @@ export async function up(box, {logs = false} = {}) {
     await writeConfig(box.path, {mode: box.mode})
   }
 
-  const {secretsBlob, secretsKey, services} = await seedDshHome(box.path, box.workdir, dshHomeMaster)
+  const {secretsBlob, secretsKey, services} = await seedDshHome(box.path, box.workdir)
 
   const underProxy = services ?? []
   if (underProxy.length === 0) {
@@ -46,7 +40,6 @@ export async function up(box, {logs = false} = {}) {
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.path,
-    DSH_HOME_MASTER: dshHomeMaster,
     SLOPBOX_MODE: box.mode,
     SLOPBOX_MOUNT: box.mount,
     SLOPBOX_WORKDIR: box.workdir,

@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {mkdir, writeFile} from 'node:fs/promises'
+import {homedir} from 'node:os'
 import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
@@ -100,8 +101,12 @@ async function seedWorkspace(box, workdir) {
  * (docs/guard-services/README.md). The sealed payload carries the master credentials, the
  * box's internal CA key+cert, and the resolved `services` allowlist; the CA's public cert is
  * also persisted at <box>/.slopbox/ca/ca.crt for the agent to mount and trust.
+ *
+ * The shared "master" dsh home (profiles + credentials) every box seeds from is resolved
+ * here — DSH_HOME_MASTER, defaulting to ~/.dsh — and is none of the caller's business.
  */
-export async function seedDshHome(box, workdir, master) {
+export async function seedDshHome(box, workdir) {
+  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   await seedProfiles(box, master)
   const credentials = await readMasterCredentials(master)
   const services = await resolveServices(box)
