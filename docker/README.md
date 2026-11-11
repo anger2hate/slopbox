@@ -33,7 +33,8 @@ The box's own directory name, baked into the image's `WORKDIR`
 The guard's internal CA cert (public only), bind-mounted read-only at
 `/slopbox-ca.crt`; the agent's `entrypoint.sh` installs it into the OS trust store and
 `NODE_EXTRA_CA_CERTS` so it accepts the per-SNI certs the interceptor mints. The CA
-*key* never reaches the agent (it rides the guard's encrypted secret channel).
+*key* never reaches the agent (the guard reads it from a separate read-only mount of
+the box's `.slopbox/ca/` dir; the CA is not part of the encrypted secret channel).
 
 ### dns
 
@@ -78,12 +79,13 @@ so it is not NATed or logged as egress.
 
 ### environment
 
-- `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, ca, services}`
+- `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, services}`
   (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
   into the box as plaintext). The guard reads the resolved allowlist out of `services`
-  (each entry's `hostname`, real `key`, and `proxySecret`) to swap credentials, and the
-  box's internal CA key/cert out of `ca` to mint per-SNI leaf certs for the interceptor.
-  `credentials` carries the master refs for the runner's bookkeeping.
+  (each entry's `hostname`, real `key`, and `proxySecret`) to swap credentials.
+  `credentials` carries the master refs for the runner's bookkeeping. The box's
+  internal CA is **not** in this payload — the guard reads key/cert from a plaintext
+  read-only mount (`CA_DIR`, `/usr/local/guard/ca`) to mint per-SNI leaf certs.
 - `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
   use so the key leaves disk after startup (see
   [`../docs/guard-services/README.md`](../docs/guard-services/README.md)).
@@ -94,5 +96,8 @@ so it is not NATed or logged as egress.
 
 - The AES key file, mounted read-write so the guard can delete it on first use
   (`secrets.key` at `<box>/.slopbox`, owner-only on the host).
+- The box's internal CA directory (`.slopbox/ca`), mounted read-only at
+  `/usr/local/guard/ca` — plaintext, non-secret; the guard reads `ca.key`/`ca.crt`
+  to mint per-SNI leaf certs.
 - Durable audit logs, writable by the guard and persisted on the host so they outlive
   the containers (readable even when the stack is down).

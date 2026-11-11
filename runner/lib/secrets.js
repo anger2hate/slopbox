@@ -9,11 +9,13 @@ import {CONFIG_DIR} from '#runner/config.js'
 /*
  * Runner-side secret handling.
  *
- * The runner AES-256-GCM-encrypts the master credentials (+ box CA + resolved services
- * allowlist) with a fresh 256-bit key and IV; the guard receives the ciphertext + IV +
- * tag as a single `SECRETS_ENCRYPTED` env blob and the raw key via a mounted file it
- * deletes after first use (see docs/guard-proxy.md). Everything the runner needs to
- * read, seal, and persist those secrets lives here.
+ * The runner AES-256-GCM-encrypts the master credentials + resolved services allowlist
+ * (whose per-service key fields are real upstream credentials) with a fresh 256-bit key
+ * and IV; the guard receives the ciphertext + IV + tag as a single `SECRETS_ENCRYPTED`
+ * env blob and the raw key via a mounted file it deletes after first use (see
+ * docs/guard-proxy.md). The box CA is deliberately NOT encrypted — it has no intrinsic
+ * value and reaches the guard as plaintext via a read-only mount (see compose.yml).
+ * Everything the runner needs to read, seal, and persist those secrets lives here.
  */
 
 // One combined, env-safe payload the guard reads as SECRETS_ENCRYPTED: `<iv hex>.<tag hex>.<ciphertext base64url>`; the AES key travels separately.

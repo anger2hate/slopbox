@@ -17,7 +17,7 @@ export async function up({path = '.', logs = false} = {}) {
   if (!box.configExists) await config.writeConfig(box.path, {mode: box.mode})
   if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
 
-  // 2. Seal slopbox's secrets (credentials + box CA + services) — the runtime's only credential-touching step; nothing agent-specific here.
+  // 2. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here. The box CA is also ensured here (so the guard's plaintext read-only mount has key+cert), but it is NOT sealed: the CA is not secret.
   const {secretsBlob, secretsKey, services} = await sealBoxSecrets(box)
 
   // 3. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
@@ -74,12 +74,12 @@ export async function up({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Slopbox-runtime secret sealing: joins the master credentials + box CA + resolved `services` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
+// Slopbox-runtime secret sealing: joins the master credentials + resolved `services` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). The box CA is ensured (files for the guard's plaintext mount) but deliberately excluded from the blob — the certs have no intrinsic value and only the real credentials warrant encryption. It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
 export async function sealBoxSecrets(box) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const credentials = await readMasterCredentials(master)
-  const ca = await ensureBoxCa(box.path)
-  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services: box.services}))
+  await ensureBoxCa(box.path)
+  const {blob, key} = sealSecrets(JSON.stringify({credentials, services: box.services}))
   await writeSecretsKey(box.path, key)
   return {secretsBlob: blob, secretsKey: key, services: box.services}
 }

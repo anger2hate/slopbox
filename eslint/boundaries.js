@@ -12,7 +12,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
    Layers (elements, matched by folder):
      cli       bin/               CLI entrypoint — depends on actions + config + util
      actions   runner/actions/    commander handlers — resolve via resolvers, then run their own domain code; depends on resolvers + agent + lib + util + wrappers + config
-     resolvers runner/resolvers/  read-only fact resolution (CLI/config/runtime → box) — depends on resolvers + lib + config + util + wrappers (NEVER actions/agent)
+     resolvers runner/resolvers/  read-only fact resolution (CLI/config/runtime → box) — depends on resolvers + config + util + wrappers (NEVER lib/actions/agent)
      lib       runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
      agent     runner/agent/      dsh agent integration — depends on lib + config + util + wrappers
      wrappers  runner/wrappers/   git/docker/openssl process wrappers — depends on util
@@ -104,10 +104,10 @@ export default {
         // The CLI import barrel (runner/actions/index.js) is a flat re-export of the actions.
         {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['actions']}}}},
 
-        // resolvers only resolve facts: they reach lib/util/wrappers/config plus their own layer, but NEVER actions or agent (they sit below the action layer).
-        {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['resolvers', 'lib', 'util', 'wrappers']}}}},
+        // resolvers only resolve facts: they reach util/wrappers/config plus their own layer, but NEVER lib (provisioning/domain logic), actions, or agent (they sit below the action layer).
+        {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['resolvers', 'util', 'wrappers']}}}},
         {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['config']}}}},
-        {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['actions', 'agent']}}}, message: 'No resolvers→actions/agent: resolvers only report facts and never depend on the action layer'},
+        {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['lib', 'actions', 'agent']}}}, message: 'No resolvers→lib/actions/agent: resolvers only report facts and never depend on provisioning logic or higher layers'},
 
         // The CLI may reach actions + util + config.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},

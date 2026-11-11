@@ -215,7 +215,7 @@ describe('sealBoxSecrets', () => {
     }
   })
 
-  it('generates the box CA and rides it on the encrypted channel', async () => {
+  it('generates the box CA on disk but does NOT seal it (not a secret)', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -226,11 +226,12 @@ describe('sealBoxSecrets', () => {
 
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(decoded.credentials).toEqual({})
-      expect(decoded.ca.key).toContain('PRIVATE KEY')
-      expect(decoded.ca.cert).toContain('CERTIFICATE')
+      // The CA is NOT part of the encrypted payload — only real credentials are.
+      expect(decoded.ca).toBeUndefined()
 
-      // The public cert is persisted at ca/ for the agent to mount and trust.
+      // The CA key + cert are generated on the host (plaintext) for the guard's read-only mount.
       expect(await readFile(join(box, '.slopbox', 'ca', 'ca.key'), 'utf8')).toContain('PRIVATE KEY')
+      expect(await readFile(join(box, '.slopbox', 'ca', 'ca.crt'), 'utf8')).toContain('CERTIFICATE')
       expect(statSync(join(box, '.slopbox', 'ca', 'ca.crt')).mode & 0o777).toBe(0o644)
 
       // Sealing never writes agent state.

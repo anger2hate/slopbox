@@ -14,8 +14,9 @@ The guard provides three services:
    connection is a chokepoint the guard can log and block. See
    [`egress.md`](egress.md).
 3. **Secret handling** — decrypts the runner's sealed payload once, in memory,
-   and holds the per-box CA key that lets the interceptor mint certs. See
-   [Secret handling](#secret-handling).
+   and holds the resolved services allowlist (whose per-service keys are real
+   secrets). The interceptor mints certs from the box CA, read from a plaintext
+   mount. See [Secret handling](#secret-handling).
 
 ## Threat model
 
@@ -72,17 +73,20 @@ The agent must trust a CA the guard controls (the interceptor MITMs its TLS).
 That CA is generated **per box** on first `slopbox up`, via
 [`ensureBoxCa`](../../runner/lib/ca.js), and reused across restarts:
 
-- The **CA key + cert** ride the sealed payload (see [Secret handling](#secret-handling)),
-  so only the guard can decrypt the key. The guard mints a per-SNI leaf cert on
-  demand ([`ca-signer.js`](../../docker/guard/ca-signer.js)).
+- The **CA key + cert** are plaintext on the host at `<box>/.slopbox/ca/` and
+  bind-mounted read-only into the guard (see `docker/compose.yml`); the guard reads
+  them at startup to mint a per-SNI leaf cert on demand
+  ([`ca-signer.js`](../../docker/guard/ca-signer.js)). The CA is **not** part of the
+  encrypted secrets payload — the certs have no intrinsic value and only the real
+  upstream credentials warrant encryption.
 - The **CA cert (public only)** is bind-mounted read-only into the agent and
   installed into its trust store + `NODE_EXTRA_CA_CERTS` at startup. The agent
   never sees the CA key.
 - The guard's client half verifies the real origin against the system CA bundle.
 
-The CA key is a genuine new secret surface: whoever holds it can transparently
-impersonate any HTTPS host *to the agent*. With the namespaces as configured (no
-shared fs/pid/socket), extraction is not possible.
+The CA key can impersonate any HTTPS host *to the agent*, but it is not a credential
+and carries no secret upstream data, so it lives on the box's own filesystem (already
+the trust boundary) rather than in the encrypted channel.
 
 ## Secret handling
 
@@ -93,9 +97,11 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    upstream key from its `credentials` (path + dotted name, `~` expanded). The
    agent side keeps the fed-in profile + credentials verbatim; the `proxy_secret`
    value in `config.yml` is the literal the agent sends in place of the real key.
-2. The runner **AES-256-GCM-encrypts** `{credentials, ca, services}` with a fresh
+2. The runner **AES-256-GCM-encrypts** `{credentials, services}` with a fresh
    key + IV ([`sealSecrets`](../../runner/lib/build.js)) into a single
-   `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`).
+   `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The
+   box CA is **not** encrypted — it reaches the guard as plaintext via a read-only
+   mount (see [CA trust](#ca-trust)).
 3. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key` and
    bind-mounted into the guard at `/usr/local/guard/secrets/key`.
 4. On startup the guard decrypts `SECRETS_ENCRYPTED` and **deletes the key file** —

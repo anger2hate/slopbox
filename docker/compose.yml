@@ -66,9 +66,11 @@ services:
       - "127.0.0.1::3080"
 
     environment:
-      # the AES-256-GCM ciphertext of the master credentials, plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
+      # the AES-256-GCM ciphertext of the master credentials (+ resolved services allowlist), plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
       SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
       SECRETS_KEY_FILE: /usr/local/guard/secrets/key
+      # The box's internal CA is NOT secret: mounted read-only below (plaintext on the host); the guard reads key+cert here to mint per-SNI leaf certs.
+      CA_DIR: /usr/local/guard/ca
       GUARD_LOG_DIR: /usr/local/guard/logs
       # set to 1 to dump the full forwarded request head (post-swap) into tls.log for 400 "header too large" diagnosis
       TLS_DEBUG_HEAD: ${TLS_DEBUG_HEAD:-0}
@@ -77,6 +79,7 @@ services:
 
     volumes:
       - ${SLOPBOX_PATH}/.slopbox/secrets.key:/usr/local/guard/secrets/key
+      - ${SLOPBOX_PATH}/.slopbox/ca:/usr/local/guard/ca:ro
       - ${SLOPBOX_PATH}/.slopbox/logs:/usr/local/guard/logs
 
     expose:
