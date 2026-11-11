@@ -55,9 +55,10 @@ class SchemaNamespace {
   check(name, data, options) {
     const schema = this.schemas[name] || namespaces['common'].schemas[name]
     if (!schema) throw new Error('json-schema-not-found', {name: this.name, schemaName: name})
+    const {message, ...mergeOptions} = (options && typeof options === 'object') ? options : {}
     let transformed = schema
-    if (options) {
-      transformed = merge(transformed, options)
+    if (Object.keys(mergeOptions).length) {
+      transformed = merge(transformed, mergeOptions)
     }
     const checked = ajv.validate(transformed, data)
     if (!checked) {
@@ -72,24 +73,30 @@ class SchemaNamespace {
         errors.push({
           location: toJsonPath(error.instancePath),
           submitted,
-          // message: error.message,
+          message: error.message,
           keyword: error.keyword,
           params: error.params
-
         })
       }
-      throw new Error('type-check-failed', {namespace: this.namespace, schema: name, errors})
+      const lines = errors.map((e) => {
+        const where = e.location ? e.location.replace(/^\$/, '').replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '') : '(root)'
+        return `  - ${where || '(root)'}: ${e.message ?? e.keyword ?? 'invalid'}`
+      }).join('\n')
+      const err = new Error(message ? `${message}:\n${lines}` : `type-check-failed (${this.namespace}/${name})`)
+      err.errors = errors
+      throw err
     }
     if (this.validations[name]) {
       for (const code in this.validations[name]) {
         const isValid = this.validations[name][code](data)
         if (!isValid) {
-          throw new Error('type-check-failed', {
+          const err = new Error('type-check-failed', {
             schemaName: name,
             name: this.name,
             validationName: code,
-            details: ajv.errors, schema: schema
+            details: ajv.errors, schema
           })
+          throw err
         }
       }
     }

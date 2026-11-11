@@ -10,6 +10,6 @@ export async function readValidatedConfig(boxPath) {
   const config = await readConfig(boxPath)
   if (config === null || config === undefined) return {}
 
-  check('config-file', config)
+  check('config-file', config, {message: 'invalid .slopbox/config.yml'})
   return config
 }
