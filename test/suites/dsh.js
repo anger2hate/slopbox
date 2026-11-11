@@ -8,6 +8,7 @@ import {describe, expect, it, vi} from 'vitest'
 import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
+import {sealBoxSecrets} from '#runner/actions/up.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 
 async function tempDir(prefix = 'slopbox-dsh-') {
@@ -105,7 +106,7 @@ describe('boxDshHome', () => {
 })
 
 describe('seedDshHome', () => {
-  it('copies the master profile and returns the encoded credentials', async () => {
+  it('copies the master profile verbatim (no provider rewrite)', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -115,50 +116,31 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      const {secretsBlob, secretsKey, refs} = await seedDshHome({path: box, workdir: '/my-box'})
-
-      // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key, and the key file is written owner-only.
-      const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
-      expect(decoded.credentials.version).toBe(1)
-      expect(decoded.credentials.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
-      expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
-      expect(refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
-      expect(refs.MODAL_API_KEY).toBe('real-modal-key')
-
-      // The box's internal CA rides the same encrypted channel (key + cert); the public cert is also written to the box's ca/ dir for the agent to mount and trust.
-      expect(decoded.ca.key).toContain('PRIVATE KEY')
-      expect(decoded.ca.cert).toContain('CERTIFICATE')
-      expect(statSync(join(box, '.slopbox', 'ca', 'ca.crt')).mode & 0o777).toBe(0o644)
-      expect(await readFile(join(box, '.slopbox', 'ca', 'ca.key'), 'utf8')).toContain('PRIVATE KEY')
-
-      // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
-      expect(await readFile(join(box, '.slopbox', 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
-      expect(statSync(join(box, '.slopbox', 'secrets.key')).mode & 0o777).toBe(0o600)
+      await seedDshHome({path: box, workdir: '/my-box'})
 
       // The master profile is copied into the box's dsh home verbatim (no provider rewrite).
       const agentPatch = parse(
         await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8')
       )
       expect(agentPatch).toEqual(MASTER_CORDIS_PATCH)
+
+      // Seeding is agent-only: it must NOT seal credentials or write any secret material.
+      expect(existsSync(join(box, '.slopbox', 'secrets.key'))).toBe(false)
+      expect(existsSync(join(box, '.slopbox', 'ca'))).toBe(false)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
     }
   })
 
-  it('seeds even when the master has no profiles or credentials', async () => {
+  it('seeds a workspace.json even when the master has no profiles or credentials', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      const {secretsBlob, secretsKey} = await seedDshHome({path: box, workdir: '/my-box'})
-
-      const emptyDecoded = JSON.parse(unseal(secretsBlob, secretsKey))
-      expect(emptyDecoded.credentials).toEqual({})
-      expect(emptyDecoded.ca.key).toContain('PRIVATE KEY')
-      expect(emptyDecoded.ca.cert).toContain('CERTIFICATE')
+      await seedDshHome({path: box, workdir: '/my-box'})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
@@ -189,51 +171,102 @@ describe('seedDshHome', () => {
   })
 })
 
-describe('seedDshHome services wiring', () => {
-  /* MASTER_PATCH: a master profile the runner copies verbatim. The runner must NOT touch any
-     field — not apiKeyEnv, not baseURL, not models. */
-  const MASTER_PATCH = [
-    {
-      id: 'llm-pi-ai',
-      name: '@deepseek-ai/dsh-llm-pi-ai',
-      config: {
-        providers: {
-          deepinfra: {
-            displayName: 'deepinfra',
-            apiKeyEnv: 'SLOPBOX_PROXY_KEY',
-            api: 'openai-completions',
-            baseURL: 'https://api.deepinfra.com/v1/openai',
-            models: [{id: 'm1', name: 'm1'}]
-          }
-        }
-      }
-    }
-  ]
-
-  async function writeBox(box, master) {
-    // config.yml declaring the deepinfra service, pointing at a credential file in the box.
-    await mkdir(join(box, '.slopbox'), {recursive: true})
-    await writeFile(join(box, '.slopbox', 'config.yml'), stringify({services: {
-      deepinfra: {
-        endpoint: 'https://api.deepinfra.com',
-        credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
-        proxy_secret: 'this-is-fake'
-      }
-    }}))
-    await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
-
-    await mkdir(join(master, 'profiles', 'web'), {recursive: true})
-    await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(MASTER_PATCH))
-  }
-
-  it('ships the resolved services but copies the profile and credentials verbatim', async () => {
+describe('sealBoxSecrets', () => {
+  it('seals the master credentials and returns them decoded', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
-      await writeBox(box, master)
-      const result = await seedDshHome({path: box, workdir: '/my-box'})
+      await writeMaster(master, {
+        credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
+      })
+
+      const {secretsBlob, secretsKey} = await sealBoxSecrets({path: box, workdir: '/my-box'})
+
+      // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key.
+      const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
+      expect(decoded.credentials.version).toBe(1)
+      expect(decoded.credentials.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
+      expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
+
+      // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
+      expect(await readFile(join(box, '.slopbox', 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
+      expect(statSync(join(box, '.slopbox', 'secrets.key')).mode & 0o777).toBe(0o600)
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('generates the box CA and rides it on the encrypted channel', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      const {secretsBlob, secretsKey} = await sealBoxSecrets({path: box, workdir: '/my-box'})
+
+      const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
+      expect(decoded.credentials).toEqual({})
+      expect(decoded.ca.key).toContain('PRIVATE KEY')
+      expect(decoded.ca.cert).toContain('CERTIFICATE')
+
+      // The public cert is persisted at ca/ for the agent to mount and trust.
+      expect(await readFile(join(box, '.slopbox', 'ca', 'ca.key'), 'utf8')).toContain('PRIVATE KEY')
+      expect(statSync(join(box, '.slopbox', 'ca', 'ca.crt')).mode & 0o777).toBe(0o644)
+
+      // Sealing never writes agent state.
+      expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(false)
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('ships the resolved services but copies the profile and credentials verbatim', async () => {
+    /* MASTER_PATCH: a master profile the runner copies verbatim. The runner must NOT touch any
+       field — not apiKeyEnv, not baseURL, not models. */
+    const MASTER_PATCH = [
+      {
+        id: 'llm-pi-ai',
+        name: '@deepseek-ai/dsh-llm-pi-ai',
+        config: {
+          providers: {
+            deepinfra: {
+              displayName: 'deepinfra',
+              apiKeyEnv: 'SLOPBOX_PROXY_KEY',
+              api: 'openai-completions',
+              baseURL: 'https://api.deepinfra.com/v1/openai',
+              models: [{id: 'm1', name: 'm1'}]
+            }
+          }
+        }
+      }
+    ]
+
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      // config.yml declaring the deepinfra service, pointing at a credential file in the box.
+      await mkdir(join(box, '.slopbox'), {recursive: true})
+      await writeFile(join(box, '.slopbox', 'config.yml'), stringify({services: {
+        deepinfra: {
+          endpoint: 'https://api.deepinfra.com',
+          credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
+          proxy_secret: 'this-is-fake'
+        }
+      }}))
+      await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+
+      await mkdir(join(master, 'profiles', 'web'), {recursive: true})
+      await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(MASTER_PATCH))
+
+      const result = await sealBoxSecrets({path: box, workdir: '/my-box'})
 
       // The sealed payload carries the resolved allowlist (hostname + real key + fake).
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
@@ -247,11 +280,8 @@ describe('seedDshHome services wiring', () => {
         key: 'real-deepinfra-key'
       }])
 
-      // The master profile is copied verbatim — the runner modifies neither apiKeyEnv nor baseURL.
-      const patch = parse(await readFile(join(box, '.slopbox', '.dsh', 'profiles', 'web', 'cordis.patch.yml'), 'utf8'))
-      expect(patch).toEqual(MASTER_PATCH)
-
-      // The runner does NOT synthesize or copy an agent .credentials.yaml.
+      // Sealing does not touch the agent home (profiles are the seeding step's job).
+      expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', '.credentials.yaml'))).toBe(false)
     } finally {
       await rm(box, {recursive: true, force: true})

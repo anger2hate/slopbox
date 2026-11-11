@@ -1,21 +1,28 @@
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+
 import * as clone from '#runner/lib/clone.js'
 import * as config from '#runner/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
+import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
+import {ensureBoxCa} from '#runner/lib/ca.js'
+import {resolveServices} from '#runner/lib/services.js'
 import {err, out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
 export async function up({path = '.', logs = false} = {}) {
   const box = await resolveBox({path})
 
-  // Write config if necessary.
+  // 1. Provision the box's durable runtime state (write config, clone repo).
   if (!box.configExists) await config.writeConfig(box.path, {mode: box.mode})
-
-  // Setup repo if necesseary.
   if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
 
-  // Seed dsh home and manage secrets (probably those two things should be spearate)
-  const {secretsBlob, secretsKey, services} = await dsh.seedDshHome(box)
+  // 2. Seal slopbox's secrets (credentials + box CA + services) — the runtime's only credential-touching step; nothing agent-specific here.
+  const {secretsBlob, secretsKey, services} = await sealBoxSecrets(box)
+
+  // 3. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
+  await dsh.seedDshHome(box)
 
   // Log pre build info.
   outPreBuildInfo(box, services)
@@ -66,6 +73,17 @@ export async function up({path = '.', logs = false} = {}) {
   const {code, signal} = await docker.followLogs({...opts, service: box.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
+}
+
+// Slopbox-runtime secret sealing: joins the master credentials + box CA + resolved `services` into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
+export async function sealBoxSecrets(box) {
+  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
+  const credentials = await readMasterCredentials(master)
+  const services = box.services ?? await resolveServices(box.path)
+  const ca = await ensureBoxCa(box.path)
+  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services}))
+  await writeSecretsKey(box.path, key)
+  return {secretsBlob: blob, secretsKey: key, services}
 }
 
 function outPreBuildInfo(box, services) {

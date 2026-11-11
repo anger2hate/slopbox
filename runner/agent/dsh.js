@@ -6,15 +6,13 @@ import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
 import {CONFIG_DIR} from '#runner/config.js'
-import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
-import {ensureBoxCa} from '#runner/lib/ca.js'
-import {resolveServices} from '#runner/lib/services.js'
 import {copyTree} from '#runner/util/fs.js'
 
 /*
- * Everything slopbox knows about driving the dsh agent: seeding its durable home
- * (profiles, workspace.json, credentials/CA/services payload) before boot, and polling
- * its logs for the URL token once running.
+ * Everything slopbox knows about *driving the dsh agent itself*: seeding its durable home
+ * (profiles, workspace.json) before boot, and polling its logs for the URL token once
+ * running. Secret sealing (credentials/CA/services) is slopbox-runtime state and lives in
+ * lib/secrets.js — this module reads and returns nothing secret.
  */
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -95,26 +93,17 @@ async function seedWorkspace(box, workdir) {
 }
 
 /*
- * Seeds the box's dsh home, returning {secretsBlob, secretsKey} for the compose env.
- * secretsBlob is the AES-256-GCM ciphertext (SECRETS_ENCRYPTED); secretsKey is the raw key
- * written to the box's key file, which the guard deletes on first use
- * (docs/guard-services/README.md). The sealed payload carries the master credentials, the
- * box's internal CA key+cert, and the resolved `services` allowlist; the CA's public cert is
- * also persisted at <box>/.slopbox/ca/ca.crt for the agent to mount and trust.
+ * Seeds the box's dsh home with *agent-specific* durable state: the master profile tree and
+ * a first-run workspace.json. It reads nothing slopbox-secret and returns nothing — secret
+ * sealing (credentials + CA + services) is the runtime's job and lives in lib/secrets.js.
  *
  * Takes the resolved `box` facts object (path + workdir ride on it), not raw primitives.
- * The shared "master" dsh home (profiles + credentials) every box seeds from is resolved
- * here — DSH_HOME_MASTER, defaulting to ~/.dsh — and is none of the caller's business.
+ * The shared "master" dsh home the profiles copy from resolves here — DSH_HOME_MASTER,
+ * defaulting to ~/.dsh — and is none of the caller's business.
  */
 export async function seedDshHome(box) {
-  const {path, workdir} = box
+  const {workdir} = box
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   await seedProfiles(box, master)
-  const credentials = await readMasterCredentials(master)
-  const services = await resolveServices(path)
-  const ca = await ensureBoxCa(path)
-  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services}))
   await seedWorkspace(box, workdir)
-  await writeSecretsKey(path, key)
-  return {secretsBlob: blob, secretsKey: key, refs: credentials?.refs ?? {}, services}
 }
