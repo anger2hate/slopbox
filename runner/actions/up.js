@@ -7,7 +7,6 @@ import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import {ensureBoxCa} from '#runner/lib/ca.js'
-import {resolveServices} from '#runner/lib/services.js'
 import {err, out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
@@ -75,15 +74,14 @@ export async function up({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Slopbox-runtime secret sealing: joins the master credentials + box CA + resolved `services` into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
+// Slopbox-runtime secret sealing: joins the master credentials + box CA + resolved `services` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
 export async function sealBoxSecrets(box) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const credentials = await readMasterCredentials(master)
-  const services = box.services ?? await resolveServices(box.path)
   const ca = await ensureBoxCa(box.path)
-  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services}))
+  const {blob, key} = sealSecrets(JSON.stringify({credentials, ca, services: box.services}))
   await writeSecretsKey(box.path, key)
-  return {secretsBlob: blob, secretsKey: key, services}
+  return {secretsBlob: blob, secretsKey: key, services: box.services}
 }
 
 function outPreBuildInfo(box, services) {

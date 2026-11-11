@@ -9,7 +9,18 @@ import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
 import {sealBoxSecrets} from '#runner/actions/up.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
+
+// Stub the runtime docker seam so resolveBox reports clean facts without touching the host.
+vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    isRunning: vi.fn(async () => false),
+    hostPort: vi.fn(async () => null)
+  }
+})
 
 async function tempDir(prefix = 'slopbox-dsh-') {
   return await mkdtemp(join(tmpdir(), prefix))
@@ -34,6 +45,11 @@ async function writeMaster(master, {credentials} = {}) {
   if (credentials) {
     await writeFile(join(master, '.credentials.yaml'), credentials)
   }
+}
+
+// Resolves the test box through the real resolver so `services` are on the box facts, as they are in `up`.
+async function resolveTestBox(path) {
+  return await resolveBox({path})
 }
 
 describe('extractToken', () => {
@@ -182,7 +198,7 @@ describe('sealBoxSecrets', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      const {secretsBlob, secretsKey} = await sealBoxSecrets({path: box, workdir: '/my-box'})
+      const {secretsBlob, secretsKey} = await sealBoxSecrets(await resolveTestBox(box))
 
       // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key.
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
@@ -206,7 +222,7 @@ describe('sealBoxSecrets', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      const {secretsBlob, secretsKey} = await sealBoxSecrets({path: box, workdir: '/my-box'})
+      const {secretsBlob, secretsKey} = await sealBoxSecrets(await resolveTestBox(box))
 
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(decoded.credentials).toEqual({})
@@ -266,7 +282,7 @@ describe('sealBoxSecrets', () => {
       await mkdir(join(master, 'profiles', 'web'), {recursive: true})
       await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(MASTER_PATCH))
 
-      const result = await sealBoxSecrets({path: box, workdir: '/my-box'})
+      const result = await sealBoxSecrets(await resolveTestBox(box))
 
       // The sealed payload carries the resolved allowlist (hostname + real key + fake).
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
