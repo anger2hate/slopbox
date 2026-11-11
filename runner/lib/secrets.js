@@ -4,7 +4,6 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
-import {configDir} from '#runner/util/layout.js'
 
 /*
  * Runner-side secret handling.
@@ -41,9 +40,9 @@ export async function readMasterCredentials(master) {
   }
 }
 
-// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh).
+// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh). `box` is the resolved box-facts object; the config dir is read off `box.configDir`.
 export async function writeSecretsKey(box, key) {
-  const dir = configDir(box)
+  const dir = box.configDir
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true})
   await writeFile(file, `${key}\n`, {mode: 0o600})

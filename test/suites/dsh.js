@@ -117,7 +117,7 @@ describe('waitForToken', () => {
 
 describe('boxDshHome', () => {
   it('lives under .slopbox/.dsh', () => {
-    expect(boxDshHome({path: '/data/my-box'})).toBe('/data/my-box/.slopbox/.dsh')
+    expect(boxDshHome({configDir: '/data/my-box/.slopbox'})).toBe('/data/my-box/.slopbox/.dsh')
   })
 })
 
@@ -132,7 +132,7 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      await seedDshHome({path: box, workdir: '/my-box'})
+      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
 
       // The master profile is copied into the box's dsh home verbatim (no provider rewrite).
       const agentPatch = parse(
@@ -156,7 +156,7 @@ describe('seedDshHome', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      await seedDshHome({path: box, workdir: '/my-box'})
+      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
@@ -177,7 +177,7 @@ describe('seedDshHome', () => {
       const existing = '{"keep": true}\n'
       await writeFile(join(dir, 'workspace.json'), existing)
 
-      await seedDshHome({path: box, workdir: '/my-box'})
+      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
 
       expect(await readFile(join(dir, 'workspace.json'), 'utf8')).toBe(existing)
     } finally {

@@ -8,8 +8,18 @@ import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
 import {repoClonePath, configPath} from '#runner/resolvers/paths.js'
-import {CONFIG_DIR} from '#runner/util/layout.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
+
+// On-disk layout constants for a box's durable state — the single source of truth for where a box's config, clone, and misc runtime state live under `<box>/.slopbox`.
+export const CONFIG_DIR = '.slopbox'
+export const CONFIG_FILE = 'config.yml'
+export const CLONE_DIR = 'agent-repo'
+
+// <box>/.slopbox root: accepts a raw path string or the box-facts object carrying `.path`.
+export function configDir(box) {
+  const root = typeof box === 'string' ? box : box.path
+  return join(root, CONFIG_DIR)
+}
 
 /*
  * Resolve `path` into one monolithic, fully-populated box-facts object. This is the
@@ -49,7 +59,7 @@ export async function resolveBox({path = '.'} = {}) {
     config,
     configExists,
     configPath: configFile,
-    configDir: join(base.path, CONFIG_DIR),
+    configDir: configDir(base.path),
     clonePath: repoPath,
     composeFile: COMPOSE_FILE,
     // The whole box = the agent + guard containers plus the shared subnet they live on.

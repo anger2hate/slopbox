@@ -172,7 +172,7 @@ describe('ensureRepoClone', () => {
       await git(['add', 'hello.txt'], dir)
       await git(['commit', '-m', 'init'], dir)
 
-      const clone = await ensureRepoClone(dir)
+      const clone = await ensureRepoClone({path: dir, clonePath: repoClonePath(dir)})
 
       expect(clone).toBe(repoClonePath(dir))
       expect(existsSync(join(clone, '.git'))).toBe(true)
@@ -183,7 +183,7 @@ describe('ensureRepoClone', () => {
       await git(['add', 'hello.txt'], clone)
       await git(['commit', '-m', 'wip'], clone)
 
-      expect(await ensureRepoClone(dir)).toBe(clone)
+      expect(await ensureRepoClone({path: dir, clonePath: repoClonePath(dir)})).toBe(clone)
       expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi again\n')
     } finally {
       await rm(dir, {recursive: true, force: true})

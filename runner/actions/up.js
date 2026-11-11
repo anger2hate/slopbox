@@ -14,7 +14,7 @@ export async function up({path = '.', logs = false} = {}) {
   const box = await resolveBox({path})
 
   // 1. Provision the box's durable runtime state (write config, clone repo).
-  await config.ensureConfig(box, {mode: box.mode})
+  await config.ensureConfig(box.configPath, {mode: box.mode})
   if (box.mode === 'repo') await clone.ensureRepoClone(box)
 
   // 2. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.

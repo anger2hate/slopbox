@@ -20,7 +20,7 @@ export function detectMode(box) {
 // Resolves the effective mode read-only: an explicit valid `mode` in config.yml wins, else auto-detect. It never writes — persisting the detected mode into a missing config.yml is `up`'s (mutating) job.
 export async function resolveMode(box) {
   const exists = existsSync(configPath(box))
-  const config = exists ? await readConfig(box) : null
+  const config = exists ? await readConfig(configPath(box)) : null
   const requested = config?.mode
 
   if (typeof requested === 'string' && MODES.includes(requested)) {

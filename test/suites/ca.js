@@ -7,7 +7,8 @@ import {caDir, ensureBoxCa} from '#runner/lib/ca.js'
 
 describe('ensureBoxCa', () => {
   it('generates a CA key + cert and reuses them across calls', async () => {
-    const box = await mkdtemp(join(tmpdir(), 'slopbox-ca-'))
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-ca-'))
+    const box = {configDir: join(dir, '.slopbox')}
     try {
       const first = await ensureBoxCa(box)
       expect(first.key).toContain('PRIVATE KEY')
@@ -22,7 +23,7 @@ describe('ensureBoxCa', () => {
       expect(second.key).toBe(first.key)
       expect(second.cert).toBe(first.cert)
     } finally {
-      await rm(box, {recursive: true, force: true})
+      await rm(dir, {recursive: true, force: true})
     }
   })
 })

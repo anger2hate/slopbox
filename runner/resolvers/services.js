@@ -5,6 +5,7 @@ import {dirname, extname, isAbsolute, join} from 'node:path'
 
 import {readConfig} from '#runner/lib/config.js'
 import {readYaml} from '#runner/util/yaml.js'
+import {configPath} from '#runner/resolvers/paths.js'
 
 /*
  * Resolves the box's `config.yml` `services:` table into the normalized allowlist the guard
@@ -92,7 +93,7 @@ async function resolveService(name, raw) {
    {name, hostname, ...} plus the resolved real key. Returns [] when config.yml or
    `services:` is absent. */
 export async function resolveServices(box) {
-  const config = await readConfig(box)
+  const config = await readConfig(configPath(box))
   const services = config?.services
   if (!services || typeof services !== 'object') return []
 

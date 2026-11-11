@@ -2,7 +2,6 @@ import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {clone} from '#runner/wrappers/git.js'
-import {configDir, CLONE_DIR} from '#runner/util/layout.js'
 
 /*
  * Provisioning side effect for repo mode: ensures the agent clone exists. It lives in
@@ -10,10 +9,9 @@ import {configDir, CLONE_DIR} from '#runner/util/layout.js'
  * actions — actions are the entrypoints from bin, not helper functions.
  */
 
-// The clone lives at <box>/.slopbox/agent-repo; `box` is a path string or the box-facts object (box.path source / box.clonePath dest).
+// The clone lives at box.clonePath (which the box facts compute as `<box>/.slopbox/agent-repo` in repo mode); `box` is the resolved box-facts object carrying its source `box.path` and destination `box.clonePath`.
 function cloneTarget(box) {
-  if (typeof box === 'string') return {src: box, dest: join(configDir(box), CLONE_DIR)}
-  return {src: box.path, dest: box.clonePath ?? join(configDir(box), CLONE_DIR)}
+  return {src: box.path, dest: box.clonePath}
 }
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.

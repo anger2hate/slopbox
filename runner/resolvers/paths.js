@@ -1,6 +1,6 @@
 import {join} from 'node:path'
 
-import {CONFIG_DIR, CONFIG_FILE, CLONE_DIR} from '#runner/util/layout.js'
+import {CONFIG_DIR, CONFIG_FILE, CLONE_DIR} from '#runner/resolvers/box.js'
 
 // Path builders for a box's on-disk layout. `box` here is the box's root path (a plain string), not the box-facts object.
 
