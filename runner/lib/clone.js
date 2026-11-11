@@ -6,7 +6,7 @@ import {repoClonePath} from '#runner/config.js'
 
 /*
  * Provisioning side effect for repo mode: ensures the agent clone exists. It lives in
- * lib alongside the other runtime-fact resolvers (mode.js, ca.js, services.js), not in
+ * lib alongside the other runtime-fact resolvers (mode.js, ca.js, resolvers/services.js), not in
  * actions — actions are the entrypoints from bin, not helper functions.
  */
 

@@ -89,7 +89,7 @@ shared fs/pid/socket), extraction is not possible.
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
 1. The runner reads the box's `.slopbox/config.yml` `services:` table
-   ([`services.js`](../../runner/lib/services.js)) and resolves each service's real
+   ([`services.js`](../../runner/resolvers/services.js)) and resolves each service's real
    upstream key from its `credentials` (path + dotted name, `~` expanded). The
    agent side keeps the fed-in profile + credentials verbatim; the `proxy_secret`
    value in `config.yml` is the literal the agent sends in place of the real key.

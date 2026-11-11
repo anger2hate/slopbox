@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {describe, expect, it} from 'vitest'
 import {stringify} from 'yaml'
 
-import {resolveServices} from '#runner/lib/services.js'
+import {resolveServices} from '#runner/resolvers/services.js'
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-services-'))
