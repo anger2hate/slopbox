@@ -22,7 +22,7 @@ export async function up({path = '.', logs = false} = {}) {
   // 3. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
   await ca.ensureBoxCa(box)
 
-  // 4. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here.
+  // 4. Seal slopbox's secrets (credentials + resolved api_proxy table) — the runtime's only credential-touching step; nothing agent-specific here.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
 
   // 5. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
@@ -78,23 +78,23 @@ export async function up({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Slopbox-runtime secret sealing: joins the master credentials + resolved `services` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey, services} for the compose env + pre-build log.
+// Slopbox-runtime secret sealing: joins the master credentials + resolved `api_proxy` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey} for the compose env + pre-build log.
 export async function sealBoxSecrets(box) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const credentials = await readMasterCredentials(master)
-  const {blob, key} = sealSecrets(JSON.stringify({credentials, services: box.services}))
+  const {blob, key} = sealSecrets(JSON.stringify({credentials, api_proxy: box.apiProxy}))
   await writeSecretsKey(box, key)
-  return {secretsBlob: blob, secretsKey: key, services: box.services}
+  return {secretsBlob: blob, secretsKey: key}
 }
 
 function outPreBuildInfo(box) {
-  const underProxy = box.services ?? []
+  const underProxy = box.apiProxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `services:` found in .slopbox/config.yml — the transparent interceptor')
+    out('  ! no `guard.api_proxy:` found in .slopbox/config.yml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
-    out('  ! under `services:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
+    out('  ! under `guard.api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {
-    out('  ! some services resolve no real key (credentials.path/name unreadable); those')
+    out('  ! some api_proxy entries resolve no real key (credentials.path/name unreadable); those')
     out('  ! hosts will not get a proxy_secret swap.')
   }
 

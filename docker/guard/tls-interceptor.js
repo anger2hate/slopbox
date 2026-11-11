@@ -254,7 +254,7 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets. services is the resolved allowlist (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `services:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs.
+// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs.
 export function startInterceptor({services, ca}) {
   hostLookup = buildHostLookup(services)
 

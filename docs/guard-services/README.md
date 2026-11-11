@@ -14,7 +14,7 @@ The guard provides three services:
    connection is a chokepoint the guard can log and block. See
    [`egress.md`](egress.md).
 3. **Secret handling** — decrypts the runner's sealed payload once, in memory,
-   and holds the resolved services allowlist (whose per-service keys are real
+   and holds the resolved api_proxy table (whose per-service keys are real
    secrets). The interceptor mints certs from the box CA, read from a plaintext
    mount. See [Secret handling](#secret-handling).
 
@@ -92,12 +92,12 @@ the trust boundary) rather than in the encrypted channel.
 
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
-1. The runner reads the box's `.slopbox/config.yml` `services:` table
-   ([`services.js`](../../runner/resolvers/services.js)) and resolves each service's real
+1. The runner reads the box's `.slopbox/config.yml` `guard.api_proxy:` table
+   ([`guard.js`](../../runner/resolvers/guard.js)) and resolves each entry's real
    upstream key from its `credentials` (path + dotted name, `~` expanded). The
    agent side keeps the fed-in profile + credentials verbatim; the `proxy_secret`
    value in `config.yml` is the literal the agent sends in place of the real key.
-2. The runner **AES-256-GCM-encrypts** `{credentials, services}` with a fresh
+2. The runner **AES-256-GCM-encrypts** `{credentials, api_proxy}` with a fresh
    key + IV ([`sealSecrets`](../../runner/lib/build.js)) into a single
    `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The
    box CA is **not** encrypted — it reaches the guard as plaintext via a read-only
@@ -111,21 +111,23 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
 The real keys never reach the agent or any shared filesystem.
 
-### Provider configuration (`services:`)
+### Provider configuration (`guard.api_proxy:`)
 
-The `services:` table declares, per service, the real endpoint, the auth method
-(`header` by default; `sigv4` and others later), and where the credential lives:
+The `guard.api_proxy:` table declares, per service, the real endpoint, the auth
+method (`header` by default; `sigv4` and others later), and where the credential
+lives:
 
 ```yaml
-services:
-  deepinfra:
-    endpoint: https://api.deepinfra.com/api/providers/deepinfra
-    auth: header          # default (only `header` is honored today)
-    credentials:
-      type: yaml
-      path: ~/.dsh/.credentials
-      name: refs.DEEPINFRA_API_KEY
-    proxy_secret: this-is-fake
+guard:
+  api_proxy:
+    deepinfra:
+      endpoint: https://api.deepinfra.com/api/providers/deepinfra
+      auth: header          # default (only `header` is honored today)
+      credentials:
+        type: yaml
+        path: ~/.dsh/.credentials
+        name: refs.DEEPINFRA_API_KEY
+      proxy_secret: this-is-fake
 ```
 
 The default `auth` mode substitutes by blindly replacing every `proxy_secret`

@@ -44,7 +44,7 @@ After the split:
   `config.yml` / runtime facts), merging them into one validated object. "One
   door" applied per-verb instead of only to config.
 - **The box is fully materialized.** The resolver eagerly resolves `mode`,
-  `config`, and `services` into **plain values** on the object; the action never
+  `config`, and `api_proxy` into **plain values** on the object; the action never
   calls `await box.getMode()`. No lazy accessors leak into the domain layer, so
   actions stay side-effect-free and synchronous in shape.
 
@@ -58,7 +58,7 @@ const box = {
   mode,              // 'dir' | 'repo'  (already resolved)
   mount,             // host path mounted at workdir
   config,            // schema-validated config.yml object (defaults filled)
-  services           // normalized services allowlist
+  apiProxy           // normalized api_proxy table
 }
 ```
 
@@ -82,7 +82,7 @@ facts" input the layer is for.
 
 The old `actions/clone.js` held `ensureRepoClone` — the repo-mode clone side
 effect. It now lives at `lib/clone.js`, alongside the other runtime-fact
-resolvers (`mode.js`, `ca.js`, `services.js`). Actions are entrypoints from
+resolvers (`mode.js`, `ca.js`, `guard.js`). Actions are entrypoints from
 `bin`, not helper functions. When `resolvers/` lands, `resolve-box.js` will call
 it to materialize `box.mount`; it never comes back into `actions/`.
 
@@ -107,7 +107,7 @@ runner/
   lib/
     clone.js          #   ensureRepoClone — runtime fact: does the agent clone exist
     config-schema.js  #   ajv wrapper: validateConfig -> {valid, config, errors}
-    ...               #   mode / services / box helpers, consumed by resolvers
+    ...               #   mode / guard (api_proxy) / box helpers, consumed by resolvers
 ```
 
 `bin/slopbox.js` stays:
@@ -124,7 +124,7 @@ So the CLI reads from `actions/` exactly as it does today.
 into one object, then go through `validateConfig` before any action sees them.
 Fail-closed (`additionalProperties: false`) so typos surface instead of silently
 dropping config. This is what replaces the ad-hoc checks currently spread across
-`mode.js` (`MODES.includes`) and `services.js` (per-field `typeof` coercion).
+`mode.js` (`MODES.includes`) and `guard.js` (per-field `typeof` coercion).
 
 ## Boundary model (eslint)
 
@@ -153,7 +153,7 @@ Lean to option 1: it makes the seam a *real* boundary instead of a comment.
    rest.
 3. **Repeat for `down`, `status`, `clear`, `list`, `help`.**
 4. **Tighten boundaries** — add the `resolvers` element + policies (option 1), and
-   let `services.js` / `mode.js` trust the schema instead of re-coercing.
+   let `guard.js` / `mode.js` trust the schema instead of re-coercing.
 
 Step 1 is committed already (resolver scaffold as `resolvers/`-equivalent).
 Steps 2–4 are the actual refactor.

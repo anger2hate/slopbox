@@ -10,7 +10,7 @@ import {copyTree} from '#runner/util/fs.js'
 /*
  * Everything slopbox knows about *driving the dsh agent itself*: seeding its durable home
  * (profiles, workspace.json) before boot, and polling its logs for the URL token once
- * running. Secret sealing (credentials/CA/services) is slopbox-runtime state and lives in
+ * running. Secret sealing (credentials/CA/api_proxy) is slopbox-runtime state and lives in
  * lib/secrets.js — this module reads and returns nothing secret.
  */
 
@@ -94,7 +94,7 @@ async function seedWorkspace(box, workdir) {
 /*
  * Seeds the box's dsh home with *agent-specific* durable state: the master profile tree and
  * a first-run workspace.json. It reads nothing slopbox-secret and returns nothing — secret
- * sealing (credentials + CA + services) is the runtime's job and lives in lib/secrets.js.
+ * sealing (credentials + CA + api_proxy) is the runtime's job and lives in lib/secrets.js.
  *
  * Takes the resolved `box` facts object (path + workdir ride on it), not raw primitives.
  * The shared "master" dsh home the profiles copy from resolves here — DSH_HOME_MASTER,

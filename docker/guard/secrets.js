@@ -3,7 +3,7 @@
  * IV + tag) with the key from the mounted SECRETS_KEY_FILE, then unlinks the key file so
  * it leaves disk. Plaintext lives only in this process's memory. The sealed payload
  * carries only real secret material: the master credentials (`credentials`) and the
- * resolved services allowlist (`services`, whose per-service `key` fields are real
+ * resolved api_proxy table (`api_proxy`, whose per-service `key` fields are real
  * upstream API keys). The box CA is NOT secret — the guard reads it from a plaintext
  * read-only mount (see compose.yml). See docs/guard-services/README.md.
  */
@@ -21,7 +21,7 @@ function fail(message) {
   } catch {
     console.warn(JSON.stringify({event: 'secrets', error: message}))
   }
-  return {credentials: {refs: {}}, services: []}
+  return {credentials: {refs: {}}, api_proxy: []}
 }
 
 // Reads + deletes the key file, then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is absent so the guard starts but fails upstream.
@@ -63,14 +63,14 @@ export function decryptSecrets() {
       decipher.final()
     ])
     const parsed = JSON.parse(plaintext.toString('utf8'))
-    // Normalize to {credentials, services}, tolerating the older {version, refs} shape.
+    // Normalize to {credentials, api_proxy}, tolerating the older {version, refs} shape.
     if (parsed && parsed.credentials) {
       return {
         credentials: parsed.credentials,
-        services: Array.isArray(parsed.services) ? parsed.services : []
+        api_proxy: Array.isArray(parsed.api_proxy) ? parsed.api_proxy : []
       }
     }
-    return {credentials: parsed ?? {refs: {}}, services: []}
+    return {credentials: parsed ?? {refs: {}}, api_proxy: []}
   } catch {
     return fail('failed to decrypt SECRETS_ENCRYPTED')
   }

@@ -53,12 +53,12 @@ describe('resolveBox', () => {
     }
   })
 
-  it('materializes config + services from config.yml', async () => {
+  it('materializes config + api_proxy from config.yml', async () => {
     const dir = await tempDir()
     await mkdir(join(dir, '.slopbox'), {recursive: true})
     await writeFile(
       join(dir, '.slopbox', 'config.yml'),
-      'mode: dir\nservices:\n  deepinfra:\n    endpoint: https://api.deepinfra.com\n'
+      'mode: dir\nguard:\n  api_proxy:\n    deepinfra:\n      endpoint: https://api.deepinfra.com\n'
     )
 
     try {
@@ -67,7 +67,7 @@ describe('resolveBox', () => {
       expect(box.mode).toBe('dir')
       expect(box.config.mode).toBe('dir')
       expect(box.configExists).toBe(true)
-      expect(box.services[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
+      expect(box.apiProxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

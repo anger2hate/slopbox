@@ -47,7 +47,7 @@ async function writeMaster(master, {credentials} = {}) {
   }
 }
 
-// Resolves the test box through the real resolver so `services` are on the box facts, as they are in `up`.
+// Resolves the test box through the real resolver so `apiProxy` are on the box facts, as they are in `up`.
 async function resolveTestBox(path) {
   return await resolveBox({path})
 }
@@ -269,13 +269,13 @@ describe('sealBoxSecrets', () => {
 
       // config.yml declaring the deepinfra service, pointing at a credential file in the box.
       await mkdir(join(box, '.slopbox'), {recursive: true})
-      await writeFile(join(box, '.slopbox', 'config.yml'), stringify({services: {
+      await writeFile(join(box, '.slopbox', 'config.yml'), stringify({guard: {api_proxy: {
         deepinfra: {
           endpoint: 'https://api.deepinfra.com',
           credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
           proxy_secret: 'this-is-fake'
         }
-      }}))
+      }}}))
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
       await mkdir(join(master, 'profiles', 'web'), {recursive: true})
@@ -283,9 +283,9 @@ describe('sealBoxSecrets', () => {
 
       const result = await sealBoxSecrets(await resolveTestBox(box))
 
-      // The sealed payload carries the resolved allowlist (hostname + real key + fake).
+      // The sealed payload carries the resolved api_proxy table (hostname + real key + fake).
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
-      expect(decoded.services).toEqual([{
+      expect(decoded.api_proxy).toEqual([{
         name: 'deepinfra',
         endpoint: 'https://api.deepinfra.com',
         hostname: 'api.deepinfra.com',

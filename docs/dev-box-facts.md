@@ -83,7 +83,7 @@ const box = {
   subnet,            // this box's unique proxy subnet (10.x.y.z/29)
   guardIp,           // the guard's stable address on that subnet
   agentIp,           // the agent's address on that subnet
-  services,          // normalized services allowlist
+  apiProxy,          // normalized api_proxy table
   repoExists,        // does the repo-mode clone already exist
   isRunning,         // is the agent stack up
   host,              // published host address (e.g. 127.0.0.1:52186), or null

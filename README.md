@@ -177,18 +177,19 @@ mount:
   read_only: false        # expose the directory without write access
   ignore: []              # paths the agent cannot read
 
-# Declare upstream services whose real credentials the guard swaps in transparently
-# (the agent holds `proxy_secret`; the guard replaces it with the real key). See
-# docs/guard-services/README.md.
-services:
-  deepinfra:
-    endpoint: https://api.deepinfra.com
-    auth: header          # default (only `header` is honored today)
-    credentials:
-      type: yaml          # explicit path when filename is ambiguous
-      path: ~/.dsh/.credentials
-      name: refs.DEEPINFRA_API_KEY
-    proxy_secret: this-is-fake
+# Declare upstream LLM services whose real credentials the guard swaps in
+# transparently (the agent holds `proxy_secret`; the guard replaces it with the
+# real key). See docs/guard-services/README.md.
+guard:
+  api_proxy:
+    deepinfra:
+      endpoint: https://api.deepinfra.com
+      auth: header          # default (only `header` is honored today)
+      credentials:
+        type: yaml          # explicit path when filename is ambiguous
+        path: ~/.dsh/.credentials
+        name: refs.DEEPINFRA_API_KEY
+      proxy_secret: this-is-fake
 ```
 
 > **Networking note (planned).** Each box's internal network is derived

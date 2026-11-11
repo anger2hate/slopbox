@@ -8,7 +8,7 @@ import {readYaml} from '#runner/util/yaml.js'
 /*
  * Runner-side secret handling.
  *
- * The runner AES-256-GCM-encrypts the master credentials + resolved services allowlist
+ * The runner AES-256-GCM-encrypts the master credentials + resolved api_proxy table
  * (whose per-service key fields are real upstream credentials) with a fresh 256-bit key
  * and IV; the guard receives the ciphertext + IV + tag as a single `SECRETS_ENCRYPTED`
  * env blob and the raw key via a mounted file it deletes after first use (see

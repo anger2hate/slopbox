@@ -8,10 +8,10 @@ import {readYaml} from '#runner/util/yaml.js'
 import {configPath} from '#runner/resolvers/paths.js'
 
 /*
- * Resolves the box's `config.yml` `services:` table into the normalized allowlist the guard
- * consumes. Each service names its real upstream endpoint (hostname keys SNI interception),
- * its auth method, where its real credential lives (path + dotted name), and the
- * `proxy_secret` the agent holds in place of the real key.
+ * Resolves the box's `config.yml` `guard.api_proxy:` table into the normalized table the
+ * guard consumes. Each entry names its real upstream endpoint (hostname keys SNI
+ * interception), its auth method, where its real credential lives (path + dotted name),
+ * and the `proxy_secret` the agent holds in place of the real key.
  */
 
 // One credential `name` may be a dotted path into the credential file (e.g. refs.DEEPINFRA_API_KEY); the *last* segment is the apiKeyEnv slot the agent's provider block references, while the full dotted path locates the real key inside the credential object.
@@ -89,16 +89,16 @@ async function resolveService(name, raw) {
   return {name, endpoint, hostname, auth, apiKeyEnv, proxySecret, key}
 }
 
-/* Reads config.yml's `services:` table from the box and resolves each entry to
+/* Reads config.yml's `guard.api_proxy:` table from the box and resolves each entry to
    {name, hostname, ...} plus the resolved real key. Returns [] when config.yml or
-   `services:` is absent. */
-export async function resolveServices(box) {
+   `guard.api_proxy:` is absent. */
+export async function resolveApiProxy(box) {
   const config = await readConfig(configPath(box))
-  const services = config?.services
-  if (!services || typeof services !== 'object') return []
+  const entries = config?.guard?.api_proxy
+  if (!entries || typeof entries !== 'object') return []
 
   const out = []
-  for (const [name, raw] of Object.entries(services)) {
+  for (const [name, raw] of Object.entries(entries)) {
     const resolved = await resolveService(name, raw)
     if (resolved.hostname && resolved.endpoint) out.push(resolved)
   }
