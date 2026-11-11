@@ -18,13 +18,13 @@ export async function up({path = '.', logs = false} = {}) {
   if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
 
   // 2. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here. The box CA is also ensured here (so the guard's plaintext read-only mount has key+cert), but it is NOT sealed: the CA is not secret.
-  const {secretsBlob, secretsKey, services} = await sealBoxSecrets(box)
+  const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
 
   // 3. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
   await dsh.seedDshHome(box)
 
   // Log pre build info.
-  outPreBuildInfo(box, services)
+  outPreBuildInfo(box)
 
   // Env for the docker compose up call.
   const env = {
@@ -39,9 +39,8 @@ export async function up({path = '.', logs = false} = {}) {
     /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */
-    SLOPBOX_SECRETS_KEY: process.env.SLOPBOX_SECRETS_KEY || secretsKey,
-    SLOPBOX_SECRETS_ENCRYPTED: process.env.SLOPBOX_SECRETS_ENCRYPTED || secretsBlob,
-    TLS_DEBUG_HEAD: process.env.TLS_DEBUG_HEAD || '0'
+    SLOPBOX_SECRETS_KEY: secretsKey,
+    SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
   }
 
   // Docker options
@@ -84,8 +83,8 @@ export async function sealBoxSecrets(box) {
   return {secretsBlob: blob, secretsKey: key, services: box.services}
 }
 
-function outPreBuildInfo(box, services) {
-  const underProxy = services ?? []
+function outPreBuildInfo(box) {
+  const underProxy = box.services ?? []
   if (underProxy.length === 0) {
     out('  ! no `services:` found in .slopbox/config.yml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
