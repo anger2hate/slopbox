@@ -4,10 +4,11 @@ import {join} from 'node:path'
 import {resolveBase} from '#runner/resolvers/base.js'
 import {resolveMode} from '#runner/resolvers/mode.js'
 import {resolveServices} from '#runner/resolvers/services.js'
-import {readValidatedConfig} from '#runner/resolvers/config-schema.js'
+import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
-import {repoClonePath, configPath, CONFIG_DIR} from '#runner/config.js'
+import {repoClonePath, configPath} from '#runner/resolvers/paths.js'
+import {CONFIG_DIR} from '#runner/util/layout.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
 /*

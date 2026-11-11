@@ -20,9 +20,9 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
      guard     docker/guard/      standalone package — isolated from the runner
 
    File categories (single files too small to be an element folder):
-     config   runner/config.js   on-disk box state (layout + config.yml) — depends on util
-     barrel   runner/actions/index.js   CLI import surface — a flat re-export of the actions
-     test     test/** and *.test.js — may import anything (only these may import #guard/*)
+     lib-config   runner/lib/config.js   raw config.yml read/write surface (readConfig/writeConfig) — depends on util
+     barrel       runner/actions/index.js   CLI import surface — a flat re-export of the actions
+     test         test/** and *.test.js — may import anything (only these may import #guard/*)
 
    `checkInternals: true` makes same-element edges (lib→lib, guard→guard, …) subject to
    the policies instead of silently allowed, so "lib modules never import each other" is
@@ -39,7 +39,7 @@ const ELEMENTS = [
 ]
 
 const FILES = [
-  {pattern: 'runner/config.js', category: 'config'},
+  {pattern: 'runner/lib/config.js', category: 'lib-config'},
   {pattern: 'runner/actions/index.js', category: 'barrel'},
   {pattern: 'test/**/*', category: 'test'},
   {pattern: '**/*.test.js', category: 'test'}
@@ -82,43 +82,44 @@ export default {
         // util is a leaf.
         {from: {element: {type: 'util'}}, allow: {to: {element: {types: []}}}},
 
-        // config reads/writes the box's on-disk state; it only reaches into util.
-        {from: {file: {categories: ['config']}}, allow: {to: {element: {types: ['util']}}}},
+        // config read/write surface (runner/lib/config.js) only reaches into util.
+        {from: {file: {categories: ['lib-config']}}, allow: {to: {element: {types: ['util']}}}},
 
         // wrappers may reach into util.
         {from: {element: {type: 'wrappers'}}, allow: {to: {element: {types: ['util']}}}},
 
-        // lib may reach config + util + wrappers, but NEVER its own layer (no lib→lib).
+        // lib may reach util + wrappers + the config surface, but NEVER its own layer (no lib→lib).
         {from: {element: {type: 'lib'}}, allow: {to: {element: {types: ['util', 'wrappers']}}}},
-        {from: {element: {type: 'lib'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'lib'}}, allow: {to: {file: {categories: ['lib-config']}}}},
         {from: {element: {type: 'lib'}}, disallow: {to: {element: {types: ['lib']}}}, message: 'No lib→lib dependencies: lib modules must not import one another'},
 
-        // agent (dsh integration) composes lib + util + wrappers + config.
+        // agent (dsh integration) composes lib + util + wrappers + config surface.
         {from: {element: {type: 'agent'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
-        {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
         // actions (commander handlers) resolve via resolvers, then run their code; they reach resolvers/agent/lib/util/wrappers/config, never each other.
         {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['resolvers', 'agent', 'lib', 'util', 'wrappers']}}}},
-        {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
         // The CLI import barrel (runner/actions/index.js) is a flat re-export of the actions.
         {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['actions']}}}},
 
-        // resolvers only resolve facts: they reach util/wrappers/config plus their own layer, but NEVER lib (provisioning/domain logic), actions, or agent (they sit below the action layer).
+        // resolvers only resolve facts: they reach util/wrappers plus their own layer, but NEVER lib (provisioning/domain logic), actions, or agent (they sit below the action layer).
         {from: {element: {type: 'resolvers'}}, allow: {to: {element: {types: ['resolvers', 'util', 'wrappers']}}}},
-        {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['config']}}}},
         {from: {element: {type: 'resolvers'}}, disallow: {to: {element: {types: ['lib', 'actions', 'agent']}}}, message: 'No resolvers→lib/actions/agent: resolvers only report facts and never depend on provisioning logic or higher layers'},
+        // Narrow exception: resolvers may read the config file via the lib config surface (readConfig); validation stays the resolver's job.
+        {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
-        // The CLI may reach actions + util + config.
+        // The CLI may reach actions + util + config surface.
         {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},
-        {from: {element: {type: 'cli'}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {element: {type: 'cli'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
         // The guard is standalone: it imports only from within itself (relative ./), never the runner.
         {from: {element: {type: 'guard'}}, allow: {to: {element: {types: ['guard']}}}},
 
         // Tests may import from any layer and the config file...
         {from: {file: {categories: ['test']}}, allow: {to: {element: {types: TYPES}}}},
-        {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['config']}}}},
+        {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['lib-config']}}}},
         // ...and from other test files / fixtures.
         {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['test']}}}}
       ]

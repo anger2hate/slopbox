@@ -2,7 +2,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 import * as clone from '#runner/lib/clone.js'
-import * as config from '#runner/config.js'
+import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
@@ -14,11 +14,11 @@ export async function up({path = '.', logs = false} = {}) {
   const box = await resolveBox({path})
 
   // 1. Provision the box's durable runtime state (write config, clone repo).
-  if (!box.configExists) await config.writeConfig(box.path, {mode: box.mode})
-  if (box.mode === 'repo') await clone.ensureRepoClone(box.path)
+  await config.ensureConfig(box, {mode: box.mode})
+  if (box.mode === 'repo') await clone.ensureRepoClone(box)
 
   // 2. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
-  await ensureBoxCa(box.path)
+  await ensureBoxCa(box)
 
   // 3. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
@@ -81,7 +81,7 @@ export async function sealBoxSecrets(box) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const credentials = await readMasterCredentials(master)
   const {blob, key} = sealSecrets(JSON.stringify({credentials, services: box.services}))
-  await writeSecretsKey(box.path, key)
+  await writeSecretsKey(box, key)
   return {secretsBlob: blob, secretsKey: key, services: box.services}
 }
 

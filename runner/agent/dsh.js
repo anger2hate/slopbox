@@ -5,8 +5,8 @@ import {homedir} from 'node:os'
 import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
-import {CONFIG_DIR} from '#runner/config.js'
 import {copyTree} from '#runner/util/fs.js'
+import {configDir} from '#runner/util/layout.js'
 
 /*
  * Everything slopbox knows about *driving the dsh agent itself*: seeding its durable home
@@ -43,9 +43,9 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
   }
 }
 
-// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the box path is read off `box.path`.
+// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the config dir is derived from `box.path`.
 export function boxDshHome(box) {
-  return join(box.path, CONFIG_DIR, '.dsh')
+  return join(configDir(box), '.dsh')
 }
 
 // Copies the master profile directory into the box's dsh home when it exists.

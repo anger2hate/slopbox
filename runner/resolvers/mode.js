@@ -2,7 +2,8 @@ import {existsSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
-import {configPath, readConfig} from '#runner/config.js'
+import {configPath} from '#runner/resolvers/paths.js'
+import {readConfig} from '#runner/lib/config.js'
 
 export const MODES = ['dir', 'repo']
 

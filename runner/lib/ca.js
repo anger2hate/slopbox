@@ -3,13 +3,13 @@ import {mkdir, readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {genCa} from '#runner/wrappers/openssl.js'
-import {CONFIG_DIR} from '#runner/config.js'
+import {configDir} from '#runner/util/layout.js'
 
 const DAYS = 3650 // long-lived internal CA (agent trust stays valid across restarts)
 
 // A box-local CA lives at <box>/.slopbox/ca/ (ca.key + ca.crt). It is generated once and reused on subsequent starts so the agent's trust store remains valid.
 export function caDir(box) {
-  return join(box, CONFIG_DIR, 'ca')
+  return join(configDir(box), 'ca')
 }
 
 /*

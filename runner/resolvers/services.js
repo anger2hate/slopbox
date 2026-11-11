@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {dirname, extname, isAbsolute, join} from 'node:path'
 
-import {readConfig} from '#runner/config.js'
+import {readConfig} from '#runner/lib/config.js'
 import {readYaml} from '#runner/util/yaml.js'
 
 /*

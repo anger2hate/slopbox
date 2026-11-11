@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {basename} from 'node:path'
 
-import {repoClonePath} from '#runner/config.js'
+import {repoClonePath} from '#runner/resolvers/paths.js'
 
 // Every box's compose project name starts with this prefix (see projectName).
 const PROJECT_PREFIX = 'slopbox_'
