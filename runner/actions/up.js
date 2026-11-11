@@ -15,15 +15,17 @@ export async function up({path = '.', logs = false} = {}) {
 
   // 1. Provision the box's durable runtime state (write config, clone repo).
   await config.ensureConfig(box.configPath, {mode: box.mode})
-  if (box.mode === 'repo') await clone.ensureRepoClone(box)
 
-  // 2. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
+  // 2. Ensure git repo clone if in repo mode.
+  await clone.ensureRepoClone(box)
+
+  // 3. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
   await ensureBoxCa(box)
 
-  // 3. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here.
+  // 4. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
 
-  // 4. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
+  // 5. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
   await dsh.seedDshHome(box)
 
   // Log pre build info.

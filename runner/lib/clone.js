@@ -16,6 +16,7 @@ function cloneTarget(box) {
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
 export async function ensureRepoClone(box) {
+  if (box.mode !== 'repo') return
   const {src, dest} = cloneTarget(box)
   if (existsSync(join(dest, '.git'))) return dest
   if (existsSync(dest)) {
