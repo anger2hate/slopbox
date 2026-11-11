@@ -65,22 +65,17 @@ payload under the field name `services`. Locations to update:
 
 The JSON shipped inside `SECRETS_ENCRYPTED` (`{credentials, services}`) has an
 internal field named `services`. That field name is private to the runner↔guard
-channel and does not need to match the user-facing `guard.api_proxy` key. Two
-options:
+channel and does not need to match the user-facing `guard.api_proxy` key. 
 
-1. **Keep the internal field as `services`** — smallest diff; only the user-facing
-   config surface and resolver change. The sealed payload field is an
-   implementation detail.
-2. **Rename it to `apiProxy` / `api_proxy`** — internal consistency, but it widens
-   the diff into `docker/guard/*` with zero user-visible benefit.
+ **Rename it to `apiProxy` / `api_proxy`** — internal consistency
 
-Recommendation: **option 1** — decouple the user-facing config surface from the
-internal wire field. Rename only what the user writes (`config.yml`), leave the
-sealed payload's field name alone (or note it for a later cleanup).
 
 ## Migration / back-compat
 
-- Read `guard.api_proxy` and, if absent, fall back to the legacy top-level
-  `services` (emit a deprecation warning). Drop the fallback after a release.
+- Read `guard.api_proxy` and, if absent they are fucked, don't add any fallback bullshit.
 - The runner's `services.js` resolver is the single choke point: all reads of the
   table are normalized there, so a fallback added there propagates everywhere.
+
+## File rename
+
+- Since we are expanding the scope of the guard anyway. Let's rename `resolvers/services.js` to `resolvers/guard.js`.

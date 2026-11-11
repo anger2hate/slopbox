@@ -6,7 +6,7 @@ import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
-import {ensureBoxCa} from '#runner/lib/ca.js'
+import * as ca from '#runner/lib/ca.js'
 import {err, out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
@@ -20,7 +20,7 @@ export async function up({path = '.', logs = false} = {}) {
   await clone.ensureRepoClone(box)
 
   // 3. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
-  await ensureBoxCa(box)
+  await ca.ensureBoxCa(box)
 
   // 4. Seal slopbox's secrets (credentials + resolved services allowlist) — the runtime's only credential-touching step; nothing agent-specific here.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
