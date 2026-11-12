@@ -41,6 +41,9 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_SUBNET: box.subnet,
     SLOPBOX_GUARD_IP: box.guardIp,
     SLOPBOX_AGENT_IP: box.agentIp,
+    /* Network egress policy (on | off): NOT secret, so it ships as a plain env var the
+       guard's egress.sh + interceptor read, rather than inside SECRETS_ENCRYPTED. */
+    SLOPBOX_EGRESS: box.egress,
     /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
        mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
        explicit env var wins. */

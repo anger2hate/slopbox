@@ -90,4 +90,7 @@ Pins the default route to the guard; keeps `dockerd` + `dsh` startup intact.
 - **Inner-container (DinD) egress attribution/verification.**
 - **Destination blocklist hardening**: uncommenting the RFC1918 REJECT rules in
   `egress.sh` to seal off host-LAN reachability entirely (currently only
-  metadata/link-local/loopback are blocked).
+  metadata/link-local/loopback are blocked). Note: setting `network.egress: off`
+  already seals the LAN via the terminal FORWARD REJECT (see
+  [`../network-egress.md`](../network-egress.md)); this item is about sealing LAN
+  reachability in the *default* `on` mode.

@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {resolveBase} from '#runner/resolvers/base.js'
 import {resolveMode} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
+import {resolveEgress} from '#runner/resolvers/egress.js'
 import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
@@ -45,6 +46,7 @@ export async function resolveBox({path = '.'} = {}) {
   const configExists = existsSync(configFile)
   const config = configExists ? await readValidatedConfig(base.path) : null
   const apiProxy = await resolveApiProxy(base.path)
+  const egress = resolveEgress(config)
 
   const opts = {file: COMPOSE_FILE, project: base.project}
   const running = await isRunning({...opts, service: SERVICE})
@@ -70,6 +72,7 @@ export async function resolveBox({path = '.'} = {}) {
     guardIp: guardIp(base.path),
     agentIp: agentIp(base.path),
     apiProxy,
+    egress,
     repoExists,
     isRunning: running,
     host

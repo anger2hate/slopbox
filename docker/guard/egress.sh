@@ -62,23 +62,36 @@ log() {
   echo "egress: $*"
 }
 
+# Egress policy: 'on' (default) = today's default-allow-through-the-guard router; 'off' =
+# the agent may reach only the guard and guard.api_proxy hosts (no internet, no LAN).
+# `off` is a hard boundary sealed in FORWARD — api_proxy hosts ride the TLS interceptor
+# (guard re-dials their origins out guard-egress, so those flows are the guard's own, never
+# forwarded), and the guard's DNS/80/443/UI listeners are destinations on the guard itself
+# (INPUT, never FORWARD). So a terminal FORWARD REJECT lets only the guard remain reachable.
+EGRESS_MODE=${SLOPBOX_EGRESS:-on}
+
 # ---- destination policy: block what an untrusted agent must never reach ----
 # These live in FORWARD — one clean place — instead of a user-space dialer.
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 169.254.0.0/16 -j REJECT   # cloud/link-local metadata (SSRF)
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 127.0.0.0/8      -j REJECT   # loopback
 iptables -A FORWARD -i "${INTERNAL_IF}" -d 0.0.0.0/8        -j REJECT   # invalid host range
-# Optionally seal off the host's LAN/other boxes entirely (see docs/guard-services/egress.md):
-#   iptables -A FORWARD -i "${INTERNAL_IF}" -d 10.0.0.0/8     -j REJECT
-#   iptables -A FORWARD -i "${INTERNAL_IF}" -d 172.16.0.0/12  -j REJECT
-#   iptables -A FORWARD -i "${INTERNAL_IF}" -d 192.168.0.0/16 -j REJECT
 
 # ---- DNS must go to the forwarder (dns-server.js), never bypass it ----
 iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -p udp --dport 53 -j DROP
 iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -p tcp --dport 53 -j DROP
 
-# ---- forward + NAT the rest ----
-iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -j ACCEPT
-iptables -A FORWARD -i "${EGRESS_IF}" -o "${INTERNAL_IF}" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+if [ "${EGRESS_MODE}" = "off" ]; then
+  # Hard boundary: reject EVERYTHING the agent forwards out (all ports, all destinations,
+  # including RFC1918/LAN and public IPs). The guard's own listeners (DNS/80/443/UI) are
+  # reached as INPUT and stay reachable; api_proxy origins are re-dialed by the guard out
+  # guard-egress, so they stay reachable too. No per-destination allow rules are needed.
+  iptables -A FORWARD -i "${INTERNAL_IF}" -j REJECT
+  log "egress=off: terminal FORWARD REJECT installed — agent may reach only the guard (+ api_proxy hosts via the interceptor)"
+else
+  # ---- forward + NAT the rest ----
+  iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -j ACCEPT
+  iptables -A FORWARD -i "${EGRESS_IF}" -o "${INTERNAL_IF}" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+fi
 
 # MASQUERADE is necessary, not redundant: the forwarded source is the agent's
 # proxy-net address (10.x.x.x), which is NOT in the guard-egress bridge subnet, so
@@ -100,6 +113,6 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 # (dns-server + proxy + ui-relay) as PID 1.
 egress-log.sh &
 
-log "router mode: forwarding ${INTERNAL_IF} -> ${EGRESS_IF} (guard ${GUARD_IP}, egress ip ${GUARD_EGRESS_IP}), destination blocklist + DNS-drop installed"
+log "egress=${EGRESS_MODE} (guard ${GUARD_IP}, egress ip ${GUARD_EGRESS_IP}), destination blocklist + DNS-drop installed"
 
 exec "$@"

@@ -34,6 +34,7 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
    {name, key, proxySecret} so an intercepted flow can swap the fake key for the real one. */
 let hostLookup = new Map() // hostname (lowercased) -> {name, key, proxySecret}
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
+let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
 
 function buildHostLookup(services) {
   const map = new Map()
@@ -162,6 +163,13 @@ function serveTls(tlsPort) {
       return
     }
 
+    if (egressMode === 'off') {
+      // egress off + not allowlisted: no raw pipe. In off mode the raw-pipe fallback would otherwise have the guard re-dial the origin out guard-egress (not subject to FORWARD), leaking egress for hosts the agent must not reach. Refuse.
+      log({event: 'tls-denied', host: upstreamHost, reason: 'egress off, not allowlisted'})
+      client.destroy()
+      return
+    }
+
     // Non-allowlisted host: transparent byte pipe (no termination of the credential).
     const upstream = tls.connect({
       host: upstreamHost,
@@ -254,12 +262,16 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs.
-export function startInterceptor({services, ca}) {
+// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs. egressMode 'off' refuses non-allowlisted hosts instead of raw-piping them.
+export function startInterceptor({services, ca, egressMode: mode = 'on'}) {
   hostLookup = buildHostLookup(services)
+  egressMode = mode === 'off' ? 'off' : 'on'
 
   // Emit the resolved allowlist once at startup so a missing/malformed service is visible immediately (rather than a silent raw-pipe later).
   const entries = [...hostLookup.entries()].map(([hostname, s]) => ({hostname, name: s.name, hasKey: typeof s.key === 'string' && s.key.length > 0}))
+  if (egressMode === 'off') {
+    log({event: 'tls-egress-off', note: 'egress off — non-allowlisted 80/443 connections are refused (no raw pipe)'})
+  }
   if (entries.length === 0) {
     log({event: 'tls-allowlist', count: 0, error: 'no allowlisted services — all 80/443 traffic pipes raw (no credential swap)'})
   } else {

@@ -101,6 +101,31 @@ describe('resolveBox', () => {
     }
   })
 
+  it('rejects an invalid network.egress value', async () => {
+    const dir = await tempDir()
+    await mkdir(join(dir, '.slopbox'), {recursive: true})
+    await writeFile(join(dir, '.slopbox', 'config.yml'), 'network:\n  egress: bogus\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yml')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('materializes egress from network.egress (default "on")', async () => {
+    const dir = await tempDir()
+    await mkdir(join(dir, '.slopbox'), {recursive: true})
+    await writeFile(join(dir, '.slopbox', 'config.yml'), 'network:\n  egress: off\n')
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.egress).toBe('off')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
   it('never writes state — resolution is read-only even with no config.yml', async () => {
     const dir = await tempDir()
 

@@ -170,6 +170,11 @@ mode: dir | repo          # optional — default: auto-detect from the path
 
 runtime: node:22          # optional — image/runtime hint for the agent
 
+network:
+  egress: on              # on (default) | off — whether the agent may reach the
+                          #   network; off blocks everything except the guard and
+                          #   guard.api_proxy hosts. See docs/network-egress.md.
+
 # network:                # optional — override the auto-derived subnet (planned)
 #   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict
 

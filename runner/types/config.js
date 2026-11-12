@@ -35,6 +35,12 @@ set('config-file', {
       'properties': {
         'subnet': {
           'type': 'string'
+        },
+        'egress': {
+          'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and guard.api_proxy hosts.',
+          'type': 'string',
+          'enum': ['on', 'off'],
+          'default': 'on'
         }
       }
     },
