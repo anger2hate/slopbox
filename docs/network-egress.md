@@ -119,6 +119,32 @@ can run inference against its allowlisted providers and edit the directory it wa
 given, but cannot exfiltrate that directory, download arbitrary code, or probe the
 host's network.
 
+## Known limits: same-bridge neighbors are outside the guard's reach
+
+`off` only governs traffic the guard **forwards**. Anything the agent can reach on
+its own L2 segment — the `proxy-net` `/29` itself — never crosses FORWARD, so the
+guard cannot see or block it. In practice this means two addresses remain
+visible to a probing agent even with `egress: off`:
+
+- The **bridge gateway** at `.base+1` (e.g. for subnet `10.17.10.176/29`, the host
+  `10.17.10.177`). This is the Docker bridge interface living in the host's (or
+  the Docker VM's) network namespace, so any service *there* that listens on
+  `0.0.0.0` is reachable from the agent.
+- Any other container accidentally attached to the same `proxy-net`.
+
+On macOS (Colima/Docker Desktop), `.base+1` commonly exposes the guest VM's
+`sshd` (e.g. `OpenSSH_9.6p1 Ubuntu` for Colima) on port 22. This is **not a
+practical risk**: the VM is a disposable Linux guest isolated from the macOS host
+by Apple's hypervisor, and the agent holds no SSH key or password for it, so the
+port is enumerable but not exploitable — a scanner sees "SSH open," an attacker
+gets a refused auth. It is also transport-hardened (post-quantum hybrid KEX,
+AEAD ciphers, ed25519), so there is no broken algorithm to leverage.
+
+If you want to silence the enumeration, scope the guest sshd to its management
+interface (e.g. `ListenAddress` in the VM's `sshd_config`) rather than `0.0.0.0`;
+this is a host/VM-side concern and deliberately not managed by slopbox, which
+would otherwise have to reach into the Docker backend's networking to close it.
+
 ## Default and back-compat
 
 `network.egress` defaults to `on` when omitted, so existing boxes (which have no
