@@ -34,13 +34,16 @@ open.
 
 Two paths stay open, because both are the guard doing its trusted job:
 
-1. **The guard itself** — the agent's DNS is still answered by the guard's
-   forwarder, and the guard still publishes the agent's dsh UI.
+1. **The guard itself** — the agent's dsh UI is still published by the guard.
+   The guard's DNS forwarder still answers, but in `off` mode it **refuses**
+   lookups for anything outside the `guard.api_proxy` allowlist, so DNS cannot
+   be used to resolve (or exfiltrate to) arbitrary domains.
 
 2. **`guard.api_proxy` hosts** — the transparent TLS interceptor and credential
    swap continue to work: the agent can still dial the endpoints named under
    `guard.api_proxy:` (e.g. `api.deepinfra.com`) and have its fake `proxy_secret`
-   swapped for the real upstream key. Model calls still succeed.
+   swapped for the real upstream key. Model calls still succeed, and the DNS
+   forwarder still resolves these hostnames.
 
 ```yaml
 network:
@@ -54,12 +57,12 @@ guard:
 
 So `off` is not "the agent goes dark". It is "the agent may talk to **its
 allowlisted model providers** (via the interceptor) and **nothing else**."
-Everything outside `guard.api_proxy` — including bare-IP dials, DNS exfiltration
-to other resolvers, and LAN probing — is cut.
+Everything outside `guard.api_proxy` — including bare-IP dials, DNS resolution
+of arbitrary domains (and DNS exfiltration), and LAN probing — is cut.
 
 ## How it is enforced
 
-`off` is enforced at two cooperating layers in the guard, either of which is
+`off` is enforced at three cooperating layers in the guard, either of which is
 authoritative on its own for the traffic it sees:
 
 1. **`iptables` FORWARD — the hard packet boundary.** Because every outbound
@@ -70,19 +73,28 @@ authoritative on its own for the traffic it sees:
    `-A FORWARD -i <internal-if> -j REJECT` in place of the usual ACCEPT rules,
    dropping **all** forwarded traffic — public internet and RFC1918 LAN alike.
 
-2. **The TLS interceptor — closes the only hole FORWARD can't see.** `80/443`
-   traffic is REDIRECTed into `tls-interceptor.js` *before* it would be forwarded;
-   for allowlisted hosts it re-dials the origin from the guard's own outbound
-   (`guard-egress`), which is the guard's traffic, never forwarded. So in `off`
-   mode the interceptor must also refuse hosts **not** in `guard.api_proxy`
+2. **The TLS interceptor — closes the only TCP port hole FORWARD can't see.**
+   `80/443` traffic is REDIRECTed into `tls-interceptor.js` *before* it would be
+   forwarded; for allowlisted hosts it re-dials the origin from the guard's own
+   outbound (`guard-egress`), which is the guard's traffic, never forwarded. So in
+   `off` mode the interceptor must also refuse hosts **not** in `guard.api_proxy`
    instead of raw-piping them — otherwise a non-allowlisted `80/443` dial would
-   ride out the guard's own egress and slip past the FORWARD REJECT.
+   ride out the guard's own egress and slip past the FORWARD REJECT. (The plain-HTTP
+   80 listener likewise refuses outright in `off` mode instead of 301-redirecting.)
+
+3. **The DNS forwarder — closes the resolution/exfiltration channel.** DNS is
+   `DROP`ed in FORWARD so the agent cannot reach a public resolver directly; the
+   only DNS path is the guard's forwarder. In `off` mode that forwarder REFUSES
+   lookups for any domain not on the `guard.api_proxy` allowlist, so DNS cannot be
+   used to resolve arbitrary hosts or to tunnel data out through queried
+   subdomains.
 
 What stays reachable in `off`:
 
-- **The guard's own listeners** — DNS forwarder, TLS interceptor (80/443), and
-  the UI relay are destinations *on the guard itself* (delivered as `INPUT`, not
-  `FORWARD`), so the terminal FORWARD REJECT does not touch them.
+- **The guard's own listeners** — the TLS interceptor (80/443) and the UI relay
+  are destinations *on the guard itself* (delivered as `INPUT`, not `FORWARD`),
+  so the terminal FORWARD REJECT does not touch them. The DNS forwarder also
+  stays reachable, but refuses non-allowlisted lookups (see above).
 - **`guard.api_proxy` hosts** — interceptor-terminated and re-dialed by the
   guard out `guard-egress`, so they never pass through FORWARD.
 
