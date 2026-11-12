@@ -239,6 +239,16 @@ function servePlainHttp(httpPort) {
         return
       }
       const bare = host.replace(/:\d+$/, '')
+
+      if (egressMode === 'off') {
+        // egress off: refuse plain HTTP outright (no 301 onto TLS, no reachability), matching
+        // the HTTPS path's refusal of non-allowlisted hosts. The 301 would otherwise let an
+        // agent keep talking HTTP through the guard where HTTPS is correctly blocked.
+        log({event: 'http-denied', host: bare, reason: 'egress off, plain HTTP refused'})
+        client.destroy()
+        return
+      }
+
       client.write(
         'HTTP/1.1 301 Moved Permanently\r\n' +
         `Location: https://${bare}/\r\n` +
