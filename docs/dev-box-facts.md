@@ -79,8 +79,10 @@ const box = {
   workspacePath,     // ~/.slopbox/projects/<name>/workspace (mounted at /workspace)
   stateDir,          // ~/.slopbox/projects/<name>/ (alias carried for clarity)
   composeFile,       // the shared docker/compose.yml path
+  composeVolumesFile,// the generated volumes override (~/.slopbox/projects/<name>/compose.volumes.yml)
   service,           // the agent service name ('agent')
   agentPort,         // the agent's internal port (3080)
+  uiHostPort,        // the box's derived loopback UI port (deterministic from path; published on the guard)
   uiPublishService,  // the service that publishes the UI port ('guard')
   subnet,            // this box's unique proxy subnet (10.x.y.z/29)
   guardIp,           // the guard's stable address on that subnet

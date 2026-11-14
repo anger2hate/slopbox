@@ -31,11 +31,7 @@ services:
     dns:
       - ${SLOPBOX_GUARD_IP}
 
-    volumes:
-      - ${SLOPBOX_STATE_DIR}/.dsh:/root/.dsh
-      - ${SLOPBOX_STATE_DIR}/ca/ca.crt:/slopbox-ca.crt:ro
-      - "${SLOPBOX_MOUNT}:${SLOPBOX_WORKDIR}${SLOPBOX_MOUNT_RO}"
-      - ${SLOPBOX_WORKSPACE}:/workspace
+    # The agent's bind mounts are assembled by the runner and written to the generated compose.volumes.yml override (see runner/lib/compose.js): Compose can't expand a single env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live here. The override is merged in via `-f` at up/down/status/clear.
 
     privileged: true
     stdin_open: true
@@ -64,7 +60,7 @@ services:
 
     # The agent's dsh UI publishes here (egress_net leg): Docker can't publish through the internal sandbox_net, so the guard's ui-relay forwards to the agent.
     ports:
-      - "127.0.0.1::3080"
+      - "127.0.0.1:${SLOPBOX_UI_PORT}:3080"
 
     environment:
       # the AES-256-GCM ciphertext of the master credentials (+ resolved services allowlist), plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.

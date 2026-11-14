@@ -1,0 +1,33 @@
+import {describe, expect, it} from 'vitest'
+
+import {agentVolumes, volumesOverride} from '#runner/lib/compose.js'
+
+const dirBox = {
+  mode: 'dir',
+  stateDir: '/store/projects/data-abc12345',
+  mount: '/store/projects/data-abc12345/clone',
+  workdir: '/data',
+  workspacePath: '/store/projects/data-abc12345/workspace'
+}
+
+describe('agentVolumes', () => {
+  it('lists the four agent mounts in compose short syntax', () => {
+    expect(agentVolumes(dirBox)).toEqual([
+      '/store/projects/data-abc12345/.dsh:/root/.dsh',
+      '/store/projects/data-abc12345/ca/ca.crt:/slopbox-ca.crt:ro',
+      '/store/projects/data-abc12345/clone:/data:ro',
+      '/store/projects/data-abc12345/workspace:/workspace'
+    ])
+  })
+
+  it('drops the :ro suffix in repo mode (the clone is writable)', () => {
+    const repoBox = {...dirBox, mode: 'repo'}
+    expect(agentVolumes(repoBox)[2]).toBe('/store/projects/data-abc12345/clone:/data')
+  })
+})
+
+describe('volumesOverride', () => {
+  it('renders a valid override document with the agent volumes array', () => {
+    expect(volumesOverride(dirBox)).toEqual({services: {agent: {volumes: agentVolumes(dirBox)}}})
+  })
+})

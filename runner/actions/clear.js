@@ -14,7 +14,7 @@ export async function clear(scope, {path = '.'} = {}) {
   }
 
   const box = await resolveBox({path})
-  const opts = {file: box.composeFile, project: box.project}
+  const opts = {files: [box.composeFile, box.composeVolumesFile], project: box.project}
 
   if (scope === undefined || scope === 'docker') {
     if (box.isRunning) {

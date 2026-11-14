@@ -6,8 +6,8 @@ import {resolveApiProxy} from '#runner/resolvers/guard.js'
 import {resolveEgress} from '#runner/resolvers/egress.js'
 import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
-import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
-import {configDir, clonePath, configPath, mountPath, workspacePath, stateDir} from '#runner/resolvers/layout.js'
+import {proxySubnet, guardIp, agentIp, uiHostPort} from '#runner/resolvers/network.js'
+import {configDir, clonePath, configPath, mountPath, workspacePath, stateDir, volumesFile} from '#runner/resolvers/layout.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
 /*
@@ -36,7 +36,7 @@ export async function resolveBox({path = '.'} = {}) {
   const apiProxy = await resolveApiProxy(base.path)
   const egress = resolveEgress(config)
 
-  const opts = {file: COMPOSE_FILE, project: base.project}
+  const opts = {file: COMPOSE_FILE, project: base.project, env: {...process.env, SLOPBOX_UI_PORT: String(uiHostPort(base.path))}}
   const running = await isRunning({...opts, service: SERVICE})
   const host = running
     ? await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
@@ -54,9 +54,12 @@ export async function resolveBox({path = '.'} = {}) {
     workspacePath: workspacePath(base.path),
     stateDir: stateDir(base.path),
     composeFile: COMPOSE_FILE,
+    // Generated override carrying the assembled `volumes:` list (see lib/compose.js); passed as a second `-f` so Compose merges it into the base file.
+    composeVolumesFile: volumesFile(base.path),
     // The whole box = the agent + guard containers plus the shared subnet they live on.
     service: SERVICE,
     agentPort: AGENT_PORT,
+    uiHostPort: uiHostPort(base.path),
     uiPublishService: UI_PUBLISH_SERVICE,
     subnet: proxySubnet(base.path),
     guardIp: guardIp(base.path),

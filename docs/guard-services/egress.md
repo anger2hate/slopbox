@@ -68,8 +68,9 @@ out, so it is pulled through the guard and logged as the agent's flows.
   in the entrypoint).
 - Guard gains `cap_add: NET_ADMIN` (for `ip_forward` + FORWARD/NAT rules).
 - The agent's dsh UI is published through the guard: Docker will not publish a
-  port through the `internal` `sandbox_net`, so `127.0.0.1::3080` lives on the
-  guard's `egress_net` leg and `ui-relay.js` relays it to the agent.
+  port through the `internal` `sandbox_net`, so `127.0.0.1:${SLOPBOX_UI_PORT}:3080`
+  (a deterministic, path-derived ephemeral port) lives on the guard's `egress_net`
+  leg and `ui-relay.js` relays it to the agent.
 
 ### Guard image (`docker/guard/`)
 
