@@ -4,7 +4,7 @@
 #
 # The agent's gateway is this guard, so every outbound packet lands here. This script
 # turns the guard into a NAT router:
-#   - FORWARD accept + ESTABLISHED/RELATED reply, MASQUERADE out guard-egress
+#   - FORWARD accept + ESTABLISHED/RELATED reply, MASQUERADE out egress_net
 #   - a destination blocklist (cloud metadata, loopback, link-local, invalid)
 #   - DNS egress DROP'd so the agent cannot bypass the dns-server.js domain logger
 #   - 80/443 REDIRECT'd into tls-interceptor.js (see docs/guard-services/README.md)
@@ -14,10 +14,10 @@
 
 set -eu
 
-# The guard's own address on proxy-net (the agent's gateway).
-GUARD_IP=${GUARD_IP:?GUARD_IP must be set (the guard proxy-net address)}
+# The guard's own address on sandbox_net (the agent's gateway).
+GUARD_IP=${GUARD_IP:?GUARD_IP must be set (the guard sandbox_net address)}
 
-# The guard's other global address (guard-egress); inbound UI-relay/public-port
+# The guard's other global address (egress_net); inbound UI-relay/public-port
 # traffic arrives here. Not strictly required for forwarding, but surfaced for
 # symmetry with the DNS/HTTP listeners and for the optional LAN blocklist.
 GUARD_EGRESS_IP=$(ip -4 -o addr show scope global \
@@ -40,7 +40,7 @@ fi
 }
 
 # Discover interfaces by subnet rather than guessing eth0/eth1. (compose attaches
-# networks in list order — proxy-net first, guard-egress second — but relying on
+# networks in list order — sandbox_net first, egress_net second — but relying on
 # the index is fragile, so match by address instead.) `ip -o` prints the address
 # as `A.B.C.D/24`, so we prefix-match `GUARD_IP` + "/" (the "/" also disambiguates
 # .10 from .100).
@@ -55,8 +55,8 @@ for _ in $(seq 1 30); do
   [ -n "${INTERNAL_IF}" ] && [ -n "${EGRESS_IF}" ] && break
   sleep 0.2
 done
-: "${INTERNAL_IF:?egress: could not find the proxy-net interface}"
-: "${EGRESS_IF:?egress: could not find the guard-egress interface}"
+: "${INTERNAL_IF:?egress: could not find the sandbox_net interface}"
+: "${EGRESS_IF:?egress: could not find the egress_net interface}"
 
 log() {
   echo "egress: $*"
@@ -65,7 +65,7 @@ log() {
 # Egress policy: 'on' (default) = today's default-allow-through-the-guard router; 'off' =
 # the agent may reach only the guard and guard.api_proxy hosts (no internet, no LAN).
 # `off` is a hard boundary sealed in FORWARD — api_proxy hosts ride the TLS interceptor
-# (guard re-dials their origins out guard-egress, so those flows are the guard's own, never
+# (guard re-dials their origins out egress_net, so those flows are the guard's own, never
 # forwarded), and the guard's DNS/80/443/UI listeners are destinations on the guard itself
 # (INPUT, never FORWARD). So a terminal FORWARD REJECT lets only the guard remain reachable.
 EGRESS_MODE=${SLOPBOX_EGRESS:-on}
@@ -84,7 +84,7 @@ if [ "${EGRESS_MODE}" = "off" ]; then
   # Hard boundary: reject EVERYTHING the agent forwards out (all ports, all destinations,
   # including RFC1918/LAN and public IPs). The guard's own listeners (DNS/80/443/UI) are
   # reached as INPUT and stay reachable; api_proxy origins are re-dialed by the guard out
-  # guard-egress, so they stay reachable too. No per-destination allow rules are needed.
+  # egress_net, so they stay reachable too. No per-destination allow rules are needed.
   iptables -A FORWARD -i "${INTERNAL_IF}" -j REJECT
   log "egress=off: terminal FORWARD REJECT installed — agent may reach only the guard (+ api_proxy hosts via the interceptor)"
 else
@@ -94,15 +94,15 @@ else
 fi
 
 # MASQUERADE is necessary, not redundant: the forwarded source is the agent's
-# proxy-net address (10.x.x.x), which is NOT in the guard-egress bridge subnet, so
+# sandbox_net address (10.x.x.x), which is NOT in the egress_net bridge subnet, so
 # the host's own MASQUERADE (matching src 172.x/16) would not rewrite it. The
-# guard rewrites the source to its guard-egress IP, which Docker then MASQs to the
+# guard rewrites the source to its egress_net IP, which Docker then MASQs to the
 # host's public IP. Double-NAT, but that's how a nested bridge is NAT'd end to end.
 iptables -t nat -A POSTROUTING -o "${EGRESS_IF}" -j MASQUERADE
 
 # ---- transparent TLS interception (see docs/guard-services/README.md) ----
 # Divert the agent's 80/443 into the user-space tls-interceptor. Keyed to the
-# *ingress* interface so the guard's own upstream dials (which egress guard-egress)
+# *ingress* interface so the guard's own upstream dials (which egress egress_net)
 # never loop back through the interceptor. REDIRECT rewrites the destination to the
 # guard's loopback but the kernel records the original dst (SO_ORIGINAL_DST), which
 # the interceptor reads to learn where the agent actually wanted to go.

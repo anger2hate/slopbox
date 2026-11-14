@@ -2,7 +2,7 @@
 
 Notes for the settings in [`compose.yml`](compose.yml).
 
-## networks.proxy-net
+## networks.sandbox_net
 
 A per-box **internal** network so the guard has a stable IP the agent can point its
 DNS server at (guard runs the DNS forwarder/logger on `:53`). `internal: true` means
@@ -14,12 +14,12 @@ and passes it as `SLOPBOX_SUBNET`, so multiple boxes can run side by side withou
 Docker failing on an overlapping pool ("invalid pool request: Pool overlaps with
 other one on this address space").
 
-## networks.guard-egress
+## networks.egress_net
 
 A second, **non-internal** bridge attached to the guard only. The guard is trusted
 and must keep its own outbound path: its DNS upstream, the forwarded (MASQUERADEd)
 agent egress, and the model-provider upstream calls all egress over this leg (the
-internal `proxy-net` has no internet route by design).
+internal `sandbox_net` has no internet route by design).
 
 ## services.agent
 
@@ -43,10 +43,10 @@ entry means Docker replaces `/etc/resolv.conf` outright, so every query the agen
 makes is observed by the guard's DNS forwarder. The address is the guard's per-box
 IP (`SLOPBOX_GUARD_IP`), derived from the box subnet.
 
-### networks.proxy-net (static IP + pinned route)
+### networks.sandbox_net (static IP + pinned route)
 
 The agent is assigned a static IP (`SLOPBOX_AGENT_IP`, the `.2` host of the box
-subnet). Because `proxy-net` is `internal`, the bridge has no NAT route out, and
+subnet). Because `sandbox_net` is `internal`, the bridge has no NAT route out, and
 `entrypoint.sh` pins the agent's default route to the guard (`ip route replace
 default via ${SLOPBOX_GUARD_IP}`), so every connection the agent dials is sent to
 the guard. Together these close the direct-internet hole: the only way out is
@@ -65,15 +65,15 @@ The guard is also the **egress chokepoint** (router/NAT mode, see
 [`../docs/guard-services/egress.md`](../docs/guard-services/egress.md)): it holds `cap_add:
 NET_ADMIN` so its `egress.sh` startup script can enable `ip_forward` and install
 FORWARD + MASQUERADE rules. The guard forwards the agent's transit traffic out of
-`guard-egress` while NATing its source; a FORWARD REJECT blocklist keeps the
+`egress_net` while NATing its source; a FORWARD REJECT blocklist keeps the
 untrusted agent away from cloud metadata/link-local/loopback, and DNS is dropped
 so the agent cannot bypass the guard's DNS forwarder. Flow records stream from
 `conntrack -E` into `conn.log` (via `egress-log.sh`).
 
 The guard also **publishes the agent's dsh UI** to the host (`ports:
-127.0.0.1::3080`). Docker will not publish ports through the internal `proxy-net`,
-so the UI port lives on the guard's `guard-egress` leg, and
-[`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `proxy-net`.
+127.0.0.1::3080`). Docker will not publish ports through the internal `sandbox_net`,
+so the UI port lives on the guard's `egress_net` leg, and
+[`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `sandbox_net`.
 This inbound (locally delivered) UI traffic is never matched by the FORWARD rules,
 so it is not NATed or logged as egress.
 

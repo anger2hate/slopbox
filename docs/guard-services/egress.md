@@ -12,7 +12,7 @@ The guard is a Layer-3 NAT router for the agent's traffic, plus a DNS forwarder
 path — kernel forwarding handles all IP traffic (TCP, UDP, ICMP).
 
 ```
-                     proxy-net (internal)          guard-egress
+                     sandbox_net (internal)          egress_net
 agent ──────┐
             │  default route → guard (.10)
             ▼
@@ -25,9 +25,9 @@ guard dns-server.js (forwarder)
 ```
 
 - The agent's default route is pinned to the guard (set in `agent/entrypoint.sh`);
-  `proxy-net` is `internal`, so the agent has no direct route out.
+  `sandbox_net` is `internal`, so the agent has no direct route out.
 - The guard enables `ip_forward`, accepts transit traffic in FORWARD, and
-  MASQUERADEs it out `guard-egress` — like a home router NATing a LAN.
+  MASQUERADEs it out `egress_net` — like a home router NATing a LAN.
 - A destination **blocklist** (FORWARD REJECT rules) keeps the agent away from
   cloud metadata / link-local / loopback.
 - DNS is **dropped** in FORWARD so the agent cannot resolve via a public resolver
@@ -63,19 +63,19 @@ out, so it is pulled through the guard and logged as the agent's flows.
 
 ### `docker/compose.yml`
 
-- `proxy-net` is `internal`; the agent gets a static IP and its default route
+- `sandbox_net` is `internal`; the agent gets a static IP and its default route
   pinned to the guard (no per-service `gateway` key exists, so the route is set
   in the entrypoint).
 - Guard gains `cap_add: NET_ADMIN` (for `ip_forward` + FORWARD/NAT rules).
 - The agent's dsh UI is published through the guard: Docker will not publish a
-  port through the `internal` `proxy-net`, so `127.0.0.1::3080` lives on the
-  guard's `guard-egress` leg and `ui-relay.js` relays it to the agent.
+  port through the `internal` `sandbox_net`, so `127.0.0.1::3080` lives on the
+  guard's `egress_net` leg and `ui-relay.js` relays it to the agent.
 
 ### Guard image (`docker/guard/`)
 
 - `Dockerfile`: install `iptables` + `iproute2` + `conntrack`.
 - `egress.sh` (entrypoint): enables `ip_forward`, installs the FORWARD blocklist +
-  DNS-drop + ACCEPT rules, MASQUERADEs out `guard-egress`, and starts the flow
+  DNS-drop + ACCEPT rules, MASQUERADEs out `egress_net`, and starts the flow
   logger.
 - `egress-log.sh` + `egress-log.js`: stream `conntrack -E` NEW flows into `conn.log`.
 - `dns-server.js`: the forwarder (real answers, logged); never loops to itself

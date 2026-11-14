@@ -1,6 +1,6 @@
 /*
  * Raw TCP relay exposing the agent's dsh UI (HTTP + websocket) to the host. The agent is on
- * the internal `proxy-net` (no host port publish), so the guard publishes the port and pipes
+ * the internal `sandbox_net` (no host port publish), so the guard publishes the port and pipes
  * bytes to the agent. See docs/guard-services/egress.md.
  */
 

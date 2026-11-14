@@ -1,13 +1,13 @@
 networks:
-  # proxy-net is internal (no bridge-NAT default route to host/internet): the agent's only path out is its pinned gateway (the guard). See docs/guard-services/egress.md.
-  proxy-net:
+  # sandbox_net is internal (no bridge-NAT default route to host/internet): the agent's only path out is its pinned gateway (the guard). See docs/guard-services/egress.md.
+  sandbox_net:
     internal: true
     ipam:
       config:
         - subnet: ${SLOPBOX_SUBNET}
 
-  # guard-egress: the guard is trusted and keeps its own outbound path (DNS upstream, forwarded agent egress, model-provider calls) over this normal NAT'd bridge, guard-only.
-  guard-egress:
+  # egress_net: the guard is trusted and keeps its own outbound path (DNS upstream, forwarded agent egress, model-provider calls) over this normal NAT'd bridge, guard-only.
+  egress_net:
     driver: bridge
 
 services:
@@ -18,12 +18,12 @@ services:
         WORKDIR: ${SLOPBOX_WORKDIR}
 
     networks:
-      # A static IP lets entrypoint.sh pin the default route to the guard (see docker/agent/entrypoint.sh). proxy-net is internal, so the bridge's own .1 default route is a dead end anyway.
-      proxy-net:
+      # A static IP lets entrypoint.sh pin the default route to the guard (see docker/agent/entrypoint.sh). sandbox_net is internal, so the bridge's own .1 default route is a dead end anyway.
+      sandbox_net:
         ipv4_address: ${SLOPBOX_AGENT_IP}
 
     environment:
-      # the guard's proxy-net address, the agent's enforced default gateway (see docker/agent/entrypoint.sh)
+      # the guard's sandbox_net address, the agent's enforced default gateway (see docker/agent/entrypoint.sh)
       SLOPBOX_GUARD_IP: ${SLOPBOX_GUARD_IP}
       # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/entrypoint.sh)
       SLOPBOX_CA_CERT: /slopbox-ca.crt
@@ -49,9 +49,9 @@ services:
       context: ./guard/.
 
     networks:
-      proxy-net:
+      sandbox_net:
         ipv4_address: ${SLOPBOX_GUARD_IP}
-      guard-egress: {}
+      egress_net: {}
 
     # NET_ADMIN lets the guard install the FORWARD/NAT rules that route the agent's egress.
     cap_add:
@@ -61,7 +61,7 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1
 
-    # The agent's dsh UI publishes here (guard-egress leg): Docker can't publish through the internal proxy-net, so the guard's ui-relay forwards to the agent.
+    # The agent's dsh UI publishes here (egress_net leg): Docker can't publish through the internal sandbox_net, so the guard's ui-relay forwards to the agent.
     ports:
       - "127.0.0.1::3080"
 
@@ -72,7 +72,7 @@ services:
       # The box's internal CA is NOT secret: mounted read-only below (plaintext on the host); the guard reads key+cert here to mint per-SNI leaf certs.
       CA_DIR: /usr/local/guard/ca
       GUARD_LOG_DIR: /usr/local/guard/logs
-      # the guard's own proxy-net IP, used by egress.sh to discover its internal interface
+      # the guard's own sandbox_net IP, used by egress.sh to discover its internal interface
       GUARD_IP: ${SLOPBOX_GUARD_IP}
       # network egress policy (on | off); off blocks all agent egress except the guard and guard.api_proxy hosts (see docs/network-egress.md)
       SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}

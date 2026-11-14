@@ -164,7 +164,7 @@ function serveTls(tlsPort) {
     }
 
     if (egressMode === 'off') {
-      // egress off + not allowlisted: no raw pipe. In off mode the raw-pipe fallback would otherwise have the guard re-dial the origin out guard-egress (not subject to FORWARD), leaking egress for hosts the agent must not reach. Refuse.
+      // egress off + not allowlisted: no raw pipe. In off mode the raw-pipe fallback would otherwise have the guard re-dial the origin out egress_net (not subject to FORWARD), leaking egress for hosts the agent must not reach. Refuse.
       log({event: 'tls-denied', host: upstreamHost, reason: 'egress off, not allowlisted'})
       client.destroy()
       return

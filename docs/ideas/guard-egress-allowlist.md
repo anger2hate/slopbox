@@ -87,7 +87,7 @@ FORWARD chain is already the correct, single chokepoint.
 - In `allowlist` mode, add a terminal `REJECT` after the `allow` rules so anything
   not explicitly allowed is dropped.
 - **Guard-exempt paths must never be re-diverted or blocked:** the guard's own
-  upstream dials egress `guard-egress`, not proxy-net, so scoping rules to
+  upstream dials egress `egress_net`, not sandbox_net, so scoping rules to
   `-i ${INTERNAL_IF}` (as today) keeps the guard's own outbound clear. DNS to
   `dns-server.js` and the 80/443 REDIRECT into the interceptor must be exempted
   from the egress REJECT as well.

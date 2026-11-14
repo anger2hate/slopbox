@@ -13,7 +13,7 @@ set -eu
 mount -o remount,rw /sys/fs/cgroup 2>/dev/null || true
 
 # Enforce the guard as the sole default gateway. Best-effort: a missing `ip` or
-# an already-correct route must not stop the container. (proxy-net is internal,
+# an already-correct route must not stop the container. (sandbox_net is internal,
 # so the bridge's own .1 gateway is a dead end anyway — this route is what makes
 # the guard the real exit.)
 if [ -n "${SLOPBOX_GUARD_IP:-}" ]; then

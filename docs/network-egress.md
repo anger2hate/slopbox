@@ -67,7 +67,7 @@ authoritative on its own for the traffic it sees:
 
 1. **`iptables` FORWARD — the hard packet boundary.** Because every outbound
    packet from the agent crosses FORWARD (the agent's default route is pinned to
-   the guard, and `proxy-net` is `internal` with no route of its own), a terminal
+   the guard, and `sandbox_net` is `internal` with no route of its own), a terminal
    REJECT in FORWARD cannot be bypassed by dialing an IP directly, resolving out
    of band, or hardcoding a host→IP map. In `off` mode `egress.sh` installs
    `-A FORWARD -i <internal-if> -j REJECT` in place of the usual ACCEPT rules,
@@ -76,7 +76,7 @@ authoritative on its own for the traffic it sees:
 2. **The TLS interceptor — closes the only TCP port hole FORWARD can't see.**
    `80/443` traffic is REDIRECTed into `tls-interceptor.js` *before* it would be
    forwarded; for allowlisted hosts it re-dials the origin from the guard's own
-   outbound (`guard-egress`), which is the guard's traffic, never forwarded. So in
+   outbound (`egress_net`), which is the guard's traffic, never forwarded. So in
    `off` mode the interceptor must also refuse hosts **not** in `guard.api_proxy`
    instead of raw-piping them — otherwise a non-allowlisted `80/443` dial would
    ride out the guard's own egress and slip past the FORWARD REJECT. (The plain-HTTP
@@ -96,7 +96,7 @@ What stays reachable in `off`:
   so the terminal FORWARD REJECT does not touch them. The DNS forwarder also
   stays reachable, but refuses non-allowlisted lookups (see above).
 - **`guard.api_proxy` hosts** — interceptor-terminated and re-dialed by the
-  guard out `guard-egress`, so they never pass through FORWARD.
+  guard out `egress_net`, so they never pass through FORWARD.
 
 The combined result: the agent can dial its allowlisted providers and the guard,
 and every other destination is unreachable — whether it is reached by hostname,
@@ -122,7 +122,7 @@ host's network.
 ## Known limits: same-bridge neighbors are outside the guard's reach
 
 `off` only governs traffic the guard **forwards**. Anything the agent can reach on
-its own L2 segment — the `proxy-net` `/29` itself — never crosses FORWARD, so the
+its own L2 segment — the `sandbox_net` `/29` itself — never crosses FORWARD, so the
 guard cannot see or block it. In practice this means two addresses remain
 visible to a probing agent even with `egress: off`:
 
@@ -130,7 +130,7 @@ visible to a probing agent even with `egress: off`:
   `10.17.10.177`). This is the Docker bridge interface living in the host's (or
   the Docker VM's) network namespace, so any service *there* that listens on
   `0.0.0.0` is reachable from the agent.
-- Any other container accidentally attached to the same `proxy-net`.
+- Any other container accidentally attached to the same `sandbox_net`.
 
 On macOS (Colima/Docker Desktop), `.base+1` commonly exposes the guest VM's
 `sshd` (e.g. `OpenSSH_9.6p1 Ubuntu` for Colima) on port 22. This is **not a
