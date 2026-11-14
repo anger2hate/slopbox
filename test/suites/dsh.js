@@ -3,7 +3,7 @@ import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {createDecipheriv} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {parse, stringify} from 'yaml'
 
@@ -11,6 +11,7 @@ import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent
 import {sealBoxSecrets} from '#runner/actions/up.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
+import {configPath, stateDir} from '#runner/resolvers/layout.js'
 
 // Stub the runtime docker seam so resolveBox reports clean facts without touching the host.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
@@ -188,6 +189,17 @@ describe('seedDshHome', () => {
 })
 
 describe('sealBoxSecrets', () => {
+  // Point the canonical store at a temp dir so resolveBox/seal never write into $HOME.
+  let store
+  beforeEach(async () => {
+    store = await mkdtemp(join(tmpdir(), 'slopbox-dsh-store-'))
+    process.env.SLOPBOX_STORE = store
+  })
+  afterEach(async () => {
+    delete process.env.SLOPBOX_STORE
+    await rm(store, {recursive: true, force: true})
+  })
+
   it('seals the master credentials and returns them decoded', async () => {
     const box = await tempDir()
     const master = await tempDir()
@@ -207,8 +219,8 @@ describe('sealBoxSecrets', () => {
       expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
 
       // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
-      expect(await readFile(join(box, '.slopbox', 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
-      expect(statSync(join(box, '.slopbox', 'secrets.key')).mode & 0o777).toBe(0o600)
+      expect(await readFile(join(stateDir(box), 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
+      expect(statSync(join(stateDir(box), 'secrets.key')).mode & 0o777).toBe(0o600)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -268,8 +280,8 @@ describe('sealBoxSecrets', () => {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
       // config.yml declaring the deepinfra service, pointing at a credential file in the box.
-      await mkdir(join(box, '.slopbox'), {recursive: true})
-      await writeFile(join(box, '.slopbox', 'config.yml'), stringify({guard: {api_proxy: {
+      await mkdir(join(configPath(box), '..'), {recursive: true})
+      await writeFile(configPath(box), stringify({guard: {api_proxy: {
         deepinfra: {
           endpoint: 'https://api.deepinfra.com',
           credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},

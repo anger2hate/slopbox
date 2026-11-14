@@ -2,11 +2,12 @@ import {existsSync} from 'node:fs'
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {status} from '#runner/actions/status.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
+import {configPath, clonePath} from '#runner/resolvers/layout.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -18,6 +19,17 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
     isRunning: vi.fn(async () => false),
     hostPort: vi.fn(async () => null)
   }
+})
+
+// Point the canonical store at a temp dir so resolution never writes into the real $HOME.
+let store
+beforeEach(async () => {
+  store = await mkdtemp(join(tmpdir(), 'slopbox-status-store-'))
+  process.env.SLOPBOX_STORE = store
+})
+afterEach(async () => {
+  delete process.env.SLOPBOX_STORE
+  await rm(store, {recursive: true, force: true})
 })
 
 async function tempBox() {
@@ -52,7 +64,7 @@ describe('status', () => {
       expect(out).toContain('(not written yet)')
       expect(out).toContain('Status  stopped')
       // status is read-only — no config.yml materializes.
-      expect(existsSync(join(dir, '.slopbox'))).toBe(false)
+      expect(existsSync(configPath(dir))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -60,16 +72,16 @@ describe('status', () => {
 
   it('reports mode, mount, and config from config.yml', async () => {
     const dir = await tempBox()
-    await mkdir(join(dir, '.slopbox'), {recursive: true})
-    await writeFile(join(dir, '.slopbox', 'config.yml'), 'mode: repo\n')
+    await mkdir(join(configPath(dir), '..'), {recursive: true})
+    await writeFile(configPath(dir), 'mode: repo\n')
 
     try {
       await status({path: dir})
 
       const out = lines.join('\n')
       expect(out).toContain('Mode    repo')
-      expect(out).toContain(`Mount   ${join(dir, '.slopbox', 'agent-repo')}`)
-      expect(out).toContain(join(dir, '.slopbox', 'config.yml'))
+      expect(out).toContain(`Mount   ${clonePath(dir)}`)
+      expect(out).toContain(configPath(dir))
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -7,7 +7,7 @@ import {resolveEgress} from '#runner/resolvers/egress.js'
 import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
-import {configDir, clonePath, configPath, mountPath} from '#runner/resolvers/layout.js'
+import {configDir, clonePath, configPath, mountPath, workspacePath, stateDir} from '#runner/resolvers/layout.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
 /*
@@ -51,6 +51,8 @@ export async function resolveBox({path = '.'} = {}) {
     configPath: configFile,
     configDir: configDir(base.path),
     clonePath: cloneDir,
+    workspacePath: workspacePath(base.path),
+    stateDir: stateDir(base.path),
     composeFile: COMPOSE_FILE,
     // The whole box = the agent + guard containers plus the shared subnet they live on.
     service: SERVICE,

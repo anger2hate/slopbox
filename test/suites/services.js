@@ -1,18 +1,30 @@
 import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {describe, expect, it} from 'vitest'
+import {beforeEach, afterEach, describe, expect, it} from 'vitest'
 import {stringify} from 'yaml'
 
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
+import {configPath} from '#runner/resolvers/layout.js'
+
+// Point the canonical store at a temp dir so config reads never touch the real $HOME.
+let store
+beforeEach(async () => {
+  store = await mkdtemp(join(tmpdir(), 'slopbox-services-store-'))
+  process.env.SLOPBOX_STORE = store
+})
+afterEach(async () => {
+  delete process.env.SLOPBOX_STORE
+  await rm(store, {recursive: true, force: true})
+})
 
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), 'slopbox-services-'))
 }
 
 async function writeConfig(box, services) {
-  await mkdir(join(box, '.slopbox'), {recursive: true})
-  await writeFile(join(box, '.slopbox', 'config.yml'), stringify({guard: {api_proxy: services}}))
+  await mkdir(join(configPath(box), '..'), {recursive: true})
+  await writeFile(configPath(box), stringify({guard: {api_proxy: services}}))
 }
 
 // Writes the exact example deepinfra service and its credential file into a temp box.
@@ -54,8 +66,8 @@ describe('resolveApiProxy', () => {
   it('returns [] when config.yml has no api_proxy table', async () => {
     const box = await tempDir()
     try {
-      await mkdir(join(box, '.slopbox'), {recursive: true})
-      await writeFile(join(box, '.slopbox', 'config.yml'), 'mode: dir\n')
+      await mkdir(join(configPath(box), '..'), {recursive: true})
+      await writeFile(configPath(box), 'mode: dir\n')
       expect(await resolveApiProxy(box)).toEqual([])
     } finally {
       await rm(box, {recursive: true, force: true})
