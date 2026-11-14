@@ -238,3 +238,25 @@ Recorded so the refactor stays a pure rename/move and doesn't creep:
   consider a `relays/` or renaming `services/` → `listeners/`. Not now.
 - Whether `bin/entrypoint.sh` should own the interface-discovery helpers in a
   sourced `bin/lib/` so the entrypoint shrinks. Not now.
+
+## Implemented, plus lint/test fallout already handled
+
+Executed on branch `refactor/guard-folders`. Alongside the moves, three
+non-obvious things had to change to keep `npm run lint` and `npm test` green:
+
+- The two guard test suites import the moved modules as
+  `#guard/services/dns-server.js` and `#guard/services/tls-interceptor.js`.
+- `eslint/boundaries.js`: `cli` moved from a folder element (`bin`) to a file
+  category (`bin/slopbox.js`), because the new `docker/guard/bin/` would
+  otherwise have been classified as the CLI layer. (`bin/slopbox.js` is the only
+  top-level `bin/` file.)
+- `eslint/exceptions.js`: the `no-console: off` allowlist paths were updated to
+  the new locations (`docker/guard/services/dns-server.js`,
+  `docker/guard/util/logger.js`), and `no-restricted-imports` is now off for
+  `docker/guard/**/*.js` so the guard's cross-folder `../` imports are allowed.
+  (The guard is a nested standalone package whose internal imports are relative;
+  the repo-wide `no ../` rule was only ever satisfiable because the guard was
+  previously flat.)
+
+`npm run lint` (eslint --fix + duplicate-keys) is clean, and `npm test` passes
+all 108 tests across 16 suites.
