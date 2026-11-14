@@ -8,6 +8,7 @@ import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
+import {writeVolumesOverride} from '#runner/lib/compose.js'
 import {err, out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
@@ -35,6 +36,9 @@ export async function up({path = '.', logs = false} = {}) {
   // 7. Ensure the writable workspace (always present; the dir-mode agent's output location).
   await state.ensureWorkspace(box)
 
+  // 8. Render the agent's assembled `volumes:` list to a generated override (Compose can't expand a single env var into a list, so the runner writes the concrete mounts here).
+  await writeVolumesOverride(box)
+
   // Log pre build info.
   outPreBuildInfo(box)
 
@@ -44,13 +48,12 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_PATH: box.path,
     SLOPBOX_STATE_DIR: box.stateDir,
     SLOPBOX_MODE: box.mode,
-    SLOPBOX_MOUNT: box.mount,
-    SLOPBOX_MOUNT_RO: box.mode === 'dir' ? ':ro' : '',
+    // SLOPBOX_WORKDIR still feeds build.args.WORKDIR in compose.yml; the mounts themselves are now assembled into the generated volumes override (see lib/compose.js).
     SLOPBOX_WORKDIR: box.workdir,
-    SLOPBOX_WORKSPACE: box.workspacePath,
     SLOPBOX_SUBNET: box.subnet,
     SLOPBOX_GUARD_IP: box.guardIp,
     SLOPBOX_AGENT_IP: box.agentIp,
+    SLOPBOX_UI_PORT: String(box.uiHostPort),
     /* Network egress policy (on | off): NOT secret, so it ships as a plain env var the
        guard's egress.sh + interceptor read, rather than inside SECRETS_ENCRYPTED. */
     SLOPBOX_EGRESS: box.egress,
@@ -62,7 +65,12 @@ export async function up({path = '.', logs = false} = {}) {
   }
 
   // Docker options
-  const opts = {file: box.composeFile, env, project: box.project}
+  const opts = {
+    file: box.composeFile,
+    files: [box.composeFile, box.composeVolumesFile],
+    env,
+    project: box.project
+  }
 
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
@@ -123,13 +131,17 @@ function outPreBuildInfo(box) {
 // Print the reason the agent port was never published, plus the command to diagnose it.
 function errNoAgentPort(box) {
   err(`up: the container is up but port ${box.agentPort} is not published.`)
-  err(`    check: docker compose -f ${box.composeFile} -p ${box.project} ps && docker compose -f ${box.composeFile} -p ${box.project} logs ${box.service}`)
+  err(`    check: ${composePrefix(box)} ps && ${composePrefix(box)} logs ${box.service}`)
+}
+
+// Full compose `-f base -f override -p <project>` prefix, so hints work when pasted from any directory.
+function composePrefix(box) {
+  return `docker compose -f ${box.composeFile} -f ${box.composeVolumesFile} -p ${box.project}`
 }
 
 // Print the agent UI URL and hints for tailing/stopping the stack.
 function outUrlSection(host, token, box) {
-  // Full compose prefix for hints, so they work when pasted from any directory.
-  const compose = `docker compose -f ${box.composeFile} -p ${box.project}`
+  const compose = composePrefix(box)
   if (token) {
     out(`  agent UI : http://${host}/?token=${token}`)
   } else {

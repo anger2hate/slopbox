@@ -38,6 +38,8 @@ export const CONFIG_FILE = 'config.yml'
 export const CLONE_DIR = 'clone'
 // The writable workspace directory name within the state dir (mounted at /workspace; the dir-mode agent's output location, but always present as writable scratch).
 export const WORKSPACE_DIR = 'workspace'
+// The generated compose override that carries the agent's fully-assembled `volumes:` list (written once per `up`, so the checked-in compose.yml never splices mount specs across env vars).
+export const VOLUMES_FILE = 'compose.volumes.yml'
 
 // The single host-level root all box state nests under. Defaults to `~/.slopbox` (the directory the colima/Docker-Desktop file-share must be shrunk to); `SLOPBOX_STORE` overrides it for tests and for users who want the store elsewhere. Evaluated lazily so callers/tests can set the env var after import.
 export function storeRoot() {
@@ -74,6 +76,11 @@ export function clonePath(box) {
 // <box>/.slopbox/workspace — accepts a raw path string (the box root path). Writable scratch / dir-mode output.
 export function workspacePath(box) {
   return join(stateDir(box), WORKSPACE_DIR)
+}
+
+// <box>/.slopbox/compose.volumes.yml — the generated override carrying the agent's assembled volumes (written by `up`).
+export function volumesFile(box) {
+  return join(stateDir(box), VOLUMES_FILE)
 }
 
 // The host path mounted at the agent's workdir. Repo mode mounts the clone; dir mode mounts the synced (read-only) clone. This is the *only* place the mode→mount decision lives, so `box.mount` and the compose bind source can both derive from it without drifting.

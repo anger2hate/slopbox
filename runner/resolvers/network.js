@@ -9,6 +9,23 @@ export function proxySubnet(box) {
   return `10.${byte2}.${byte3}.${byte4}/29`
 }
 
+/* The Linux ephemeral port range Docker picks from for unassigned host ports
+ * (see /proc/sys/net/ipv4/ip_local_port_range, 32768..60999 by default). We derive
+ * the box's loopback UI port deterministically from the box path so each session lands
+ * on a *stable* port, fixing the stale-cookie buildup a fresh random port caused
+ * (browsers key cookies by host, not port, so a new high port each session replayed
+ * old 127.0.0.1 cookies until the header overflowed into 403s). */
+const EPHEMERAL_MIN = 32768
+const EPHEMERAL_MAX = 60999
+const EPHEMERAL_SPAN = EPHEMERAL_MAX - EPHEMERAL_MIN + 1 // 28232
+
+export function uiHostPort(box) {
+  // Domain-separated so the port is independent of the subnet (same box, different salting).
+  const digest = createHash('sha256').update(`ui-port:${box}`).digest('hex')
+  const int = BigInt(`0x${digest}`)
+  return EPHEMERAL_MIN + parseInt(int % BigInt(EPHEMERAL_SPAN))
+}
+
 const regex = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})/
 
 export function guardIp(box) {

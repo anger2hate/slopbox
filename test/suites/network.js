@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
+import {proxySubnet, guardIp, agentIp, uiHostPort} from '#runner/resolvers/network.js'
 
 // Splits "10.a.b.c/29" into its numeric octets and the prefix length.
 function parse(subnet) {
@@ -44,6 +44,26 @@ describe('proxySubnet', () => {
       seen.add(proxySubnet(`/box-${i}`))
     }
     expect(seen.size).toBe(50)
+  })
+})
+
+describe('uiHostPort', () => {
+  it('is deterministic for the same box path', () => {
+    expect(uiHostPort('/data')).toBe(uiHostPort('/data'))
+  })
+
+  it('derives ports inside the Linux ephemeral range', () => {
+    for (const box of ['/data', '/home/u/repo', '/var/lib/box', '/tmp/x', '/srv/www']) {
+      const port = uiHostPort(box)
+      expect(Number.isInteger(port)).toBe(true)
+      expect(port).toBeGreaterThanOrEqual(32768)
+      expect(port).toBeLessThanOrEqual(60999)
+    }
+  })
+
+  it('keeps the port independent of the subnet-derived values', () => {
+    // uiHostPort is salted separately, so it does not leak the subnet's digest slices.
+    expect(String(uiHostPort('/data'))).not.toBe(String(parse(proxySubnet('/data'))[1]))
   })
 })
 

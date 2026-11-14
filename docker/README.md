@@ -26,7 +26,9 @@ internal `sandbox_net` has no internet route by design).
 ### build.args.WORKDIR
 
 The box's own directory name, baked into the image's `WORKDIR`
-(see `docker/agent/Dockerfile`) and used as the mount target below.
+(see `docker/agent/Dockerfile`) and used as the mount target for the box
+clone (see `runner/lib/compose.js`, which assembles the agent `volumes:` into a
+generated override).
 
 ### environment.SLOPBOX_CA_CERT (+ ca.crt mount)
 
@@ -71,9 +73,11 @@ so the agent cannot bypass the guard's DNS forwarder. Flow records stream from
 `conntrack -E` into `conn.log` (via `egress-log.sh`).
 
 The guard also **publishes the agent's dsh UI** to the host (`ports:
-127.0.0.1::3080`). Docker will not publish ports through the internal `sandbox_net`,
-so the UI port lives on the guard's `egress_net` leg, and
-[`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `sandbox_net`.
+127.0.0.1:${SLOPBOX_UI_PORT}:3080`, a deterministic ephemeral-range port derived from the
+box path — the same derivation style as the subnet, so a box always lands on a stable
+loopback port instead of a fresh random one each session). Docker will not publish ports
+through the internal `sandbox_net`, so the UI port lives on the guard's `egress_net` leg,
+and [`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `sandbox_net`.
 This inbound (locally delivered) UI traffic is never matched by the FORWARD rules,
 so it is not NATed or logged as egress.
 
