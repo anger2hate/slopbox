@@ -149,8 +149,7 @@ export function startDnsServer({allowlist = [], egressMode = 'on'} = {}) {
       response.header.ra = 1
 
       if (egressMode === 'off' && !isAllowedDomain(domain, allowlist)) {
-        // egress off + not allowlisted: refuse the lookup instead of forwarding it to a public
-        // resolver. This closes the DNS channel for arbitrary resolution and exfiltration.
+        // egress off + not allowlisted: refuse the lookup instead of forwarding it to a public resolver. This closes the DNS channel for arbitrary resolution and exfiltration.
         response.header.rcode = dns2.Packet.RCODE.REFUSED
         log({event: 'dns-refused', domain, qtype: qtypeName, client: rinfo.address, reason: 'egress off, not allowlisted'})
         return send(response)

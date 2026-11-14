@@ -31,10 +31,7 @@ services:
     dns:
       - ${SLOPBOX_GUARD_IP}
 
-    # The agent's bind mounts are assembled by the runner and written to the generated
-    # compose.volumes.yml override (see runner/lib/compose.js): Compose can't expand a single
-    # env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live
-    # here. The override is merged in via `-f` at up/down/status/clear.
+    # The agent's bind mounts are assembled by the runner and written to the generated compose.volumes.yml override (see runner/lib/compose.js): Compose can't expand a single env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live here. The override is merged in via `-f` at up/down/status/clear.
 
     privileged: true
     stdin_open: true
