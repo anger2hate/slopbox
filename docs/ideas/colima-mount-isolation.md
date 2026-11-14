@@ -66,9 +66,6 @@ No state scatters into `~/Code/<project>/.slopbox/` anymore.
       secrets.key               # one-time AES key, owner-only (moved)
 ```
 
-There is **no `mounts/` subdirectory.** `clone/` sits directly under
-`<projectName>/`, the agent's work area is the box root itself.
-
 `<projectName>` is the **existing** `projectName(path)` from
 `runner/resolvers/name.js` — the lowercased basename slug plus the 8-hex
 `sha256` digest. This reuses the deterministic, collision-resistant identity the
@@ -250,13 +247,3 @@ ln -s ~/.slopbox/projects/<projectName> .slopbox
 1. **Colima reconfig.** Shrinking the share to `~/.slopbox` is a user-side step
    (colima/Docker Desktop config), not slopbox code. Document the exact setup in
    a `docs/colima.md` alongside this.
-2. **`~/.slopbox` vs `~/Code` for `list`/`clear`.** Once state is canonical in
-   the store, should `list` enumerate the store (walk `~/.slopbox/projects/`)
-   rather than deriving from compose projects? Probably yes; that's the moment
-   `clear`'s "one path → one box" story gets its authoritative registry.
-
-Resolved: dir mode uses a plain one-way full copy (no `git`, no incremental sync
-for now); read-only input mount; the `mounts/` subdirectory is dropped in favor
-of `clone/` sitting directly under `<projectName>/`; dir mode adds a writable
-`workspace/` (dir-only) that persists across `up` while `clone/` resets, mounted
-at `/workspace` in the agent.
