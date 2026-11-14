@@ -1,8 +1,6 @@
 import {createHash} from 'node:crypto'
 import {basename} from 'node:path'
 
-import {repoClonePath} from '#runner/resolvers/paths.js'
-
 // Every box's compose project name starts with this prefix (see projectName).
 const PROJECT_PREFIX = 'slopbox_'
 
@@ -29,9 +27,4 @@ export function projectName(box) {
 // The container WORKDIR: the box's directory name, rooted at /.
 export function containerWorkdir(box) {
   return `/${basename(box) || 'slopbox'}`
-}
-
-// The host path mounted at containerWorkdir(box): the box in dir mode, the clone in repo mode.
-export function mountSource(box, mode) {
-  return mode === 'repo' ? repoClonePath(box) : box
 }

@@ -5,7 +5,7 @@ import {dirname, extname, isAbsolute, join} from 'node:path'
 
 import {readConfig} from '#runner/lib/config.js'
 import {readYaml} from '#runner/util/yaml.js'
-import {configPath} from '#runner/resolvers/paths.js'
+import {configPath} from '#runner/resolvers/layout.js'
 
 /*
  * Resolves the box's `config.yml` `guard.api_proxy:` table into the normalized table the

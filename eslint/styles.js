@@ -4,6 +4,7 @@ import stylistic from '@stylistic/eslint-plugin'
 import nodePlugin from 'eslint-plugin-n'
 
 import noMultilineLineComments from '#eslint/rules/no-multiline-line-comments.js'
+import noCycles from '#eslint/rules/no-cycles.js'
 
 export default {
   files: ['**/*.js'],
@@ -13,7 +14,8 @@ export default {
     'n': nodePlugin,
     'slopbox': {
       rules: {
-        'no-multiline-line-comments': noMultilineLineComments
+        'no-multiline-line-comments': noMultilineLineComments,
+        'no-cycles': noCycles
       }
     }
   },
@@ -59,6 +61,9 @@ export default {
 
     // Custom: multi-line `//` comments must be consolidated to one line
     'slopbox/no-multiline-line-comments': 'warn',
+
+    // Custom: forbid import cycles between project files
+    'slopbox/no-cycles': 'error',
 
     // Logic & code quality overrides
     'one-var': 0,

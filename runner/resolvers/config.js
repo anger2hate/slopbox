@@ -1,7 +1,7 @@
 import types from '#runner/types/index.js'
 
 import {readConfig} from '#runner/lib/config.js'
-import {configPath} from '#runner/resolvers/paths.js'
+import {configPath} from '#runner/resolvers/layout.js'
 
 const {check} = types.use('config')
 

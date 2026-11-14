@@ -9,8 +9,8 @@ import {
   detectMode,
   resolveMode
 } from '#runner/resolvers/mode.js'
-import {repoClonePath} from '#runner/resolvers/paths.js'
-import {mountSource, containerWorkdir, projectName} from '#runner/resolvers/name.js'
+import {clonePath, mountPath} from '#runner/resolvers/layout.js'
+import {containerWorkdir, projectName} from '#runner/resolvers/name.js'
 import {ensureRepoClone} from '#runner/lib/clone.js'
 import {setEnabled} from '#runner/util/logger.js'
 
@@ -135,14 +135,14 @@ describe('resolveMode', () => {
   })
 })
 
-describe('mountSource', () => {
+describe('mountPath', () => {
   it('is the box itself in dir mode', () => {
-    expect(mountSource('/data', 'dir')).toBe('/data')
+    expect(mountPath('/data', 'dir')).toBe('/data')
   })
 
   it('is the agent clone in repo mode', () => {
-    expect(repoClonePath('/data/repo')).toBe('/data/repo/.slopbox/agent-repo')
-    expect(mountSource('/data/repo', 'repo')).toBe('/data/repo/.slopbox/agent-repo')
+    expect(clonePath('/data/repo')).toBe('/data/repo/.slopbox/agent-repo')
+    expect(mountPath('/data/repo', 'repo')).toBe('/data/repo/.slopbox/agent-repo')
   })
 })
 
@@ -172,9 +172,9 @@ describe('ensureRepoClone', () => {
       await git(['add', 'hello.txt'], dir)
       await git(['commit', '-m', 'init'], dir)
 
-      const clone = await ensureRepoClone({mode: 'repo', path: dir, clonePath: repoClonePath(dir)})
+      const clone = await ensureRepoClone({mode: 'repo', path: dir, clonePath: clonePath(dir)})
 
-      expect(clone).toBe(repoClonePath(dir))
+      expect(clone).toBe(clonePath(dir))
       expect(existsSync(join(clone, '.git'))).toBe(true)
       expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi\n')
 
@@ -183,7 +183,7 @@ describe('ensureRepoClone', () => {
       await git(['add', 'hello.txt'], clone)
       await git(['commit', '-m', 'wip'], clone)
 
-      expect(await ensureRepoClone({mode: 'repo', path: dir, clonePath: repoClonePath(dir)})).toBe(clone)
+      expect(await ensureRepoClone({mode: 'repo', path: dir, clonePath: clonePath(dir)})).toBe(clone)
       expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi again\n')
     } finally {
       await rm(dir, {recursive: true, force: true})

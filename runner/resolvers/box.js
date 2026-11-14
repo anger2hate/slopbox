@@ -1,5 +1,4 @@
 import {existsSync} from 'node:fs'
-import {join} from 'node:path'
 
 import {resolveBase} from '#runner/resolvers/base.js'
 import {resolveMode} from '#runner/resolvers/mode.js'
@@ -8,19 +7,8 @@ import {resolveEgress} from '#runner/resolvers/egress.js'
 import {readValidatedConfig} from '#runner/resolvers/config.js'
 import {SERVICE, UI_PUBLISH_SERVICE, AGENT_PORT, COMPOSE_FILE} from '#runner/resolvers/topology.js'
 import {proxySubnet, guardIp, agentIp} from '#runner/resolvers/network.js'
-import {repoClonePath, configPath} from '#runner/resolvers/paths.js'
+import {configDir, clonePath, configPath, mountPath} from '#runner/resolvers/layout.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
-
-// On-disk layout constants for a box's durable state — the single source of truth for where a box's config, clone, and misc runtime state live under `<box>/.slopbox`.
-export const CONFIG_DIR = '.slopbox'
-export const CONFIG_FILE = 'config.yml'
-export const CLONE_DIR = 'agent-repo'
-
-// <box>/.slopbox root: accepts a raw path string or the box-facts object carrying `.path`.
-export function configDir(box) {
-  const root = typeof box === 'string' ? box : box.path
-  return join(root, CONFIG_DIR)
-}
 
 /*
  * Resolve `path` into one monolithic, fully-populated box-facts object. This is the
@@ -39,8 +27,8 @@ export async function resolveBox({path = '.'} = {}) {
   // Mode is resolved read-only: an explicit config.yml `mode` wins, else auto-detect; a missing config.yml is NOT written here (that is `up`'s job).
   const mode = await resolveMode(base.path)
 
-  const repoPath = repoClonePath(base.path)
-  const repoExists = existsSync(repoPath)
+  const cloneDir = clonePath(base.path)
+  const repoExists = existsSync(cloneDir)
 
   const configFile = configPath(base.path)
   const configExists = existsSync(configFile)
@@ -57,12 +45,12 @@ export async function resolveBox({path = '.'} = {}) {
   return Object.freeze({
     ...base,
     mode,
-    mount: mode === 'repo' ? repoPath : base.path,
+    mount: mountPath(base.path, mode),
     config,
     configExists,
     configPath: configFile,
     configDir: configDir(base.path),
-    clonePath: repoPath,
+    clonePath: cloneDir,
     composeFile: COMPOSE_FILE,
     // The whole box = the agent + guard containers plus the shared subnet they live on.
     service: SERVICE,

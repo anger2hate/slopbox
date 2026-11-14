@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
-import {repoClonePath} from '#runner/resolvers/paths.js'
+import {clonePath} from '#runner/resolvers/layout.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 // Stub the runtime docker + git seams so read-only resolution returns clean facts without touching the host.
@@ -81,7 +81,7 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.mode).toBe('repo')
-      expect(box.mount).toBe(repoClonePath(dir))
+      expect(box.mount).toBe(clonePath(dir))
       // The resolver only REPORTS the clone fact; it never clones (up does).
       expect(box.repoExists).toBe(false)
     } finally {
