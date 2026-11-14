@@ -1,9 +1,9 @@
 import 'dotenv/config'
-import './ui-relay.js'
+import './services/ui-relay.js'
 import {readFileSync} from 'node:fs'
-import {decryptSecrets} from './secrets.js'
-import {startInterceptor} from './tls-interceptor.js'
-import {startDnsServer} from './dns-server.js'
+import {decryptSecrets} from './util/secrets.js'
+import {startInterceptor} from './services/tls-interceptor.js'
+import {startDnsServer} from './services/dns-server.js'
 
 /* The decrypted secret payload {credentials, api_proxy}: the master credentials (real refs, for the runner's bookkeeping) and the resolved api_proxy table (whose per-service key fields are real upstream keys). Decrypted on startup from SECRETS_ENCRYPTED + the mounted key file (deleted on use); held in memory only. */
 const secrets = decryptSecrets()

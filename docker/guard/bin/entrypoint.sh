@@ -111,7 +111,7 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 
 # Start the flow logger (conntrack -> conn.log) then hand off to the guard app
 # (dns-server + proxy + ui-relay) as PID 1.
-egress-log.sh &
+/usr/local/guard/bin/egress-log/egress-log.sh &
 
 log "egress=${EGRESS_MODE} (guard ${GUARD_IP}, egress ip ${GUARD_EGRESS_IP}), destination blocklist + DNS-drop installed"
 
