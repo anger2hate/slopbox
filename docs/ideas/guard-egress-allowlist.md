@@ -7,7 +7,7 @@ Status: design proposal (not yet implemented).
 The guard currently enforces **no configurable allowlist** on what the agent may
 reach. Today:
 
-- The `services:` / `guard.api_proxy` table is a **credential-swap** table only —
+- The `guard.api_proxy` table is a **credential-swap** table only —
   non-listed hosts are piped through raw, never blocked.
 - A hard-coded destination **blocklist** in `egress.sh` rejects only cloud
   metadata (`169.254.0.0/16`), loopback, the invalid `0.0.0.0/8`, and direct DNS
