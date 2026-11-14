@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
-import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
@@ -217,6 +217,27 @@ describe('ensureClone', () => {
       await ensureClone({mode: 'dir', path: dir, clonePath: clonePath(dir)})
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v2\n')
       expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('new\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('does not copy the box .slopbox symlink (or its target) into clone/', async () => {
+    const dir = await tempDir()
+
+    try {
+      await writeFile(join(dir, 'doc.txt'), 'v1\n')
+      // Simulate the symlink `up` creates: <box>/.slopbox -> the canonical state dir (whose clone/ is the dest).
+      const dest = clonePath(dir)
+      await mkdir(join(dest, '..'), {recursive: true})
+      await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')
+
+      const clone = await ensureClone({mode: 'dir', path: dir, clonePath: dest})
+
+      expect(clone).toBe(dest)
+      expect(existsSync(join(dir, '.slopbox'))).toBe(true) // the source symlink stays
+      expect(existsSync(join(clone, '.slopbox'))).toBe(false) // not copied into clone/
+      expect(await readFile(join(clone, 'doc.txt'), 'utf8')).toBe('v1\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

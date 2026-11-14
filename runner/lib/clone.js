@@ -40,11 +40,11 @@ async function ensureRepoClone(box) {
   return dest
 }
 
-// One-way dir-mode sync: replace `clone/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern.
+// One-way dir-mode sync: replace `clone/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
 async function ensureDirSync(box) {
   const {src, dest} = cloneTarget(box)
   await rm(dest, {recursive: true, force: true})
-  await copyTree(src, dest)
+  await copyTree(src, dest, {ignore: (entry) => entry === '.slopbox'})
   return dest
 }
 
