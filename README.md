@@ -57,7 +57,8 @@ The mode is chosen automatically from the path you give. You never pass a
 | | **dir mode** | **repo mode** |
 |---|---|---|
 | Trigger | path **is not** a git repository | path **is** a git repository (`.git` directly in it) |
-| What the agent sees | the directory itself, directly | a clone of the repo, placed under `.slopbox/repo` |
+| What the agent sees | a read-only one-way synced copy of the directory, under `.slopbox/clone` | a git clone of the repo, under `.slopbox/clone` |
+| Writable output | `.slopbox/workspace` (mounted at `/workspace`) | the clone itself |
 | What's protected | everything outside the directory | your working copy, git history, branches, uncommitted work |
 | Typical user | "here's a folder, go reason about it" | "here's a repo, go work on it" |
 
@@ -79,10 +80,11 @@ there is no ambiguity about what the agent can reach:
 
 ```
 slopbox up --path /data
-  → dir mode — mounting /data directly (read + write)
+  → dir mode — read-only synced copy at ~/.slopbox/projects/<name>/clone (mounted at /data)
+  → writable output at /workspace
 
 slopbox up --path ~/repo
-  → repo mode — working on a clone at ~/repo/.slopbox/agent-repo
+  → repo mode — working on a clone at ~/.slopbox/projects/<name>/clone
 ```
 
 ---
@@ -98,7 +100,7 @@ slopbox down         # tear down the agent
 slopbox status          # show the session, mode, mounted scope, and config
 slopbox logs            # tail the agent's output
 slopbox clear  [scope]  # remove the agent and all slopbox state for the box
-                        #   scope: 'docker', 'agent-repo', or omit for everything
+                        #   scope: 'docker', 'clone', or omit for everything
 slopbox list            # list all boxes on this machine
 ```
 
@@ -123,7 +125,7 @@ the "delete my box" verb (there is deliberately no `rm`, which reads like
 
 By default it removes everything for the box — scoped to the current
 directory, or `--path <path>` — including the `.slopbox` directory: Docker
-stack, agent clone, and config alike:
+stack, agent clone, then workspace and config alike:
 
 ```sh
 slopbox clear                # remove the box and all of its slopbox state
@@ -133,14 +135,13 @@ slopbox clear --path /data   # target a box other than the current directory
 For a more surgical cleanup, name a scope instead of deleting everything:
 
 ```sh
-slopbox clear docker     # stop and remove only the Docker stack
-slopbox clear agent-repo # delete only <box>/.slopbox/agent-repo (repo mode clones)
+slopbox clear docker  # stop and remove only the Docker stack
+slopbox clear clone   # delete only the box's clone (repo/dir input under ~/.slopbox/projects/<name>/clone)
 ```
 
-`clear docker` and `clear agent-repo` leave the rest of the box — including
-`.slopbox/config.yml` — untouched, so you can clean up one part without losing
-your configuration. In dir mode there is no agent clone, so
-`slopbox clear agent-repo` is a no-op.
+`clear docker` and `clear clone` leave the rest of the box — including
+`config.yml` — untouched, so you can clean up one part without losing
+your configuration.
 
 ### One path → one agent
 
@@ -155,8 +156,29 @@ The path is normalized before it is used as the key, so `--path /data` and
 
 ## The `.slopbox` folder
 
-`slopbox` keeps two kinds of things under a `.slopbox` directory, and they have
-two very different lifecycles:
+`slopbox` keeps all of a box's durable bytes under a single, host-level store:
+
+```
+~/.slopbox/
+  projects/
+    <projectName>/        # deterministic identity derived from the box path
+      clone/              # repo mode: git clone; dir mode: read-only one-way synced copy
+      workspace/          # writable output, mounted at /workspace (dir-mode agent writes here)
+      config.yml          # box config
+      ca/                 # box-local CA (not secret)
+      logs/               # guard logs
+      .dsh/               # agent's dsh home
+      secrets.key         # one-time AES key (owner-only, deleted on first use)
+```
+
+A symlink at `<box>/.slopbox` points at `<store>/projects/<projectName>/`, so
+the files still appear "next to the project" exactly where you expect them, but
+the bytes live under `~/.slopbox`. This is a deliberate security property: on a
+colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
+`~/.slopbox` so a VM escape reaches only non-secret box state, never your
+`~/.ssh`, `~/.aws`, shell history, or other projects (see `docs/colima.md`).
+
+Two kinds of things live there, with two very different lifecycles:
 
 ### 1. Configuration — `.slopbox/config.yml`
 
@@ -205,20 +227,23 @@ guard:
 > yourself.
 
 **Defaults are safe and zero-config.** If there is no `config.yml`, the agent
-gets the directory (dir mode) or a clone (repo mode), with sensible defaults.
-You only write a `config.yml` when you want to sharpen the behavior.
+gets a read-only synced copy (dir mode) or a clone (repo mode), with sensible
+defaults. You only write a `config.yml` when you want to sharpen the behavior.
 
-### 2. Session state — `.slopbox/agent-repo` (repo mode)
+### 2. Session state — `.slopbox/clone` (and `.slopbox/workspace`)
 
-In repo mode, the agent's working clone lives at `path/.slopbox/agent-repo`. This
-directory:
+The agent's input always lives at `~/.slopbox/projects/<name>/clone`. In repo
+mode it is a `git clone`; in dir mode it is a read-only one-way synced copy of
+your directory (regenerated on each `slopbox up`). The `clone` directory:
 
 - is **git-ignored** in *your* repository (add `.slopbox/` to `.gitignore`),
-- has its **own** `.git`, so the agent works on a genuine clone with its own
-  history,
-- is the thing the agent actually mounts and edits.
+- in repo mode has its **own** `.git`, so the agent works on a genuine clone with
+  its own history,
+- is the thing the agent actually mounts and edits (read-only in dir mode).
 
-You review the agent's work the ordinary way: inspect the clone, then pull the
+In dir mode the agent's write target is the sibling `workspace/` directory,
+mounted in the container at `/workspace`. You review the agent's work the
+ordinary way: inspect the clone (repo) or the workspace (dir), then pull the
 changes into your repo when you're satisfied.
 
 ---
@@ -226,9 +251,10 @@ changes into your repo when you're satisfied.
 ## The trust model, in one paragraph
 
 `slopbox` is designed around a simple boundary: **the agent can touch the
-directory you point it at, and nothing else.** In dir mode that directory is
-exposed directly; in repo mode the agent works on a clone, and your working
-tree, git history, and credentials stay outside its reach. Everything the agent
-may do beyond reading that directory (calling a model, running whitelisted
-commands on your machine, using API keys) is expected to flow through a
-separate, trusted broker rather than being handed directly to the agent.
+directory you point it at, and nothing else.** In dir mode the agent sees a
+read-only synced copy and writes only to its own `/workspace`; in repo mode the
+agent works on a clone, and your working tree, git history, and credentials
+stay outside its reach. Everything the agent may do beyond reading that
+directory (calling a model, running whitelisted commands on your machine, using
+API keys) is expected to flow through a separate, trusted broker rather than
+being handed directly to the agent.

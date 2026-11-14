@@ -73,9 +73,11 @@ const box = {
   mount,             // host path mounted at workdir
   config,            // validated config.yml object (defaults filled), or null
   configExists,      // is config.yml on disk yet
-  configPath,        // <box>/.slopbox/config.yml (string, even if not written yet)
-  configDir,         // <box>/.slopbox (the box's on-disk state dir)
-  clonePath,         // repo-mode clone dir (== mount in repo mode)
+  configPath,        // ~/.slopbox/projects/<name>/config.yml (string, even if not written yet)
+  configDir,         // ~/.slopbox/projects/<name>/ (the box's canonical state dir; <box>/.slopbox is a symlink to it)
+  clonePath,         // ~/.slopbox/projects/<name>/clone (== mount, both modes)
+  workspacePath,     // ~/.slopbox/projects/<name>/workspace (mounted at /workspace)
+  stateDir,          // ~/.slopbox/projects/<name>/ (alias carried for clarity)
   composeFile,       // the shared docker/compose.yml path
   service,           // the agent service name ('agent')
   agentPort,         // the agent's internal port (3080)

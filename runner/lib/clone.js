@@ -1,22 +1,33 @@
 import {existsSync} from 'node:fs'
+import {rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {clone} from '#runner/wrappers/git.js'
+import {copyTree} from '#runner/util/fs.js'
 
 /*
- * Provisioning side effect for repo mode: ensures the agent clone exists. It lives in
- * lib alongside the other runtime-fact resolvers (mode.js, ca.js, resolvers/guard.js), not in
- * actions — actions are the entrypoints from bin, not helper functions.
+ * Provisioning side effect for both modes: ensures the agent's `clone/` directory exists
+ * and holds the right bytes. It lives in lib alongside the other runtime-fact resolvers
+ * (mode.js, ca.js, resolvers/guard.js), not in actions — actions are the entrypoints from
+ * bin, not helper functions.
+ *
+ * Both modes land under `box.clonePath` (repo mode: a `git clone`; dir mode: a one-way
+ * synced copy). The *source* and *contract* differ by mode:
+ *
+ *   - repo mode — a `git clone` of the repository. The agent edits in place; you review and
+ *     pull changes back.
+ *   - dir mode — a plain recursive copy of the directory, synced one-way on each `up`,
+ *     mounted read-only. No git. The agent reads docs and reports out; it never authors
+ *     back into your originals.
  */
 
-// The clone lives at box.clonePath (which the box facts compute as `<box>/.slopbox/agent-repo` in repo mode); `box` is the resolved box-facts object carrying its source `box.path` and destination `box.clonePath`.
+// The clone lives at box.clonePath; `box` is the box-facts object carrying its source `box.path` and destination `box.clonePath`.
 function cloneTarget(box) {
   return {src: box.path, dest: box.clonePath}
 }
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
-export async function ensureRepoClone(box) {
-  if (box.mode !== 'repo') return
+async function ensureRepoClone(box) {
   const {src, dest} = cloneTarget(box)
   if (existsSync(join(dest, '.git'))) return dest
   if (existsSync(dest)) {
@@ -27,4 +38,23 @@ export async function ensureRepoClone(box) {
 
   await clone(src, dest)
   return dest
+}
+
+// One-way dir-mode sync: replace `clone/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern.
+async function ensureDirSync(box) {
+  const {src, dest} = cloneTarget(box)
+  await rm(dest, {recursive: true, force: true})
+  await copyTree(src, dest)
+  return dest
+}
+
+// Ensures the agent's clone exists for whichever mode and returns its path; repo persists across restart, dir regenerates each `up`.
+export async function ensureClone(box) {
+  if (box.mode === 'dir') {
+    return await ensureDirSync(box)
+  }
+  if (box.mode === 'repo') {
+    return await ensureRepoClone(box)
+  }
+  return undefined
 }

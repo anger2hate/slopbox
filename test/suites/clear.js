@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {clear} from '#runner/actions/clear.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
 import {setEnabled} from '#runner/util/logger.js'
+import {configPath, clonePath, stateDir} from '#runner/resolvers/layout.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -20,11 +21,24 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   }
 })
 
+// Point the canonical store at a temp dir so clear() never deletes the real $HOME.
+let store
+beforeEach(async () => {
+  store = await mkdtemp(join(tmpdir(), 'slopbox-clear-store-'))
+  process.env.SLOPBOX_STORE = store
+})
+afterEach(async () => {
+  delete process.env.SLOPBOX_STORE
+  await rm(store, {recursive: true, force: true})
+})
+
+// Builds a repo-mode box whose canonical state (config + clone) lives under the temp store.
 async function tempBox() {
   const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
-  await mkdir(join(dir, '.slopbox', 'agent-repo'), {recursive: true})
-  await writeFile(join(dir, '.slopbox', 'config.yml'), 'mode: repo\n')
-  await writeFile(join(dir, '.slopbox', 'agent-repo', 'work.txt'), 'agent output\n')
+  await mkdir(clonePath(dir), {recursive: true})
+  await mkdir(join(configPath(dir), '..'), {recursive: true})
+  await writeFile(configPath(dir), 'mode: repo\n')
+  await writeFile(join(clonePath(dir), 'work.txt'), 'agent output\n')
   return dir
 }
 
@@ -51,39 +65,38 @@ describe('clear', () => {
     await expect(clear(undefined, {path: '/definitely/not/here'})).rejects.toThrow('no directory at')
   })
 
-  it('bare clear stops the stack and removes the whole .slopbox directory', async () => {
+  it('bare clear stops the stack and removes the box state (and its symlink view)', async () => {
     const dir = await tempBox()
 
     await clear(undefined, {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
-    expect(existsSync(join(dir, '.slopbox'))).toBe(false)
+    expect(existsSync(stateDir(dir))).toBe(false)
     expect(existsSync(dir)).toBe(true) // the box directory itself stays
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('bare clear removes .slopbox even when nothing is running', async () => {
+  it('bare clear removes state even when nothing is running', async () => {
     const dir = await tempBox()
     isRunning.mockResolvedValue(false)
 
     await clear(undefined, {path: dir})
 
     expect(down).not.toHaveBeenCalled()
-    expect(existsSync(join(dir, '.slopbox'))).toBe(false)
+    expect(existsSync(stateDir(dir))).toBe(false)
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear docker only stops the stack and keeps .slopbox intact', async () => {
+  it('clear docker only stops the stack and keeps the box state intact', async () => {
     const dir = await tempBox()
 
     await clear('docker', {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
-    expect(existsSync(join(dir, '.slopbox'))).toBe(true)
-    expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(true)
-    expect(existsSync(join(dir, '.slopbox', 'agent-repo'))).toBe(true)
+    expect(existsSync(configPath(dir))).toBe(true)
+    expect(existsSync(clonePath(dir))).toBe(true)
 
     await rm(dir, {recursive: true, force: true})
   })
@@ -95,31 +108,31 @@ describe('clear', () => {
     await clear('docker', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
-    expect(existsSync(join(dir, '.slopbox'))).toBe(true)
+    expect(existsSync(configPath(dir))).toBe(true)
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear agent-repo removes only the clone and keeps the rest of .slopbox', async () => {
+  it('clear clone removes only the clone and keeps the rest of the state', async () => {
     const dir = await tempBox()
 
-    await clear('agent-repo', {path: dir})
+    await clear('clone', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
-    expect(existsSync(join(dir, '.slopbox', 'agent-repo'))).toBe(false)
-    expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(true)
+    expect(existsSync(clonePath(dir))).toBe(false)
+    expect(existsSync(configPath(dir))).toBe(true)
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear agent-repo is a no-op when the clone does not exist', async () => {
+  it('clear clone is a no-op when the clone does not exist', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
-    await mkdir(join(dir, '.slopbox'), {recursive: true})
-    await writeFile(join(dir, '.slopbox', 'config.yml'), 'mode: dir\n')
+    await mkdir(join(configPath(dir), '..'), {recursive: true})
+    await writeFile(configPath(dir), 'mode: dir\n')
 
     try {
-      await clear('agent-repo', {path: dir})
-      expect(existsSync(join(dir, '.slopbox', 'config.yml'))).toBe(true)
+      await clear('clone', {path: dir})
+      expect(existsSync(configPath(dir))).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

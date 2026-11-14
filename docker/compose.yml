@@ -32,9 +32,10 @@ services:
       - ${SLOPBOX_GUARD_IP}
 
     volumes:
-      - ${SLOPBOX_PATH}/.slopbox/.dsh:/root/.dsh
-      - ${SLOPBOX_PATH}/.slopbox/ca/ca.crt:/slopbox-ca.crt:ro
-      - "${SLOPBOX_MOUNT}:${SLOPBOX_WORKDIR}"
+      - ${SLOPBOX_STATE_DIR}/.dsh:/root/.dsh
+      - ${SLOPBOX_STATE_DIR}/ca/ca.crt:/slopbox-ca.crt:ro
+      - "${SLOPBOX_MOUNT}:${SLOPBOX_WORKDIR}${SLOPBOX_MOUNT_RO}"
+      - ${SLOPBOX_WORKSPACE}:/workspace
 
     privileged: true
     stdin_open: true
@@ -78,9 +79,9 @@ services:
       SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
 
     volumes:
-      - ${SLOPBOX_PATH}/.slopbox/secrets.key:/usr/local/guard/secrets/key
-      - ${SLOPBOX_PATH}/.slopbox/ca:/usr/local/guard/ca:ro
-      - ${SLOPBOX_PATH}/.slopbox/logs:/usr/local/guard/logs
+      - ${SLOPBOX_STATE_DIR}/secrets.key:/usr/local/guard/secrets/key
+      - ${SLOPBOX_STATE_DIR}/ca:/usr/local/guard/ca:ro
+      - ${SLOPBOX_STATE_DIR}/logs:/usr/local/guard/logs
 
     expose:
       - "53/udp"

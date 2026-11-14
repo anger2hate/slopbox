@@ -7,26 +7,33 @@ import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
+import * as state from '#runner/lib/state.js'
 import {err, out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
 export async function up({path = '.', logs = false} = {}) {
   const box = await resolveBox({path})
 
-  // 1. Provision the box's durable runtime state (write config, clone repo).
+  // 1. Provision the canonical state dir + the <box>/.slopbox symlink view.
+  await state.ensureSymlink(box)
+
+  // 2. Provision the box's durable runtime state (write config, clone repo).
   await config.ensureConfig(box.configPath, {mode: box.mode})
 
-  // 2. Ensure git repo clone if in repo mode.
-  await clone.ensureRepoClone(box)
+  // 3. Ensure the agent clone exists for both modes (repo: git clone; dir: one-way synced copy).
+  await clone.ensureClone(box)
 
-  // 3. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
+  // 4. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
   await ca.ensureBoxCa(box)
 
-  // 4. Seal slopbox's secrets (credentials + resolved api_proxy table) — the runtime's only credential-touching step; nothing agent-specific here.
+  // 5. Seal slopbox's secrets (credentials + resolved api_proxy table) — the runtime's only credential-touching step; nothing agent-specific here.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
 
-  // 5. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
+  // 6. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
   await dsh.seedDshHome(box)
+
+  // 7. Ensure the writable workspace (always present; the dir-mode agent's output location).
+  await state.ensureWorkspace(box)
 
   // Log pre build info.
   outPreBuildInfo(box)
@@ -35,9 +42,12 @@ export async function up({path = '.', logs = false} = {}) {
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.path,
+    SLOPBOX_STATE_DIR: box.stateDir,
     SLOPBOX_MODE: box.mode,
     SLOPBOX_MOUNT: box.mount,
+    SLOPBOX_MOUNT_RO: box.mode === 'dir' ? ':ro' : '',
     SLOPBOX_WORKDIR: box.workdir,
+    SLOPBOX_WORKSPACE: box.workspacePath,
     SLOPBOX_SUBNET: box.subnet,
     SLOPBOX_GUARD_IP: box.guardIp,
     SLOPBOX_AGENT_IP: box.agentIp,
@@ -102,10 +112,11 @@ function outPreBuildInfo(box) {
   }
 
   out(`starting agent on ${box.path}`)
+  out(`  → state at ${box.stateDir}`)
   if (box.mode === 'repo') {
     out(`  → repo mode — working on a clone at ${box.mount} (mounted at ${box.workdir})`)
   } else {
-    out(`  → dir mode — mounting ${box.mount} directly at ${box.workdir} (read + write)`)
+    out(`  → dir mode — read-only synced copy at ${box.mount} (mounted at ${box.workdir}); writable output at /workspace`)
   }
 }
 
