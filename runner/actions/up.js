@@ -11,6 +11,7 @@ import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
 import {err, out} from '#runner/util/logger.js'
+import {getPath} from '#runner/util/credentials.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
 export async function up({path = '.', logs = false} = {}) {
@@ -101,17 +102,6 @@ export async function up({path = '.', logs = false} = {}) {
   const {code, signal} = await docker.followLogs({...opts, service: box.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
-}
-
-// Resolves a dotted path (e.g. refs.DEEPINFRA_API_KEY) against a plain object.
-function getPath(obj, name) {
-  if (!obj || typeof name !== 'string') return undefined
-  let cur = obj
-  for (const part of name.split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined
-    cur = cur[part]
-  }
-  return cur
 }
 
 // Slopbox-runtime secret sealing: joins the master credentials + the reconciled api_proxy table into one AES-256-GCM payload (SECRETS_ENCRYPTED). Each entry's `proxy_secret` is bound to its generated fake, and any auto-derived entry (from cordis.patch.yml, key not yet resolved) reads its real key from the master store. It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey} for the compose env + pre-build log.

@@ -69,7 +69,7 @@ export async function fakeFor(box, name) {
 /*
  * Writes a value into a dotted path of an in-memory object (refs.DEEPINFRA_API_KEY ->
  * obj.refs.DEEPINFRA_API_KEY), creating intermediate objects as needed. The write
- * companion to getPath in resolvers/guard.js.
+ * companion to getPath in util/credentials.js.
  */
 function setPath(obj, name, value) {
   const parts = name.split('.')

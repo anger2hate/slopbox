@@ -1,10 +1,5 @@
-import {existsSync} from 'node:fs'
-import {readFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
-import {dirname, extname, isAbsolute, join} from 'node:path'
-
+import {resolveCredential} from '#runner/util/credentials.js'
 import {readConfig} from '#runner/lib/config.js'
-import {readYaml} from '#runner/util/yaml.js'
 import {configPath} from '#runner/resolvers/layout.js'
 
 /*
@@ -33,53 +28,6 @@ export function apiKeyEnvFor(name) {
   return last ? last : null
 }
 
-// Resolve a dotted path against a plain object (refs.DEEPINFRA_API_KEY -> obj.refs.DEEPINFRA_API_KEY). Returns undefined when any step is missing.
-function getPath(obj, name) {
-  if (!obj || typeof name !== 'string') return undefined
-  let cur = obj
-  for (const part of name.split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined
-    cur = cur[part]
-  }
-  return cur
-}
-
-// Expand a leading `~` (and `~user` falls back to the bare tilde) to the home directory.
-function expandHome(path) {
-  if (path === '~') return homedir()
-  if (typeof path === 'string' && path.startsWith('~/')) return join(homedir(), path.slice(2))
-  if (typeof path === 'string' && path.startsWith('~')) return join(dirname(homedir()), path.slice(1))
-  return path
-}
-
-// Credential files may be yaml or json; read whichever the path (or its .yml/.yaml/.json sibling) resolves to.
-async function readCredentialFile(path) {
-  const candidates = [path]
-  if (!extname(path)) {
-    candidates.push(`${path}.yaml`, `${path}.yml`, `${path}.json`)
-  }
-  for (const candidate of candidates) {
-    if (!existsSync(candidate)) continue
-    const text = await readFile(candidate, 'utf8')
-    if (/\.json$/i.test(candidate)) return JSON.parse(text)
-    return await readYaml(candidate)
-  }
-  return undefined
-}
-
-// Resolve a credential half's real key from its path + name. Returns null when it cannot be read (the guard then falls back to no swap for that host).
-async function resolveKey(half) {
-  const path = half?.path
-  const name = half?.name
-  if (typeof path !== 'string' || typeof name !== 'string') return null
-
-  const file = expandHome(path)
-  const resolved = isAbsolute(file) ? file : join(homedir(), file)
-  const data = await readCredentialFile(resolved)
-  const key = getPath(data, name)
-  return typeof key === 'string' && key.length > 0 ? key : null
-}
-
 // Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches).
 async function resolveService(name, raw, secret) {
   const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint : null
@@ -101,7 +49,7 @@ async function resolveService(name, raw, secret) {
   }
 
   const apiKeyEnv = apiKeyEnvFor(hostHalf.name)
-  const key = await resolveKey(hostHalf)
+  const key = await resolveCredential(hostHalf)
 
   return {
     name,
