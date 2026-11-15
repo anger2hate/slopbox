@@ -19,7 +19,7 @@ export default [
       'n/no-unpublished-import': 'off'
     }
   }, {
-    files: ['bin/slopbox.js', 'runner/util/logger.js', 'docker/guard/server.js', 'docker/guard/dns-server.js', 'docker/guard/logger.js'],
+    files: ['bin/slopbox.js', 'runner/util/logger.js', 'docker/guard/server.js', 'docker/guard/services/dns-server.js', 'docker/guard/util/logger.js'],
     rules: {
       'no-console': 'off'
     }
@@ -28,6 +28,8 @@ export default [
     rules: {
       // The guard is a standalone package whose deps install into docker/guard/node_modules at build time, not the repo root.
       'n/no-missing-import': 'off',
-      'n/no-unpublished-import': 'off'
+      'n/no-unpublished-import': 'off',
+      // The guard is a standalone package with its own package.json; its internal cross-folder imports (services/ → util/) legitimately use ../ (no `#guard/*` self-alias is available inside a nested package).
+      'no-restricted-imports': 'off'
     }
   }]

@@ -3,7 +3,7 @@
  *
  * Terminates the agent's TLS as a server and re-dials the real origin as a client.
  * Allowlisted hosts get proxy_secret -> real-key swapped (keyed on SNI/host); everything
- * else is piped raw. egress.sh REDIRECTs 80/443 here; destination recovers via SNI
+ * else is piped raw. bin/entrypoint.sh REDIRECTs 80/443 here; destination recovers via SNI
  * (and SO_ORIGINAL_DST where available). Per-SNI leaf certs are minted by ca-signer.js
  * from the box CA; the client half trusts the system CA bundle.
  *
@@ -18,8 +18,8 @@ import tls from 'node:tls'
 
 import {createProxyMiddleware} from 'http-proxy-middleware'
 
-import {createCaSigner} from './ca-signer.js'
-import {emit} from './logger.js'
+import {createCaSigner} from '../util/ca-signer.js'
+import {emit} from '../util/logger.js'
 
 // One JSONL line per interceptor event, persisted to logs/tls.log and mirrored to stdout (see logger.js). Used for every swap/connection decision so a silent proxy failure is diagnosable.
 function log(fields) {

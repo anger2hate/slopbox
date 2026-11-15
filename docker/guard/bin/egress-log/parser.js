@@ -9,7 +9,7 @@
 
 import readline from 'node:readline'
 
-import {emit} from './logger.js'
+import {emit} from '../../util/logger.js'
 
 const rl = readline.createInterface({input: process.stdin, crlfDelay: Infinity})
 

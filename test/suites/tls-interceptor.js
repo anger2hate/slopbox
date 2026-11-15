@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {buildHostLookup, swapFor, swapSecret} from '#guard/tls-interceptor.js'
+import {buildHostLookup, swapFor, swapSecret} from '#guard/services/tls-interceptor.js'
 
 describe('tls-interceptor swap', () => {
   it('maps a service hostname to its swap target', () => {

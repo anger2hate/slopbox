@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {isAllowedDomain} from '#guard/dns-server.js'
+import {isAllowedDomain} from '#guard/services/dns-server.js'
 
 describe('dns-server allowlist', () => {
   const allowlist = ['api.deepinfra.com', 'api.example.com']

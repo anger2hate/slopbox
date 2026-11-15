@@ -6,7 +6,7 @@
 
 import net from 'node:net'
 
-import {emit} from './logger.js'
+import {emit} from '../util/logger.js'
 
 const LISTEN_HOST = process.env.UI_RELAY_HOST || '0.0.0.0'
 const LISTEN_PORT = Number(process.env.UI_RELAY_PORT || 3080)

@@ -10,7 +10,6 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 /* Architecture boundaries: classify the repo's layers and declare who may depend on whom.
 
    Layers (elements, matched by folder):
-     cli       bin/               CLI entrypoint — depends on actions + config + util
      actions   runner/actions/    commander handlers — resolve via resolvers, then run their own domain code; depends on resolvers + agent + lib + util + wrappers + config
      resolvers runner/resolvers/  read-only fact resolution (CLI/config/runtime → box) — depends on resolvers + config + util + wrappers (NEVER lib/actions/agent)
      lib       runner/lib/        domain logic — depends on config + util + wrappers (NEVER lib)
@@ -20,15 +19,15 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
      guard     docker/guard/      standalone package — isolated from the runner
 
    File categories (single files too small to be an element folder):
-     lib-config   runner/lib/config.js   raw config.yml read/write surface (readConfig/writeConfig) — depends on util
-     barrel       runner/actions/index.js   CLI import surface — a flat re-export of the actions
+     cli          bin/slopbox.js           CLI entrypoint — depends on actions + config + util
+     lib-config   runner/lib/config.js     raw config.yml read/write surface (readConfig/writeConfig) — depends on util
+     barrel       runner/actions/index.js  CLI import surface — a flat re-export of the actions
      test         test/** and *.test.js — may import anything (only these may import #guard/*)
 
    `checkInternals: true` makes same-element edges (lib→lib, guard→guard, …) subject to
    the policies instead of silently allowed, so "lib modules never import each other" is
    actually enforced rather than merely documented. */
 const ELEMENTS = [
-  {type: 'cli', pattern: 'bin'},
   {type: 'actions', pattern: 'runner/actions'},
   {type: 'resolvers', pattern: 'runner/resolvers'},
   {type: 'lib', pattern: 'runner/lib'},
@@ -39,13 +38,15 @@ const ELEMENTS = [
 ]
 
 const FILES = [
+  // The CLI is a single file (bin/slopbox.js), so it is a file category, not a folder element — this keeps it distinct from docker/guard/bin (the guard's process scripts, part of `guard`).
+  {pattern: 'bin/slopbox.js', category: 'cli'},
   {pattern: 'runner/lib/config.js', category: 'lib-config'},
   {pattern: 'runner/actions/index.js', category: 'barrel'},
   {pattern: 'test/**/*', category: 'test'},
   {pattern: '**/*.test.js', category: 'test'}
 ]
 
-const TYPES = ['cli', 'actions', 'resolvers', 'lib', 'agent', 'wrappers', 'util', 'guard']
+const TYPES = ['actions', 'resolvers', 'lib', 'agent', 'wrappers', 'util', 'guard']
 
 export default {
   files: ['**/*.js'],
@@ -111,15 +112,15 @@ export default {
         {from: {element: {type: 'resolvers'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
         // The CLI may reach actions + util + config surface.
-        {from: {element: {type: 'cli'}}, allow: {to: {element: {types: ['actions', 'util']}}}},
-        {from: {element: {type: 'cli'}}, allow: {to: {file: {categories: ['lib-config']}}}},
+        {from: {file: {categories: ['cli']}}, allow: {to: {element: {types: ['actions', 'util']}}}},
+        {from: {file: {categories: ['cli']}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
         // The guard is standalone: it imports only from within itself (relative ./), never the runner.
         {from: {element: {type: 'guard'}}, allow: {to: {element: {types: ['guard']}}}},
 
-        // Tests may import from any layer and the config file...
+        // Tests may import from any layer, the CLI, and the config file...
         {from: {file: {categories: ['test']}}, allow: {to: {element: {types: TYPES}}}},
-        {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['lib-config']}}}},
+        {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['cli', 'lib-config']}}}},
         // ...and from other test files / fixtures.
         {from: {file: {categories: ['test']}}, allow: {to: {file: {categories: ['test']}}}}
       ]

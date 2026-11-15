@@ -6,7 +6,7 @@
 import dns2 from 'dns2'
 import {Resolver} from 'node:dns/promises'
 
-import {emit} from './logger.js'
+import {emit} from '../util/logger.js'
 
 // Upstream resolver the guard forwards to. Defaults to 127.0.0.11 (Docker embedded DNS) so compose-service names (e.g. `guard`) keep resolving.
 const UPSTREAM = process.env.DNS_UPSTREAM || '127.0.0.11'
