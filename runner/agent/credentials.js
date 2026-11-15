@@ -167,6 +167,16 @@ function hostnameFor(baseURL) {
   }
 }
 
+// The origin of a `baseURL` (scheme://host), which is the guard's `endpoint` semantic — the guard swaps on hostname/SNI, so the path (`/openai/v1`) is irrelevant to interception.
+function originFor(baseURL) {
+  if (typeof baseURL !== 'string') return null
+  try {
+    return new URL(baseURL).origin
+  } catch {
+    return null
+  }
+}
+
 /*
  * Reconciles the config-derived api_proxy services (host-side real-key source of truth)
  * with the patch-derived agent credential refs (which `apiKeyEnv`s/`baseURL`s the agent
@@ -191,7 +201,7 @@ export function reconcileServices(apiProxy, refs) {
     seen.add(ref.key)
     services.push({
       name: ref.key,
-      endpoint: ref.baseURL ?? null,
+      endpoint: originFor(ref.baseURL),
       hostname: hostnameFor(ref.baseURL),
       auth: 'header',
       apiKeyEnv: ref.apiKeyEnv,
@@ -254,6 +264,7 @@ export async function seedAgentCredentials(box, services) {
  */
 export async function writeAgentConfig(box, services) {
   const secrets = {}
+  const apiProxy = {}
   for (const service of services) {
     const agentName = service?.agent?.name ?? service?.host?.name
     if (typeof agentName !== 'string') continue
@@ -277,8 +288,13 @@ export async function writeAgentConfig(box, services) {
         name: agentName
       }
     }
+
+    // The allowlist/swap table the guard intercepts on. Derived from each provider's baseURL origin (SNI hostname), so interception is set up without the human declaring guard.api_proxy. An entry with no endpoint (no baseURL, no config endpoint) is skipped — there is nothing to intercept.
+    if (typeof service.endpoint === 'string' && service.endpoint) {
+      apiProxy[service.name] = {endpoint: service.endpoint}
+    }
   }
-  const manifest = {secrets}
+  const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
   await writeYaml(agentConfigPath(box), manifest)
   return manifest
 }

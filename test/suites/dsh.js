@@ -439,7 +439,14 @@ describe('seedAgentCredentials (fresh install)', () => {
       // The reconciled services auto-derive endpoint/hostname from the patch's baseURL, so the guard can allowlist/swap without the human declaring guard.api_proxy.
       const deepinfraService = services.find((s) => s.name === 'deepinfra')
       expect(deepinfraService.hostname).toBe('api.deepinfra.com')
+      expect(deepinfraService.endpoint).toBe('https://api.deepinfra.com')
       expect(deepinfraService.host.name).toBe('refs.DEEPINFRA_API_KEY')
+
+      // The manifest carries the derived guard.api_proxy (allowlist/swap table), so the generated file is self-contained and interception is set up.
+      expect(manifest.guard.api_proxy).toMatchObject({
+        deepinfra: {endpoint: 'https://api.deepinfra.com'},
+        modal: {endpoint: 'https://api.modal.com'}
+      })
 
       // Both slots got a generated fake (deepinfra + modal from MASTER_CORDIS_PATCH).
       expect(fakes.get('deepinfra')).toBeTruthy()
