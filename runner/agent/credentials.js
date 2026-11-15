@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
-import {mkdir, readFile, writeFile} from 'node:fs/promises'
+import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises'
+import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 import {stringify} from 'yaml'
@@ -39,6 +40,11 @@ export function agentConfigPath(box) {
 // The persisted fake for a credential name, held in the box state dir (D3: mirrors the box CA — durable across `up`s so a re-up does not strand anything the agent kept).
 function fakePath(box, name) {
   return join(box.configDir, 'secrets', `${name}.fake`)
+}
+
+// The shared master dsh home the profile tree copies from (same source seedDshHome uses).
+function masterHome() {
+  return process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 }
 
 /*
@@ -94,6 +100,92 @@ function serializeStore(doc) {
 }
 
 /*
+ * Walks the master dsh home's `profiles/**` for every `cordis.patch.yml` and extracts the
+ * provider blocks it declares: `{key, apiKeyEnv, baseURL}`. This is the agent-side source
+ * of truth for *which* credential names the agent references — independent of `config.yml`,
+ * so a fresh install with no `secrets:` still yields an agent.config.yml. Returns a
+ * key-deduped list (first wins).
+ */
+export async function readAgentCredentialRefs(master = masterHome()) {
+  const profilesDir = join(master, 'profiles')
+  if (!existsSync(profilesDir)) return []
+
+  const refs = new Map() // key -> {key, apiKeyEnv, baseURL}
+
+  async function walk(dir) {
+    for (const entry of await readdir(dir, {withFileTypes: true})) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        await walk(full)
+      } else if (entry.name === 'cordis.patch.yml') {
+        let patch
+        try {
+          patch = await readYaml(full)
+        } catch {
+          continue // unreadable patch: skip, don't fail the whole seed
+        }
+        const blocks = Array.isArray(patch) ? patch : []
+        for (const block of blocks) {
+          const providers = block?.config?.providers
+          if (!providers || typeof providers !== 'object') continue
+          for (const [key, provider] of Object.entries(providers)) {
+            const apiKeyEnv = typeof provider?.apiKeyEnv === 'string' ? provider.apiKeyEnv : null
+            if (!apiKeyEnv) continue
+            if (!refs.has(key)) {
+              refs.set(key, {
+                key,
+                apiKeyEnv,
+                baseURL: typeof provider?.baseURL === 'string' ? provider.baseURL : null
+              })
+            }
+          }
+        }
+      }
+    }
+  }
+
+  await walk(profilesDir)
+  return [...refs.values()]
+}
+
+/*
+ * Reconciles the config-derived api_proxy services (host-side real-key source of truth)
+ * with the patch-derived agent credential refs (which `apiKeyEnv`s the agent references).
+ * The result is the union: config entries keep their host/agent spec; patch refs with no
+ * matching config entry become agent-only entries (fake seeded, no host real-key, no swap).
+ *
+ * Returns a list of {name, endpoint, hostname, auth, apiKeyEnv, proxySecret, key, host, agent, secretTransform}.
+ */
+export function reconcileServices(apiProxy, refs) {
+  const services = []
+  const seen = new Set()
+
+  for (const service of apiProxy ?? []) {
+    seen.add(service.name)
+    services.push(service)
+  }
+
+  for (const ref of refs ?? []) {
+    if (seen.has(ref.key)) continue
+    seen.add(ref.key)
+    services.push({
+      name: ref.key,
+      endpoint: null,
+      hostname: null,
+      auth: 'header',
+      apiKeyEnv: ref.apiKeyEnv,
+      proxySecret: null,
+      key: null,
+      host: {},
+      agent: {type: 'yaml', name: `refs.${ref.apiKeyEnv}`},
+      secretTransform: 'default'
+    })
+  }
+
+  return services
+}
+
+/*
  * Seeds the agent's `.credentials.yaml` with the generated (or reused) fake for each
  * credential name, keyed by the `agent` half's `name` slot. Returns a Map of last-segment
  * name -> fake value, for emitting the manifest and binding the guard's proxy_secret.
@@ -135,27 +227,58 @@ export async function seedAgentCredentials(box, services) {
 /*
  * Emits the canonical (fully-verbose two-sided) `agent.config.yml` manifest to
  * <box>/.slopbox/agent.config.yml. Always regenerated wholesale (D2); it is derived
- * state, never merge-edit. Returns the object written so callers/tests can inspect it.
+ * state, never merge-edit. Agent-only entries (no host real-key source) still emit with
+ * an empty `host:` so the manifest shape stays uniform. Returns the object written so
+ * callers/tests can inspect it.
  */
 export async function writeAgentConfig(box, services) {
   const secrets = {}
   for (const service of services) {
-    if (!service?.host?.name) continue
-    secrets[service.name] = {
-      secret_transform: service.secretTransform ?? 'default',
-      host: {
+    const agentName = service?.agent?.name ?? service?.host?.name
+    if (typeof agentName !== 'string') continue
+
+    // Omit the host half entirely when there is no real-key source (agent-only entry).
+    const hasHost = typeof service?.host?.name === 'string'
+    const host = hasHost
+      ? {
         type: service.host.type ?? 'yaml',
         path: service.host.path,
         name: service.host.name
-      },
+      }
+      : {}
+
+    secrets[service.name] = {
+      secret_transform: service.secretTransform ?? 'default',
+      host,
       agent: {
-        type: service.agent.type ?? service.host.type ?? 'yaml',
-        path: service.agent.path ?? service.host.path,
-        name: service.agent.name ?? service.host.name
+        type: service.agent.type ?? service.host?.type ?? 'yaml',
+        path: service.agent.path ?? service.host?.path ?? agentCredentialsPath(box),
+        name: agentName
       }
     }
   }
   const manifest = {secrets}
   await writeYaml(agentConfigPath(box), manifest)
   return manifest
+}
+
+/*
+ * One orchestrated pass: read the master patch refs, reconcile with the box's resolved
+ * api_proxy, seed the agent store, and emit the manifest. Returns {manifest, fakes} where
+ * fakes maps service name -> fake value (so sealBoxSecrets can bind proxy_secret to the
+ * same token). The manifest is ALWAYS written, even on a fresh install with no config.yml
+ * (agent-only entries derived from cordis.patch.yml).
+ */
+export async function seedAgentConfig(box) {
+  const refs = await readAgentCredentialRefs()
+  const services = reconcileServices(box.apiProxy ?? [], refs)
+  const byName = await seedAgentCredentials(box, services)
+  const manifest = await writeAgentConfig(box, services)
+
+  const fakes = new Map()
+  for (const service of services) {
+    const last = service?.agent?.name?.split('.').pop()
+    if (typeof last === 'string' && byName.has(last)) fakes.set(service.name, byName.get(last))
+  }
+  return {manifest, fakes}
 }

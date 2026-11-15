@@ -120,20 +120,9 @@ export async function sealBoxSecrets(box, fakes) {
   return {secretsBlob: blob, secretsKey: key}
 }
 
-// Agent-side fake-credential seeding: writes each generated (or reused) fake into the agent's `.credentials.yaml` and emits `agent.config.yml`. Returns {manifest, fakes} where fakes is a Map of service name -> fake value. No-op (returns {manifest: null, fakes: new Map()}) when the box has no paired `api_proxy` services.
+// Agent-side fake-credential seeding: reads the master cordis.patch.yml for the `apiKeyEnv` names the agent references, reconciles with the box's resolved api_proxy (config.yml secrets:), seeds the generated/reused fakes into the agent's `.credentials.yaml`, and emits agent.config.yml — always, even on a fresh install with no config.yml. Returns {manifest, fakes} where fakes is a Map of service name -> fake value.
 export async function seedAgentCredentials(box) {
-  const services = box.apiProxy ?? []
-  if (services.length === 0) return {manifest: null, fakes: new Map()}
-  const byName = await credentials.seedAgentCredentials(box, services)
-  const manifest = await credentials.writeAgentConfig(box, services)
-
-  // Map service name -> fake value so sealBoxSecrets can bind proxy_secret to the same token.
-  const fakes = new Map()
-  for (const service of services) {
-    const last = service?.agent?.name?.split('.').pop()
-    if (typeof last === 'string' && byName.has(last)) fakes.set(service.name, byName.get(last))
-  }
-  return {manifest, fakes}
+  return credentials.seedAgentConfig(box)
 }
 
 function outPreBuildInfo(box) {

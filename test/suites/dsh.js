@@ -392,3 +392,76 @@ describe('sealBoxSecrets', () => {
     }
   })
 })
+
+describe('seedAgentCredentials (fresh install)', () => {
+  let store
+  beforeEach(async () => {
+    store = await mkdtemp(join(tmpdir(), 'slopbox-fresh-store-'))
+    process.env.SLOPBOX_STORE = store
+  })
+  afterEach(async () => {
+    delete process.env.SLOPBOX_STORE
+    await rm(store, {recursive: true, force: true})
+  })
+
+  it('generates agent.config.yml + fakes from cordis.patch.yml even with no config.yml', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      // No config.yml at all (the canonical fresh install). Only a master profile exists.
+      await writeMaster(master)
+
+      const resolved = await resolveTestBox(box)
+      expect(resolved.apiProxy).toHaveLength(0)
+
+      const {manifest, fakes} = await seedAgentCredentials(resolved)
+
+      // The manifest is produced from the patch's provider blocks (deepinfra + modal).
+      expect(existsSync(join(stateDir(box), 'agent.config.yml'))).toBe(true)
+      expect(manifest.secrets).toHaveProperty('deepinfra')
+      expect(manifest.secrets).toHaveProperty('modal')
+
+      // Agent-only entries carry an agent half but no host half (no real-key source declared).
+      expect(manifest.secrets.deepinfra.agent.name).toBe('refs.DEEPINFRA_API_KEY')
+      expect(manifest.secrets.deepinfra.host).toEqual({})
+      expect(manifest.secrets.modal.agent.name).toBe('refs.MODAL_API_KEY')
+
+      // Both slots got a generated fake (deepinfra + modal from MASTER_CORDIS_PATCH).
+      expect(fakes.get('deepinfra')).toBeTruthy()
+      expect(fakes.get('modal')).toBeTruthy()
+
+      // The agent store holds both fakes, versioned + owner-only.
+      const credPath = join(stateDir(box), '.dsh', '.credentials.yaml')
+      const storeDoc = parse(await readFile(credPath, 'utf8'))
+      expect(storeDoc.version).toBe(1)
+      expect(storeDoc.refs.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      expect(storeDoc.refs.MODAL_API_KEY).toBe(fakes.get('modal'))
+      expect(statSync(credPath).mode & 0o777).toBe(0o600)
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('emits an empty manifest when no profile and no config exist', async () => {
+    const box = await tempDir()
+    const master = await tempDir() // no profiles dir at all
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      const resolved = await resolveTestBox(box)
+      const {manifest, fakes} = await seedAgentCredentials(resolved)
+
+      expect(manifest).toEqual({secrets: {}})
+      expect(fakes.size).toBe(0)
+      expect(existsSync(join(stateDir(box), 'agent.config.yml'))).toBe(true)
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+})
