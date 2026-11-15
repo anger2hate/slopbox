@@ -1,0 +1,172 @@
+# Credential placement at agent boot — move `agent.path` resolution into `entrypoint.sh`
+
+Status: **design proposal (not yet implemented).** This is the **architectural
+change to implement first** — moving the *placement* of the agent-side fake
+credential from the runner (host, pre-boot) into the agent's entrypoint (container,
+pre-`dsh`), so the fake is written by the actor that ownership-resolves container
+paths. Generation and swap-binding stay on the host. The `.env` credential format
+work is **deferred until after this lands** — see
+[Relationship to the `.env` proposal](#relationship-to-the-env-proposal). No code
+moves here.
+
+## Why this exists
+
+[`agent-mount-writability.md`](../agent-mount-writability.md) documents the gap this
+design closes: the runner pre-writes credential files to a **host path** and relies
+on that path being one of the agent's bind-mount sources. That resolution depends on
+mounts, `mode`, and read-only-ness — none of which the runner should model. The
+current code sidesteps it by hardcoding `/root/.dsh`
+([`seedAgentCredentials`](../../runner/agent/credentials.js#L230-L256)) and ignoring
+`agent.path`, which works but is the wrong actor deciding container-internal layout.
+
+This proposal inverts the resolution: **the agent's own entrypoint materializes the
+fake inside the container, where every path is process-writable (root) and where
+`./`, absolute paths, and `$DSH_HOME` mean exactly what the running `dsh` process
+will see.**
+
+## The split: generation vs. placement
+
+The one value that must exist on *both* the guard and the agent is the **fake**
+(the `proxy_secret` the guard swaps *to*). That imposes an ordering the entrypoint
+cannot own, so the two concerns are deliberately split:
+
+| Concern | Owner | When | Why |
+|---|---|---|---|
+| **generate** the fake | runner (host) | during `up`, before sealing | guard must bind fake↔real in the sealed payload |
+| **bind** fake ≡ `proxy_secret` | runner (host) | seal step | [`sealBoxSecrets`](../../runner/actions/up.js#L108-L130) |
+| **place** the fake into the agent's final file/path | agent `entrypoint.sh` | after boot, before `exec dsh` | only it resolves container paths without mount guesswork |
+
+The guard decrypts the sealed payload on startup
+([`decryptSecrets`](../../docker/guard/util/secrets.js#L28-L77)) and performs the
+`proxy_secret → real key` swap
+([`swapFor`/`swapSecret`](../../docker/guard/services/tls-interceptor.js#L296)). That
+seal happens **before** the container boots, so the fake is generated and bound on
+the host first; the entrypoint only *places* the already-generated fake.
+
+## Delivery: a new read-only mount
+
+The fake has **no secrecy value** — it is not the real key, and the guard swaps it
+out before any request leaves. So it need not be encrypted; the only concern is
+**observability** ("what exactly is being fed into the agent"). A plain read-only
+bind mount satisfies that: the file is inspectable on the host before the container
+starts, and immutable inside the agent.
+
+This follows the existing non-secret read-only precedent — the CA cert is already
+mounted read-only into the agent and installed at boot
+([`entrypoint.sh`](../../docker/agent/entrypoint.sh#L26-L30),
+[`agentVolumes`](../../runner/lib/compose.js#L18-L26)):
+
+```
+${box.stateDir}/fakes:/slopbox-fakes:ro
+```
+
+The new host-side file the runner writes per `up` (analogous to `ca.crt` and
+`slopbox.patch.yml`) is a plain, non-secret document mapping service name → fake:
+
+```yaml
+# <box>/.slopbox/fakes  (mounted read-only at /slopbox-fakes)
+deepinfra: <generated-fake-1>
+slack: <generated-fake-2>
+```
+
+The `agentVolumes` list gains a fifth entry; the source dir is provisioned by the
+runner the same way `ca/` and the workspace are.
+
+## The entrypoint step
+
+[`entrypoint.sh`](../../docker/agent/entrypoint.sh#L32-L35) already materializes
+container-local state right before `exec dsh` (CA cert, `NODE_EXTRA_CA_CERTS`). The
+placement step slots in immediately before that `exec`:
+
+1. read `/slopbox-fakes` (the read-only-mounted fakes document);
+2. for each service, write the fake into the **path `dsh`'s `apiKeyEnv` resolver
+   actually reads** — `$DSH_HOME/.credentials.yaml` (`/root/.dsh/.credentials.yaml`)
+   today, resolved *inside the container* where that path is unambiguous;
+3. then `exec dsh …`.
+
+Crucially, the entrypoint writes the fake into the agent's **resolved credential
+store**, not into an arbitrary `agent.path` filename. The `agent.path` field's role
+shrinks to (at most) a hint, and the path is interpreted by the process running in
+the container — which is the whole point.
+
+## What this buys
+
+1. **Kills the mount-writability gamble.** No host-side resolution of container
+   paths at all. `/root/.dsh` is always rw in the container, and `dsh` reads it, so
+   the write target is invariant across `mode`.
+2. **Dir-mode stops being a special case.** The `:ro` project mount is irrelevant —
+   placement happens at `$DSH_HOME`, which is always writable inside the container.
+3. **Matches the CA-cert precedent.** Non-secret, agent-visible material is already
+   delivered read-only and installed at boot; the fakes mount is the same shape.
+4. **The runner's job shrinks.** [`seedAgentCredentials`](../../runner/agent/credentials.js#L230-L256)
+   and the `agent.path` passthrough in
+   [`writeAgentConfig`](../../runner/agent/credentials.js#L286-L288) stop doing
+   placement; the runner only generates, seals, and writes the plain fakes document.
+5. **Observability.** Because the fakes are a plain read-only file on the host, "what
+   the agent got fed" is inspectable with a single `cat` before the box boots — the
+   debugging surface the non-secret choice buys.
+
+## Costs / decisions to keep explicit
+
+1. **A new mount + host file.** One more entry in `agentVolumes`, one more
+   `<box>/.slopbox/` artifact, and the `read-only` semantics to preserve. Low cost,
+   but real: it must be cleaned by `clear` and excluded from any secret-domain scan
+   (it is non-secret by construction).
+2. **Ordering invariant.** Placement (entrypoint) is strictly downstream of
+   generation + seal (runner). This is already true; the proposal makes it explicit
+   so a future change cannot invert it.
+3. **`dsh` resolution is the contract.** The entrypoint writes to whatever path
+   `dsh`'s `apiKeyEnv` resolution reads — today the `{version, refs}` store at
+   `$DSH_HOME/.credentials.yaml`. "Any dotenv anywhere" is **not** what this buys;
+   it buys placement-at-the-right-actor, not arbitrary agent-side paths.
+4. **Fakes are non-secret by design.** This only holds because a fake has no value
+   without the guard's in-memory real key. If a future auth method made the
+   agent-held token meaningful on its own, the read-only plain mount would need to
+   be revisited.
+
+## Open questions
+
+1. Should the fakes document carry only the fake (name → fake), or also the
+   `agent`-side `type`/`name` hints so the entrypoint can branch (structured store
+   vs. a dotenv mirror) for `env`-type entries down the line?
+2. Does `agent.path` need to be dropped from the manifest entirely, or retained as a
+   passive `dsh`-side hint ignored by the runner's placement?
+3. Should the entrypoint write the fake with the same `write-if-absent, never
+   clobber a human-declared value` rule the runner currently applies
+   ([`seedAgentCredentials`](../../runner/agent/credentials.js#L242-L247)), so a
+   value the human already placed in `$DSH_HOME` wins?
+
+## Relationship to the `.env` proposal
+
+The dotenv/`.env` support in
+[`env-credential-files.md`](env-credential-files.md) is **deferred until after this
+change is implemented**, and this doc is the dependency it waits on. The reason is
+structural: the `.env` proposal's agent-side decisions — per-half `./` path roots,
+where `agent.path` resolves, and the mount/seedability constraint it runs into — are
+all **downstream of how placement works**. Implementing `.env` first would harden
+the host-side name-writing seam this doc removes, forcing an immediate rewrite.
+
+The correct order is:
+
+1. **This change** — establish that the agent's fake is *placed by the entrypoint*
+   into the path `dsh` actually resolves (`$DSH_HOME/.credentials.yaml`), with
+   generation/sealing staying on the host and the fake delivered read-only.
+2. **Then `.env`** — lay the `env` file-format support on top of the now-correct
+   placement seam, at which point the open question of whether the agent half ever
+   needs a dotenv *mirror* (vs. the structured store) can be answered against a
+   stable, real placement path instead of against today's host-side guesses.
+
+Until this lands, the `.env` doc's scope/section on seeding the agent half should be
+read as provisional — its final shape depends on the outcome of open questions
+[#1](#open-questions) and [#2](#open-questions) here.
+
+## Non-goals / explicitly rejected
+
+- **No re-seeding at every start.** Placement is idempotent: an existing non-empty
+  value wins, matching the current write-if-absent rule.
+- **No entrypoint key *generation*.** The entrypoint never generates; it only
+  places a value the runner already produced and sealed.
+- **No encrypted delivery of fakes.** They are non-secret; a plain read-only mount
+  is more inspectable and just as safe.
+- **No change to the swap path.** Generation, sealing, and the guard's
+  `proxy_secret → real-key` substitution are untouched.
