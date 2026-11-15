@@ -44,6 +44,59 @@ set('config-file', {
         }
       }
     },
+    'secrets': {
+      'type': 'object',
+      'additionalProperties': {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties': {
+          'secret_transform': {
+            'description': 'How the agent-side fake is produced.',
+            'type': 'string',
+            'enum': ['default'],
+            'default': 'default'
+          },
+          // Compact-shared fields (applied to whichever side does not override them).
+          'type': {
+            'description': 'Credential file format; explicit when the filename is ambiguous.',
+            'type': 'string',
+            'enum': ['yaml', 'yml', 'json']
+          },
+          'path': {
+            'description': 'Path to the credential file (~ expanded).',
+            'type': 'string'
+          },
+          'name': {
+            'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY).',
+            'type': 'string'
+          },
+          'host': {
+            'description': 'How the runner retrieves the REAL key (→ guard).',
+            'type': 'object',
+            'additionalProperties': false,
+            'properties': {
+              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json']},
+              'path': {'type': 'string'},
+              'name': {'type': 'string'}
+            }
+          },
+          'agent': {
+            'description': 'Where to write the generated fake (a slot, not a value).',
+            'type': 'object',
+            'additionalProperties': false,
+            'properties': {
+              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json']},
+              'path': {'type': 'string'},
+              'name': {'type': 'string'},
+              'proxy_secret': {
+                'description': 'A human-supplied literal fake/proxy_secret for APIs that need a specific, non-random value.',
+                'type': 'string'
+              }
+            }
+          }
+        }
+      }
+    },
     'guard': {
       'type': 'object',
       'additionalProperties': false,
@@ -64,30 +117,6 @@ set('config-file', {
                 'type': 'string',
                 'enum': ['header'],
                 'default': 'header'
-              },
-              'credentials': {
-                'type': 'object',
-                'additionalProperties': false,
-                'required': ['path', 'name'],
-                'properties': {
-                  'type': {
-                    'description': 'Credential file format; explicit when the filename is ambiguous.',
-                    'type': 'string',
-                    'enum': ['yaml', 'yml', 'json']
-                  },
-                  'path': {
-                    'description': 'Path to the credential file (~ expanded).',
-                    'type': 'string'
-                  },
-                  'name': {
-                    'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY).',
-                    'type': 'string'
-                  }
-                }
-              },
-              'proxy_secret': {
-                'description': 'The literal the agent sends in place of the real key.',
-                'type': 'string'
               }
             }
           }

@@ -8,7 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
-import {sealBoxSecrets} from '#runner/actions/up.js'
+import {seedAgentCredentials, sealBoxSecrets} from '#runner/actions/up.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 import {configPath, stateDir} from '#runner/resolvers/layout.js'
@@ -252,64 +252,140 @@ describe('sealBoxSecrets', () => {
     }
   })
 
-  it('ships the resolved services but copies the profile and credentials verbatim', async () => {
-    /* MASTER_PATCH: a master profile the runner copies verbatim. The runner must NOT touch any
-       field — not apiKeyEnv, not baseURL, not models. */
-    const MASTER_PATCH = [
-      {
-        id: 'llm-pi-ai',
-        name: '@deepseek-ai/dsh-llm-pi-ai',
-        config: {
-          providers: {
-            deepinfra: {
-              displayName: 'deepinfra',
-              apiKeyEnv: 'SLOPBOX_PROXY_KEY',
-              api: 'openai-completions',
-              baseURL: 'https://api.deepinfra.com/v1/openai',
-              models: [{id: 'm1', name: 'm1'}]
-            }
-          }
-        }
-      }
-    ]
-
+  it('resolves api_proxy paired with the secrets: block and seals real key + generated fake', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      // config.yml declaring the deepinfra service, pointing at a credential file in the box.
+      // config.yml: secrets: lift-out + guard.api_proxy with only endpoint (keys pair by name).
       await mkdir(join(configPath(box), '..'), {recursive: true})
-      await writeFile(configPath(box), stringify({guard: {api_proxy: {
-        deepinfra: {
-          endpoint: 'https://api.deepinfra.com',
-          credentials: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
-          proxy_secret: 'this-is-fake'
+      await writeFile(configPath(box), stringify({
+        secrets: {
+          deepinfra: {
+            secret_transform: 'default',
+            host: {type: 'yaml', path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
+            agent: {type: 'yaml', path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {
+          api_proxy: {
+            deepinfra: {
+              endpoint: 'https://api.deepinfra.com'
+            }
+          }
         }
-      }}}))
+      }))
+      await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+
+      const resolved = await resolveTestBox(box)
+
+      // api_proxy pairs by key to the secrets: entry; real key resolved from the host half.
+      expect(resolved.apiProxy).toHaveLength(1)
+      const service = resolved.apiProxy[0]
+      expect(service.key).toBe('real-deepinfra-key')
+      expect(service.hostname).toBe('api.deepinfra.com')
+      expect(service.apiKeyEnv).toBe('DEEPINFRA_API_KEY')
+      expect(service.host.name).toBe('refs.DEEPINFRA_API_KEY')
+      expect(service.agent.name).toBe('refs.DEEPINFRA_API_KEY')
+      expect(service.secretTransform).toBe('default')
+      // No manual literal, so proxySecret starts null; the generated fake is bound at seal time.
+      expect(service.proxySecret).toBeNull()
+
+      // Seeding produces the fake store + manifest, and the same fake becomes proxy_secret.
+      const {fakes} = await seedAgentCredentials(resolved)
+      expect(fakes.get('deepinfra')).toBeTruthy()
+
+      const result = await sealBoxSecrets(resolved, fakes)
+      const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
+      expect(decoded.api_proxy[0].proxySecret).toBe(fakes.get('deepinfra'))
+      expect(decoded.api_proxy[0].key).toBe('real-deepinfra-key')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('seeds the agent credential store with generated fakes and a canonical manifest', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      await mkdir(join(configPath(box), '..'), {recursive: true})
+      await writeFile(configPath(box), stringify({
+        secrets: {
+          deepinfra: {
+            host: {path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
+            agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+      }))
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
-      await mkdir(join(master, 'profiles', 'web'), {recursive: true})
-      await writeFile(join(master, 'profiles', 'web', 'cordis.patch.yml'), stringify(MASTER_PATCH))
+      const resolved = await resolveTestBox(box)
+      const credPath = join(stateDir(box), '.dsh', '.credentials.yaml')
 
-      const result = await sealBoxSecrets(await resolveTestBox(box))
+      const {manifest, fakes} = await seedAgentCredentials(resolved)
 
-      // The sealed payload carries the resolved api_proxy table (hostname + real key + fake).
-      const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
-      expect(decoded.api_proxy).toEqual([{
-        name: 'deepinfra',
-        endpoint: 'https://api.deepinfra.com',
-        hostname: 'api.deepinfra.com',
-        auth: 'header',
-        apiKeyEnv: 'DEEPINFRA_API_KEY',
-        proxySecret: 'this-is-fake',
-        key: 'real-deepinfra-key'
-      }])
+      // Agent store is versioned refs, owner-only, holding the generated fake.
+      const agentStore = parse(await readFile(credPath, 'utf8'))
+      expect(agentStore.version).toBe(1)
+      expect(agentStore.refs.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      expect(statSync(credPath).mode & 0o777).toBe(0o600)
 
-      // Sealing does not touch the agent home (profiles are the seeding step's job).
-      expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
-      expect(existsSync(join(box, '.slopbox', '.dsh', '.credentials.yaml'))).toBe(false)
+      // Manifest is canonical verbose two-sided.
+      expect(manifest.secrets.deepinfra).toMatchObject({
+        secret_transform: 'default',
+        host: {path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
+        agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
+      })
+      const manifestOnDisk = parse(await readFile(join(stateDir(box), 'agent.config.yml'), 'utf8'))
+      expect(manifestOnDisk).toEqual(manifest)
+
+      // Re-seeding reuses the same fake (no rotation) — D3 persistence.
+      const again = await seedAgentCredentials(resolved)
+      expect(again.fakes.get('deepinfra')).toBe(fakes.get('deepinfra'))
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
+  it('does not clobber a human-declared credential already in the agent store (write-if-absent)', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      await mkdir(join(configPath(box), '..'), {recursive: true})
+      await writeFile(configPath(box), stringify({
+        secrets: {
+          deepinfra: {
+            host: {path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
+            agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+      }))
+      await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+
+      // Pre-seed the agent store (in the box's dsh home, i.e. stateDir) with a human-declared fake.
+      const agentHome = join(stateDir(box), '.dsh')
+      await mkdir(agentHome, {recursive: true})
+      const humanFake = 'human-declared-fake'
+      await writeFile(join(agentHome, '.credentials.yaml'), stringify({version: 1, refs: {DEEPINFRA_API_KEY: humanFake}}))
+
+      const resolved = await resolveTestBox(box)
+      const {fakes} = await seedAgentCredentials(resolved)
+
+      const agentStore = parse(await readFile(join(agentHome, '.credentials.yaml'), 'utf8'))
+      expect(agentStore.refs.DEEPINFRA_API_KEY).toBe(humanFake)
+      expect(fakes.get('deepinfra')).toBe(humanFake)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

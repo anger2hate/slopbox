@@ -9,10 +9,22 @@ import {configPath} from '#runner/resolvers/layout.js'
 
 /*
  * Resolves the box's `config.yml` `guard.api_proxy:` table into the normalized table the
- * guard consumes. Each entry names its real upstream endpoint (hostname keys SNI
- * interception), its auth method, where its real credential lives (path + dotted name),
- * and the `proxy_secret` the agent holds in place of the real key.
+ * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)
+ * by matching key. Each entry names its real upstream endpoint (hostname keys SNI
+ * interception), its auth method, where its real credential lives (the `secrets:` `host`
+ * half), where the generated fake is written (the `agent` half), and the `proxy_secret`
+ * the agent holds in place of the real key.
  */
+
+// The real-key retrieval half of a `secrets:` entry, merged from the compact top-level `type`/`path`/`name` defaults and any per-side overrides. `host` overrides win for the host side, `agent` overrides win for the agent side.
+function mergedHalf(entry, side) {
+  const top = {}
+  for (const field of ['type', 'path', 'name']) {
+    if (typeof entry?.[field] !== 'undefined') top[field] = entry[field]
+  }
+  const override = entry?.[side] ?? {}
+  return {...top, ...override}
+}
 
 // One credential `name` may be a dotted path into the credential file (e.g. refs.DEEPINFRA_API_KEY); the *last* segment is the apiKeyEnv slot the agent's provider block references, while the full dotted path locates the real key inside the credential object.
 export function apiKeyEnvFor(name) {
@@ -55,10 +67,10 @@ async function readCredentialFile(path) {
   return undefined
 }
 
-// Resolve a service's real upstream key from its credentials path + name. Returns null when it cannot be read (the guard then falls back to no swap for that host).
-async function resolveKey(credentials) {
-  const path = credentials?.path
-  const name = credentials?.name
+// Resolve a credential half's real key from its path + name. Returns null when it cannot be read (the guard then falls back to no swap for that host).
+async function resolveKey(half) {
+  const path = half?.path
+  const name = half?.name
   if (typeof path !== 'string' || typeof name !== 'string') return null
 
   const file = expandHome(path)
@@ -68,11 +80,16 @@ async function resolveKey(credentials) {
   return typeof key === 'string' && key.length > 0 ? key : null
 }
 
-// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra").
-async function resolveService(name, raw) {
+// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches).
+async function resolveService(name, raw, secret) {
   const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint : null
   const auth = typeof raw?.auth === 'string' ? raw.auth : 'header'
-  const proxySecret = typeof raw?.proxy_secret === 'string' ? raw.proxy_secret : null
+
+  // A human-supplied literal fake (the "manual entry" case) wins over generation.
+  const manualProxySecret = typeof secret?.agent?.proxy_secret === 'string' ? secret.agent.proxy_secret : null
+
+  const hostHalf = mergedHalf(secret, 'host')
+  const agentHalf = mergedHalf(secret, 'agent')
 
   let hostname = null
   if (endpoint) {
@@ -83,23 +100,36 @@ async function resolveService(name, raw) {
     }
   }
 
-  const apiKeyEnv = apiKeyEnvFor(raw?.credentials?.name)
-  const key = await resolveKey(raw?.credentials)
+  const apiKeyEnv = apiKeyEnvFor(hostHalf.name)
+  const key = await resolveKey(hostHalf)
 
-  return {name, endpoint, hostname, auth, apiKeyEnv, proxySecret, key}
+  return {
+    name,
+    endpoint,
+    hostname,
+    auth,
+    apiKeyEnv,
+    proxySecret: manualProxySecret,
+    key,
+    host: hostHalf,
+    agent: agentHalf,
+    secretTransform: secret?.secret_transform ?? 'default'
+  }
 }
 
 /* Reads config.yml's `guard.api_proxy:` table from the box and resolves each entry to
-   {name, hostname, ...} plus the resolved real key. Returns [] when config.yml or
-   `guard.api_proxy:` is absent. */
+   {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
+   entry by key. Returns [] when config.yml or `guard.api_proxy:` is absent. */
 export async function resolveApiProxy(box) {
   const config = await readConfig(configPath(box))
   const entries = config?.guard?.api_proxy
+  const secrets = config?.secrets
   if (!entries || typeof entries !== 'object') return []
 
   const out = []
   for (const [name, raw] of Object.entries(entries)) {
-    const resolved = await resolveService(name, raw)
+    const secret = (secrets && typeof secrets === 'object') ? secrets?.[name] : undefined
+    const resolved = await resolveService(name, raw, secret)
     if (resolved.hostname && resolved.endpoint) out.push(resolved)
   }
   return out

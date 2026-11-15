@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import * as clone from '#runner/lib/clone.js'
 import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
+import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
@@ -27,16 +28,19 @@ export async function up({path = '.', logs = false} = {}) {
   // 4. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
   await ca.ensureBoxCa(box)
 
-  // 5. Seal slopbox's secrets (credentials + resolved api_proxy table) — the runtime's only credential-touching step; nothing agent-specific here.
-  const {secretsBlob, secretsKey} = await sealBoxSecrets(box)
+  // 5. Seed the agent-side fake credentials (the generated `.credentials.yaml` the copied profile's `apiKeyEnv` slots resolve against) and emit agent.config.yml. Produces the fakes the guard must swap to, so it runs before sealing.
+  const seeded = await seedAgentCredentials(box)
 
-  // 6. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
+  // 6. Seal slopbox's secrets (credentials + resolved api_proxy table, with each host's proxy_secret now bound to the generated fake) — the runtime's secret-touching step.
+  const {secretsBlob, secretsKey} = await sealBoxSecrets(box, seeded?.fakes)
+
+  // 7. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
   await dsh.seedDshHome(box)
 
-  // 7. Ensure the writable workspace (always present; the dir-mode agent's output location).
+  // 8. Ensure the writable workspace (always present; the dir-mode agent's output location).
   await state.ensureWorkspace(box)
 
-  // 8. Render the agent's assembled `volumes:` list to a generated override (Compose can't expand a single env var into a list, so the runner writes the concrete mounts here).
+  // 9. Render the agent's assembled `volumes:` list to a generated override (Compose can't expand a single env var into a list, so the runner writes the concrete mounts here).
   await writeVolumesOverride(box)
 
   // Log pre build info.
@@ -99,13 +103,37 @@ export async function up({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Slopbox-runtime secret sealing: joins the master credentials + resolved `api_proxy` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey} for the compose env + pre-build log.
-export async function sealBoxSecrets(box) {
+// Slopbox-runtime secret sealing: joins the master credentials + resolved `api_proxy` (already on the box facts from resolveBox) into one AES-256-GCM payload (SECRETS_ENCRYPTED). Each api_proxy entry's `proxy_secret` is bound to the generated fake (from `fakes`/seedAgentCredentials) so the guard swaps fake → real key. It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey} for the compose env + pre-build log.
+export async function sealBoxSecrets(box, fakes) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
-  const credentials = await readMasterCredentials(master)
-  const {blob, key} = sealSecrets(JSON.stringify({credentials, api_proxy: box.apiProxy}))
+  const masterCreds = await readMasterCredentials(master)
+
+  // Bind each service's proxy_secret to its generated fake (or a manual literal); a service with no fake keeps null and gets no swap (the existing warn-not-fail degradation). Only the fields the guard consumes are shipped (host/agent resolution state stays on the runner).
+  const apiProxy = (box.apiProxy ?? []).map((s) => {
+    const fake = fakes?.get(s.name)
+    const proxySecret = typeof fake === 'string' ? fake : (typeof s.proxySecret === 'string' ? s.proxySecret : null)
+    return {name: s.name, endpoint: s.endpoint, hostname: s.hostname, auth: s.auth, apiKeyEnv: s.apiKeyEnv, proxySecret, key: s.key}
+  })
+
+  const {blob, key} = sealSecrets(JSON.stringify({credentials: masterCreds, api_proxy: apiProxy}))
   await writeSecretsKey(box, key)
   return {secretsBlob: blob, secretsKey: key}
+}
+
+// Agent-side fake-credential seeding: writes each generated (or reused) fake into the agent's `.credentials.yaml` and emits `agent.config.yml`. Returns {manifest, fakes} where fakes is a Map of service name -> fake value. No-op (returns {manifest: null, fakes: new Map()}) when the box has no paired `api_proxy` services.
+export async function seedAgentCredentials(box) {
+  const services = box.apiProxy ?? []
+  if (services.length === 0) return {manifest: null, fakes: new Map()}
+  const byName = await credentials.seedAgentCredentials(box, services)
+  const manifest = await credentials.writeAgentConfig(box, services)
+
+  // Map service name -> fake value so sealBoxSecrets can bind proxy_secret to the same token.
+  const fakes = new Map()
+  for (const service of services) {
+    const last = service?.agent?.name?.split('.').pop()
+    if (typeof last === 'string' && byName.has(last)) fakes.set(service.name, byName.get(last))
+  }
+  return {manifest, fakes}
 }
 
 function outPreBuildInfo(box) {

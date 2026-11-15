@@ -1,7 +1,8 @@
 # `agent.config.yml` — generated credential deployment for the dsh agent
 
 Status: **design proposal (not yet implemented).** This captures the target
-config format, the generation flow, and the open decisions. No code moves here.
+config format, the generation flow, and the decisions that are now settled. No
+code moves here.
 
 ## Problem
 
@@ -44,7 +45,7 @@ one:
 | File | Role | Carries |
 |------|------|---------|
 | `cordis.patch.yml` | **consumer** side | provider blocks that name a slot via `apiKeyEnv: DEEPINFRA_API_KEY` and a `baseURL` — never a value. |
-| `.credentials` (e.g. `~/.dsh/.credentials` yaml) | **credential** side | the `refs:` store mapping a name to a value (`refs.DEEPINFRA_API_KEY: <value>`). |
+| `.credentials` (e.g. `~/.dsh/.credentials.yaml`) | **credential** side | the `refs:` store mapping a name to a value (`refs.DEEPINFRA_API_KEY: <value>`). |
 
 At runtime dsh resolves a provider's `apiKeyEnv` by *name* against the
 credentials store. Because resolution is by name, **a single credential can be
@@ -56,6 +57,23 @@ maps the *same* `apiKeyEnv` names to *fake* values, keyed by name, so whatever
 the patch declares simply resolves. It is the agent-side sibling of
 `guard.api_proxy`'s host-side retrieval — the two share one credential-resolution
 subsystem but live in different files for different consumers.
+
+## Naming: two distinct things called "credentials", plus a new `secrets:` block
+
+Two concepts already share the name "credentials" in this codebase, and this
+design adds a third under a distinct name — `secrets:` — precisely to avoid
+colliding with the other two:
+
+| Term | What it is | Where it lives |
+|------|-----------|----------------|
+| **master credential store** | the human's *real* key store, shape `{version, refs}` | `~/.dsh/.credentials.yaml`, read by [`readMasterCredentials`](../../runner/lib/secrets.js#L32) |
+| **`guard.api_proxy.*.credentials` (today, removed)** | the per-service retrieval spec (real-key source: `type`/`path`/`name`) | `.slopbox/config.yml` — **this field goes away under this design** |
+| **`secrets:` (new top-level block)** | the runner-side credential-spec registry this proposal adds, with `host:` + `agent:` halves | `.slopbox/config.yml` and the generated `agent.config.yml` |
+
+The new top-level block is named **`secrets:`**, *not* `credentials:`, both to
+avoid the collision above and because it **replaces** (not renames) the
+`guard.api_proxy.*.credentials` field. There is no `secret:` reference back from
+`guard.api_proxy` — pairing is by matching key alone.
 
 ## Direction of information flow
 
@@ -88,20 +106,56 @@ runner generates  agent.config.yml      (agent-side credential store: name -> fa
 
 ## The manifest: name → credential, resolved by the shared subsystem
 
-`agent.config.yml` and `config.yml` use the **same** credential syntax, so both
+`agent.config.yml` and `config.yml` use the **same** `secrets:` syntax, so both
 flow through the same retrieval + seeding code.
 
-Importrant! Currently the credentials format is nested inside `guard.api_proxy`. This will have to be decoupled 
-and moved to `credentials` as appropriate. So for example you might have:
+### Decoupling today's shape
+
+Today the credential spec is nested inside `guard.api_proxy`:
 
 ```yaml
 guard:
   api_proxy:
     deepinfra:
-      credentials: deeprinfra # this refers to whatever key is used in `credentials` not necssary if the ky in api_proxy matches the key in credentials
+      credentials:            # retrieval spec, inline and locked to this service
+        type: yaml
+        path: ~/.dsh/.credentials.yaml
+        name: refs.DEEPINFRA_API_KEY
       endpoint: https://api.deepinfra.com
-
 ```
+
+This design **replaces the per-service `credentials:` field outright** with a
+top-level `secrets:` block keyed by name. `guard.api_proxy` then carries only the
+endpoint (its hostname is the SNI interception key); retrieval is resolved by
+*matching key* between `guard.api_proxy` and `secrets`:
+
+```yaml
+secrets:
+  deepinfra:
+    secret_transform: default
+    host:                       # how the runner retrieves the REAL key (→ guard)
+      type: yaml
+      path: ~/.dsh/.credentials.yaml
+      name: refs.DEEPINFRA_API_KEY
+    agent:                      # WHERE to write the generated fake (a slot, not a value)
+      type: yaml
+      path: ~/.dsh/.credentials.yaml
+      name: refs.DEEPINFRA_API_KEY
+
+guard:
+  api_proxy:
+    deepinfra:                  # key matches `secrets.deepinfra` — no credentials field inline
+      endpoint: https://api.deepinfra.com
+```
+
+The `guard.api_proxy.*.credentials` field is **gone** — not renamed, removed. A
+`guard.api_proxy` key pairs with the same-named `secrets:` entry; when the keys
+match, nothing inline is necessary. An `api_proxy` entry whose key has **no**
+matching `secrets:` entry has no retrieval spec and therefore no swap (the guard
+pipes that host raw, exactly the warn-not-fail degradation the resolver already
+produces for an unreadable credential). The shared `secrets:` registry is how
+`config.yml` and the generated `agent.config.yml` drive one retrieval + seeding
+subsystem.
 
 ### The verbose form is canonical
 
@@ -109,16 +163,16 @@ The generated `agent.config.yml` **always** writes the fully-explicit two-sided
 form — `host:` and `agent:` are both present:
 
 ```yaml
-credentials:
+secrets:
   deepinfra:
     secret_transform: default   # how the agent-side fake is produced
     host:                       # how the runner retrieves the REAL key (→ guard)
       type: yaml                # explicit when the filename is ambiguous
-      path: ~/.dsh/.credentials
+      path: ~/.dsh/.credentials.yaml
       name: refs.DEEPINFRA_API_KEY
     agent:                      # WHERE to write the generated fake (a slot, not a value)
       type: yaml
-      path: ~/.dsh/.credentials
+      path: ~/.dsh/.credentials.yaml
       name: refs.DEEPINFRA_API_KEY
 ```
 
@@ -148,11 +202,11 @@ at the top level, and they are treated as **merge defaults applied to whichever
 side does not override them**:
 
 ```yaml
-credentials:
+secrets:
   deepinfra:
     secret_transform: default
     type: yaml              # shared: applied to BOTH host and agent
-    path: ~/.dsh/.credentials
+    path: ~/.dsh/.credentials.yaml
     name: refs.DEEPINFRA_API_KEY
 ```
 
@@ -167,14 +221,14 @@ the rest shared. A side that supplies its own `path`/`name`/`type` **overrides**
 the top-level value for that side only:
 
 ```yaml
-credentials:
+secrets:
   deepinfra:
     secret_transform: default
     type: yaml              # shared (also the agent side's value)
-    path: ~/.dsh/.credentials
+    path: ~/.dsh/.credentials.yaml
     name: refs.DEEPINFRA_API_KEY
     host:                   # real key lives somewhere different from the agent's fake:
-      path: ~/.dsh/.credentials        # (explicit here only for illustration)
+      path: ~/.dsh/.credentials.yaml        # (explicit here only for illustration)
       name: refs.DEEPINFRA_API_KEY
     agent:                  # differs — the fake is *not* read from the same file
       path: ./slopbox/agent.config.yml
@@ -194,9 +248,9 @@ identical parts twice.
 
 The `host` half *reads* the real secret; the `agent` half names the slot the
 runner *writes* the generated fake into, and `secret_transform` says how that
-fake is produced. They default to the same `~/.dsh/.credentials` path but remain
-independently overridable because they answer different questions — read vs.
-write.
+fake is produced. They default to the same `~/.dsh/.credentials.yaml` path but
+remain independently overridable because they answer different questions — read
+vs. write.
 
 > **One caveat on the "read vs write" distinction.** For `secret_transform:
 > default`, the `agent:` half is a **write target**. But a manual entry can name an
@@ -213,24 +267,50 @@ entries written into `config.yml`, supplied directly).
 
 | Value | Meaning |
 |-------|---------|
-| `default` | Runner generates a random 32-byte base64url token and **writes it** into the `agent:` slot (`path`/`type`/`name`), shipping the same token to the guard as that host's `proxy_secret`. Persisting it in the box state dir (reuse across `up`s) is recommended for agent-side durability, not required for swap correctness. |
+| `default` | Runner generates a random 32-byte base64url token and **writes it** into the `agent:` slot (`path`/`type`/`name`), shipping the same token to the guard as that host's `proxy_secret`. |
 | (manual entry) | A user can write a full `agent:` block with an explicit fake (or a literal `proxy_secret`) in `config.yml` for APIs that need a specific, non-random value. |
 
-> **Generation timing vs persistence — what actually matters.** The fake does
-> **not** need to survive across `up`s to stay in sync with the guard: both halves
-> are produced in the same run — the runner generates the fake *and* ships the
-> matching `proxy_secret` to the guard in `SECRETS_ENCRYPTED` (held in memory). So
-> a fresh random fake every `up` is functionally fine from the guard's side.
->
-> The *only* reason to persist the fake is **agent-side durability**: if the fake
-> rotates on each `up`, anything the agent itself retains between runs (a stored
-> credential, a saved session, a cached provider config) would hold the previous
-> run's fake and stop resolving on the next boot. Whether to "generate once,
-> persist" or "regenerate each `up`" is therefore a choice about the agent's
-> restart behavior, not a correctness requirement of the swap. Recommend persisting
-> by default (mirrors the box CA) so a re-`up` doesn't strand anything the agent
-> kept, and note that per-`up` regeneration is acceptable when the agent is
-> stateless.
+## Settled decisions
+
+### D1 — Delivery: file-based seed (not env injection)
+
+The fake reaches the agent as a generated agent-side `.credentials.yaml` file,
+written to the box's dsh home — **not** as container env vars.
+
+Why this is settled and not arbitrary: the agent resolves `apiKeyEnv` through
+`ctx.get("credentials")` → `dsh-credentials-local`, whose precedence is
+**env > `$DSH_HOME/.credentials.yaml` > cwd `.env` > home `.env`**. The inherited
+environment is the *highest-priority, read-only* layer (see the precedence caveat
+below). Env-injection would put the runner-generated fake in exactly the layer
+that (a) shadows the write-back and (b) is read-only — the same failure mode the
+precedence section warns about. File-based seed writes into the writable layer
+the agent already reads, mirrors resolution-by-name exactly, and keeps the fake
+out of the compose environment.
+
+### D2 — Regeneration: wholesale manifest; write-if-absent slot
+
+Two different artifacts, two different rules — do not merge them:
+
+- **`agent.config.yml`** (the *spec/manifest*) is **regenerated wholesale** on
+  every `up`. It is derived from `cordis.patch.yml` + `config.yml`, and should
+  always be reproducible from those two; a hand-edit to a generated file is a
+  bug-in-waiting, so there is no merge and no preserved manual state.
+- **the fake values** written into each `agent:` slot follow **write-if-absent**:
+  the runner never clobbers a credential the human already declared in
+  `config.yml`. `config.yml` is authoritative; a generated fake only fills slots
+  that are not already declared there.
+
+### D3 — Persistence: box state dir, keyed by name (mirrors the CA)
+
+Generated fakes **persist** in the box state dir, keyed by credential name —
+mirroring the box CA. Persistence existed only to avoid rotating the fake out from
+under anything the agent retains between runs (a stored credential, a saved
+session, a cached provider config). It is an **agent-durability** choice, not a
+swap-correctness requirement: both halves of the fake↔`proxy_secret` pair are
+produced in the same run and shipped to the guard in-memory via
+`SECRETS_ENCRYPTED`, so a fresh random fake every `up` is functionally fine from
+the guard's side. Persisting-by-default just means a re-`up` reuses rather than
+rotates the fake, so nothing the agent kept between boots strands.
 
 ## Agent-side resolution, precedence, and shadowing
 
@@ -271,7 +351,8 @@ Two consequences follow, both load-bearing:
    write must pin `mode: 0o600` and create the parent directory first.
 
 The file's *shape* is also strict and already matches the existing
-`guard.api_proxy` `credentials` spec:
+`guard.api_proxy` `credentials` spec (whose `name`/`path`/`type` fields carry
+over to `secrets:` unchanged):
 
 ```yaml
 version: 1
@@ -309,26 +390,28 @@ construction.
 Mirror the existing `resolveApiProxy` pattern, and share one credential
 resolver between `config.yml` and the generated `agent.config.yml`:
 
-1. **`runner/types/config.js`** — add a schema for both the compact and the
-   verbose two-sided `credentials:` shape, normalizing top-level
-   `type`/`path`/`name` into per-side merge defaults at resolve time (compact is
-   accepted input, verbose is the canonical output). The **same schema governs
-   both files**.
+1. **`runner/types/config.js`** — add a top-level `secrets:` schema (compact +
+   verbose, merge defaults) and **remove** the `guard.api_proxy.*.credentials`
+   sub-schema; `guard.api_proxy` entries keep only `endpoint`. Normalize
+   top-level `type`/`path`/`name` into per-side merge defaults at resolve time
+   (compact is accepted input, verbose is the canonical output). The **same
+   schema governs both files**.
 2. **`runner/resolvers/`** — one credential resolver (extend `guard.js`) that:
    - reads the human's `cordis.patch.yml` provider blocks (`baseURL`, `apiKeyEnv`,
      `models`) to learn *which* credential names the agent references;
    - for each referenced name, reads the credential spec from `config.yml`
-     `guard.api_proxy:` (host-side source of truth);
+     `secrets:` (host-side source of truth);
    - resolves the `host` real key independently, and produces the `agent` fake
-     independently (generate, optionally persisted);
+     independently (generate, persisted per D3);
    - **writes/refreshes** `<box>/.slopbox/agent.config.yml` from those results.
 3. **`runner/actions/up.js`** — after `seedDshHome`, write the agent-side fake
    values into each `agent:` slot (generate per `secret_transform: default`,
    write into the field named by `path`/`type`/`name`) so `apiKeyEnv` resolves
    by name to the fake.
 4. **`runner/lib/secrets.js`** — unchanged sealing of `{credentials, api_proxy}`;
-   `api_proxy` continues to be fed from `guard.api_proxy` (now resolved through
-   the shared credential resolver).
+   `api_proxy` continues to be fed from `guard.api_proxy` (each entry now pairs
+   with a `secrets:` entry by key, resolved through the shared credential
+   resolver).
 
 ## Manual APIs, and override order
 
@@ -349,43 +432,20 @@ resolver between `config.yml` and the generated `agent.config.yml`:
 - **No reconciliation gap** — `baseURL` is the SNI endpoint, so the agent dials
   and the guard swaps on the same hostname by construction.
 - **Per-credential isolation** — one bad credential path warns and degrades
-  rather than failing the whole table; reading the same file repeatedly is the
-  deliberate cost of that isolation.
+  rather than failing the whole table.
 - **Preserves both human files untouched** — `cordis.patch.yml` is still copied
   verbatim, and `config.yml` / `guard.api_proxy` is untouched; the runner's new
   output is a *separate* generated file.
-
-## Open questions
-
-1. **Agent-side fake delivery mechanism.** How does the generated fake reach the
-   agent so its `apiKeyEnv` resolves by name? Two candidates:
-   - **Generate an agent-side `.credentials` file** under
-     `<box>/.slopbox/.dsh/` (the same `refs:` shape as the master
-     `~/.dsh/.credentials`, but fake values only). This mirrors the existing
-     resolution-by-name exactly and keeps secrets out of the compose env.
-     *(Recommended.)*
-   - **Inject as container env vars** (e.g. `SLOPBOX_PROXY_DEEPINFRA_API_KEY`)
-     and point `apiKeyEnv` at the env slot. Simpler at seed time but couples the
-     credential to the compose environment and drifts from the file-based
-     resolution the patch already assumes.
-2. **Regeneration semantics.** Does the runner regenerate `agent.config.yml`
-   wholesale on every `up`, or merge-into an existing file (preserving any manual
-   `agent:` overrides)? Recommend: regenerate wholesale, but only write when it
-   changes, and never clobber a credential the human declared in `config.yml`.
-3. **Fake lifetime if we do persist.** If we choose "persist by default," where
-   does the persisted fake live (box state dir vs the generated `.credentials`
-   file itself), so a re-`up` reuses rather than rotates it purely for the
-   agent's restart durability.
 
 ## Difficulty
 
 | Piece | Effort | Notes |
 |-------|--------|-------|
-| Config schema (compact + verbose, merge defaults) | Easy | One schema, shared by `config.yml` and `agent.config.yml`. |
+| Config schema (compact + verbose, merge defaults, `secrets:` decoupling) | Easy–medium | One schema, shared by `config.yml` and `agent.config.yml`; the `secrets:` lift-out removes `guard.api_proxy.*.credentials` and pairs by key. |
 | Credential resolver (per-entry, independent) | Easy–medium | Generalize `resolveKey` in `guard.js` into a shared, warn-not-fail resolver. |
-| Fake generation (+ optional persistence) | Easy | `randomBytes(32).toString('base64url')`; persistence is an agent-durability choice, not a swap requirement. |
+| Fake generation (+ persistence) | Easy | `randomBytes(32).toString('base64url')`; persistence per D3. |
 | Agent-side fake seeding | Easy | Write into the `agent:` slot (`path`/`type`/`name`) via a `setPath` companion to `getPath`; agent resolves `apiKeyEnv` by name as before — no new agent loading path. |
-| `agent.config.yml` generation | Easy | Walk the patch for `apiKeyEnv` names, resolve via `guard.api_proxy`, emit/write the manifest. |
+| `agent.config.yml` generation | Easy | Walk the patch for `apiKeyEnv` names, resolve via `secrets:`, emit/write the manifest. |
 
 ## Appendix: verified agent-side resolution
 
