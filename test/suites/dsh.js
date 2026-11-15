@@ -428,6 +428,8 @@ describe('seedAgentConfig (fresh install)', () => {
 
       // Auto-derived entries carry a host half defaulting to the master store (where to retrieve the real key), and an agent half naming the apiKeyEnv slot.
       expect(manifest.secrets.deepinfra.agent.name).toBe('refs.DEEPINFRA_API_KEY')
+      // The agent half's `path` is a container-resolved path (NOT a host path) — the entrypoint's placement source of truth, defaulting to the container dsh credential store.
+      expect(manifest.secrets.deepinfra.agent.path).toBe('~/.dsh/.credentials.yaml')
       expect(manifest.secrets.deepinfra.host).toEqual({
         type: 'yaml',
         path: '~/.dsh/.credentials.yaml',

@@ -71,25 +71,37 @@ writes into):
 {"DEEPINFRA_API_KEY": "<generated-fake-1>", "MODAL_API_KEY": "<generated-fake-2>"}
 ```
 
-The `agentVolumes` list gains a fifth entry; the source dir is provisioned by the
-runner the same way `ca/` and the workspace are.
+The `agentVolumes` list gains two read-only entries; the source dir is provisioned by
+the runner the same way `ca/` and the workspace are:
+
+```
+${box.stateDir}/fakes:/slopbox-fakes:ro
+${box.stateDir}/agent.config.yml:/slopbox-agent-config.yml:ro
+```
 
 ## The entrypoint step
 
-[`entrypoint.sh`](../../docker/agent/entrypoint.sh#L32-L35) already materializes
+[`entrypoint.sh`](../../docker/agent/entrypoint.sh) already materializes
 container-local state right before `exec dsh` (CA cert, `NODE_EXTRA_CA_CERTS`). The
-placement step slots in immediately before that `exec`:
+placement step slots in immediately before that `exec` and is **driven by the
+generated `agent.config.yml` manifest** (read-only mounted at
+`/slopbox-agent-config.yml`) — the same `secrets:` syntax `config.yml` uses, so the
+agent-side seeding is uniform between the two files:
 
-1. read `/slopbox-fakes` (the read-only-mounted fakes document);
-2. for each service, write the fake into the **path `dsh`'s `apiKeyEnv` resolver
-   actually reads** — `$DSH_HOME/.credentials.yaml` (`/root/.dsh/.credentials.yaml`)
-   today, resolved *inside the container* where that path is unambiguous;
+1. read `/slopbox-agent-config.yml` (the generated manifest) and `/slopbox-fakes`
+   (the read-only-mounted fake values);
+2. for each `secrets.<service>.agent` slot, look up the fake by its placement name
+   (`agent.name`'s last segment) and write it into the **file at `agent.path`**
+   under the dotted slot `agent.name` — `agent.path` is a *container-resolved* path
+   (defaulting to `~/.dsh/.credentials.yaml`, the file `dsh`'s `apiKeyEnv` resolver
+   reads), expanded by the entrypoint inside the container where it is unambiguous;
 3. then `exec dsh …`.
 
-Crucially, the entrypoint writes the fake into the agent's **resolved credential
-store**, not into an arbitrary `agent.path` filename. The `agent.path` field's role
-shrinks to (at most) a hint, and the path is interpreted by the process running in
-the container — which is the whole point.
+Crucially, `agent.path` here is **authoritative and overridable per service**, not a
+hint: the entrypoint writes exactly where the manifest says, resolving `~`/relative
+paths in-container. This is what makes the mechanism uniform with `config.yml` — a
+credential declared in `config.yml` and one auto-generated in `agent.config.yml`
+behave identically because both drive the same path/name placement.
 
 ## What this buys
 
@@ -100,27 +112,29 @@ the container — which is the whole point.
    placement happens at `$DSH_HOME`, which is always writable inside the container.
 3. **Matches the CA-cert precedent.** Non-secret, agent-visible material is already
    delivered read-only and installed at boot; the fakes mount is the same shape.
-4. **The runner's job shrinks.** [`seedAgentCredentials`](../../runner/agent/credentials.js#L230-L256)
-   and the `agent.path` passthrough in
-   [`writeAgentConfig`](../../runner/agent/credentials.js#L286-L288) stop doing
-   placement; the runner only generates, seals, and writes the plain fakes document.
+4. **The runner's job is generation + spec, not placement.** The runner generates
+   and records each fake and emits `agent.config.yml`; the entrypoint places. The
+   runner never resolves a container target path, so `mode`/mount/read-only-ness
+   cannot leak into it.
 5. **Observability.** Because the fakes are a plain read-only file on the host, "what
    the agent got fed" is inspectable with a single `cat` before the box boots — the
    debugging surface the non-secret choice buys.
 
 ## Costs / decisions to keep explicit
 
-1. **A new mount + host file.** One more entry in `agentVolumes`, one more
-   `<box>/.slopbox/` artifact, and the `read-only` semantics to preserve. Low cost,
-   but real: it must be cleaned by `clear` and excluded from any secret-domain scan
-   (it is non-secret by construction).
+1. **New mounts + host files.** Two more read-only entries in `agentVolumes`
+   (`fakes` and `agent.config.yml`), two more `<box>/.slopbox/` artifacts, and the
+   `read-only` semantics to preserve. Low cost, but real: they must be cleaned by
+   `clear` and excluded from any secret-domain scan (both non-secret by
+   construction).
 2. **Ordering invariant.** Placement (entrypoint) is strictly downstream of
    generation + seal (runner). This is already true; the proposal makes it explicit
    so a future change cannot invert it.
-3. **`dsh` resolution is the contract.** The entrypoint writes to whatever path
-   `dsh`'s `apiKeyEnv` resolution reads — today the `{version, refs}` store at
-   `$DSH_HOME/.credentials.yaml`. "Any dotenv anywhere" is **not** what this buys;
-   it buys placement-at-the-right-actor, not arbitrary agent-side paths.
+3. **`agent.config.yml`'s per-service `agent.path` is the contract.** The entrypoint
+   writes to exactly the file `agent.path` names (defaulting to the container
+   `~/.dsh/.credentials.yaml` that `dsh`'s `apiKeyEnv` resolution reads). "Any dotenv
+   anywhere" is **not** what this buys; it buys placement at the path the manifest
+   declares, resolved in-container, not arbitrary runner-chosen paths.
 4. **Fakes are non-secret by design.** This only holds because a fake has no value
    without the guard's in-memory real key. If a future auth method made the
    agent-held token meaningful on its own, the read-only plain mount would need to
@@ -134,11 +148,13 @@ the container — which is the whole point.
    The entrypoint writes that name under `refs.<name>`; the `type`/`name` hints are not
    needed until the `.env` proposal lands and can be added then.
 2. ~~Does `agent.path` need to be dropped from the manifest entirely~~ — **Resolved:**
-   retained as a passive hint (the manifest's `agent.path` default is still emitted), but the
-   runner no longer uses it for placement and the entrypoint ignores it.
+   it is **authoritative**, the entrypoint's placement source of truth. The runner
+   emits it verbatim per service (defaulting to the container `~/.dsh/.credentials.yaml`)
+   and the entrypoint resolves + writes that exact path in-container; a per-service
+   override flows through, which is what makes placement uniform with `config.yml`.
 3. ~~Should the entrypoint preserve a human-declared value (write-if-absent)~~ — **Resolved:**
-   yes. The entrypoint never clobbers a non-empty existing `refs.<name>` value; a freshly
-   absent/empty store is seeded, and new keys are added while existing values are preserved.
+   yes. The entrypoint never clobbers a non-empty existing value; a freshly absent/empty
+   store is seeded, and new keys are added while existing values are preserved.
 
 ## Relationship to the `.env` proposal
 
@@ -153,7 +169,8 @@ the host-side name-writing seam this doc removes, forcing an immediate rewrite.
 The correct order is:
 
 1. **This change** — establish that the agent's fake is *placed by the entrypoint*
-   into the path `dsh` actually resolves (`$DSH_HOME/.credentials.yaml`), with
+   into each service's `agent.path` as declared in `agent.config.yml` (defaulting to
+   the container `~/.dsh/.credentials.yaml` `dsh` actually resolves), with
    generation/sealing staying on the host and the fake delivered read-only.
 2. **Then `.env`** — lay the `env` file-format support on top of the now-correct
    placement seam, at which point the open question of whether the agent half ever

@@ -4,7 +4,7 @@ import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
-import {readYaml, writeYaml} from '#runner/util/yaml.js'
+import {readYaml} from '#runner/util/yaml.js'
 
 /*
  * The fakes-document filename. The runner writes a plain, non-secret `fakes` document
@@ -27,22 +27,17 @@ export const FAKES_FILE = 'fakes'
  * module writes nothing secret-side and only the *fake*, generated material the agent
  * holds in place of a real key.
  *
- * Placement of the fake is the ENTRYPOINT's job (inside the container, where `dsh`'s
- * `$DSH_HOME` is unambiguous); this module only generates and records it — see
- * docs/ideas/agent-entrypoint-credential-placement.md.
+ * Placement of the fake is the ENTRYPOINT's job (inside the container, where the manifest's
+ * container-resolved `agent.path` is unambiguous); this module only generates the fake, writes
+ * the plain fakes document, and emits the `agent.config.yml` manifest the entrypoint reads to
+ * know where each fake goes — see docs/ideas/agent-entrypoint-credential-placement.md.
  */
 
 // The generated manifest name within the box state dir: <box>/.slopbox/agent.config.yml.
 export const AGENT_CONFIG_FILE = 'agent.config.yml'
 
-// The agent-side credential store `dsh` resolves `apiKeyEnv` against: `$DSH_HOME/.credentials.yaml` (container-resolved). This is the manifest `agent.path` default (a passive hint the entrypoint ignores; the container owns the actual resolution).
-function dshHome(box) {
-  return join(box.configDir, '.dsh')
-}
-
-export function agentCredentialsPath(box) {
-  return join(dshHome(box), '.credentials.yaml')
-}
+// The container-resolved default for the manifest `agent.path` (per-service `secrets.<name>.agent` slot): where `dsh` resolves `apiKeyEnv` by name. Written as the container-relative `~/.dsh/...` form; the entrypoint expands it against the container process home (`/root/.dsh` for root, matching `$DSH_HOME`). A human may override per service.
+const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
 
 // The generated manifest path: <box>/.slopbox/agent.config.yml.
 export function agentConfigPath(box) {
@@ -261,8 +256,14 @@ export async function placeAgentFakes(box, byName, services) {
  * Emits the canonical (fully-verbose two-sided) `agent.config.yml` manifest to
  * <box>/.slopbox/agent.config.yml. Always regenerated wholesale (D2); it is derived
  * state, never merge-edit. Agent-only entries (no host real-key source) still emit with
- * an empty `host:` so the manifest shape stays uniform. Returns the object written so
- * callers/tests can inspect it.
+ * an empty `host:` so the manifest shape stays uniform.
+ *
+ * The manifest is the agent-side source of truth the ENTRYPOINT reads: for each service's
+ * `agent` half it carries the `{type, path, name}` slot the fake must be written into. The
+ * `path` defaults to the container-resolved `~/.dsh/.credentials.yaml` (the file dsh resolves
+ * `apiKeyEnv` against in-container); a human may override it per service. It is written as
+ * JSON (a strict subset of YAML) so the dependency-free entrypoint can `JSON.parse` it with
+ * node's stdlib. Returns the object written so callers/tests can inspect it.
  */
 export async function writeAgentConfig(box, services) {
   const secrets = {}
@@ -285,8 +286,9 @@ export async function writeAgentConfig(box, services) {
       secret_transform: service.secretTransform ?? 'default',
       host,
       agent: {
+        // The `agent` half is the placement slot: `path` names the container file the fake is written into, `name` the slot inside it. Defaults to the container dsh credential store; a human override flows through verbatim (the entrypoint resolves it).
         type: service.agent.type ?? service.host?.type ?? 'yaml',
-        path: service.agent.path ?? service.host?.path ?? agentCredentialsPath(box),
+        path: service.agent.path ?? service.host?.path ?? DEFAULT_AGENT_CREDENTIAL_PATH,
         name: agentName
       }
     }
@@ -297,7 +299,8 @@ export async function writeAgentConfig(box, services) {
     }
   }
   const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
-  await writeYaml(agentConfigPath(box), manifest)
+  await mkdir(box.configDir, {recursive: true, mode: 0o700})
+  await writeFile(agentConfigPath(box), JSON.stringify(manifest) + '\n', {mode: 0o644})
   return manifest
 }
 
