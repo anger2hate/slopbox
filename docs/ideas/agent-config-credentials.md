@@ -91,6 +91,18 @@ runner generates  agent.config.yml      (agent-side credential store: name -> fa
 `agent.config.yml` and `config.yml` use the **same** credential syntax, so both
 flow through the same retrieval + seeding code.
 
+Importrant! Currently the credentials format is nested inside `guard.api_proxy`. This will have to be decoupled 
+and moved to `credentials` as appropriate. So for example you might have:
+
+```yaml
+guard:
+  api_proxy:
+    deepinfra:
+      credentials: deeprinfra # this refers to whatever key is used in `credentials` not necssary if the ky in api_proxy matches the key in credentials
+      endpoint: https://api.deepinfra.com
+
+```
+
 ### The verbose form is canonical
 
 The generated `agent.config.yml` **always** writes the fully-explicit two-sided
