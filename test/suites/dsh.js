@@ -308,7 +308,7 @@ describe('sealBoxSecrets', () => {
     }
   })
 
-  it('seeds the agent credential store with generated fakes and a canonical manifest', async () => {
+  it('generates fakes into a plain fakes document and a canonical manifest (no host-side store write)', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -328,15 +328,18 @@ describe('sealBoxSecrets', () => {
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
       const resolved = await resolveTestBox(box)
-      const credPath = join(stateDir(box), '.dsh', '.credentials.yaml')
+      const fakesPath = join(stateDir(box), 'fakes')
 
       const {manifest, fakes} = await seedAgentConfig(resolved)
 
-      // Agent store is versioned refs, owner-only, holding the generated fake.
-      const agentStore = parse(await readFile(credPath, 'utf8'))
-      expect(agentStore.version).toBe(1)
-      expect(agentStore.refs.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
-      expect(statSync(credPath).mode & 0o777).toBe(0o600)
+      // The fakes document is a plain (non-secret) map keyed by the apiKeyEnv placement name, written read-only-mountable (0644), NOT owner-only.
+      const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
+      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      const fakesMode = statSync(fakesPath).mode & 0o777
+      expect(fakesMode).toBe(0o644)
+
+      // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
+      expect(existsSync(join(stateDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
       // Manifest is canonical verbose two-sided.
       expect(manifest.secrets.deepinfra).toMatchObject({
@@ -356,7 +359,7 @@ describe('sealBoxSecrets', () => {
     }
   })
 
-  it('does not clobber a human-declared credential already in the agent store (write-if-absent)', async () => {
+  it('records a generated fake for the apiKeyEnv name even without host-side real-key source', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -375,18 +378,13 @@ describe('sealBoxSecrets', () => {
       }))
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
-      // Pre-seed the agent store (in the box's dsh home, i.e. stateDir) with a human-declared fake.
-      const agentHome = join(stateDir(box), '.dsh')
-      await mkdir(agentHome, {recursive: true})
-      const humanFake = 'human-declared-fake'
-      await writeFile(join(agentHome, '.credentials.yaml'), stringify({version: 1, refs: {DEEPINFRA_API_KEY: humanFake}}))
-
       const resolved = await resolveTestBox(box)
       const {fakes} = await seedAgentConfig(resolved)
 
-      const agentStore = parse(await readFile(join(agentHome, '.credentials.yaml'), 'utf8'))
-      expect(agentStore.refs.DEEPINFRA_API_KEY).toBe(humanFake)
-      expect(fakes.get('deepinfra')).toBe(humanFake)
+      // Write-if-absent / clobber-prevention now lives in the ENTRYPOINT, not the runner; the runner must always produce a fake keyed by the placement name (what the entrypoint writes under refs.<name>).
+      expect(fakes.get('deepinfra')).toBeTruthy()
+      const fakesDoc = JSON.parse(await readFile(join(stateDir(box), 'fakes'), 'utf8'))
+      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -453,13 +451,15 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(fakes.get('deepinfra')).toBeTruthy()
       expect(fakes.get('modal')).toBeTruthy()
 
-      // The agent store holds both fakes, versioned + owner-only.
-      const credPath = join(stateDir(box), '.dsh', '.credentials.yaml')
-      const storeDoc = parse(await readFile(credPath, 'utf8'))
-      expect(storeDoc.version).toBe(1)
-      expect(storeDoc.refs.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
-      expect(storeDoc.refs.MODAL_API_KEY).toBe(fakes.get('modal'))
-      expect(statSync(credPath).mode & 0o777).toBe(0o600)
+      // The fakes document holds both fakes keyed by their apiKeyEnv placement names; it is a plain (non-secret, 0644) read-only-mountable map, NOT the agent store.
+      const fakesPath = join(stateDir(box), 'fakes')
+      const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
+      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      expect(fakesDoc.MODAL_API_KEY).toBe(fakes.get('modal'))
+      expect(statSync(fakesPath).mode & 0o777).toBe(0o644)
+
+      // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
+      expect(existsSync(join(stateDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
       // Sealing resolves the real key from the master store and binds the fake, so the auto-derived entries actually proxy + swap.
       const sealed = await sealBoxSecrets(resolved, seeded)

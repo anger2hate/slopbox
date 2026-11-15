@@ -1,13 +1,11 @@
 # Credential placement at agent boot — move `agent.path` resolution into `entrypoint.sh`
 
-Status: **design proposal (not yet implemented).** This is the **architectural
-change to implement first** — moving the *placement* of the agent-side fake
-credential from the runner (host, pre-boot) into the agent's entrypoint (container,
-pre-`dsh`), so the fake is written by the actor that ownership-resolves container
-paths. Generation and swap-binding stay on the host. The `.env` credential format
+Status: **implemented.** This is the architectural change to move the *placement* of the
+agent-side fake credential from the runner (host, pre-boot) into the agent's entrypoint
+(container, pre-`dsh`), so the fake is written by the actor that ownership-resolves
+container paths. Generation and swap-binding stay on the host. The `.env` credential format
 work is **deferred until after this lands** — see
-[Relationship to the `.env` proposal](#relationship-to-the-env-proposal). No code
-moves here.
+[Relationship to the `.env` proposal](#relationship-to-the-env-proposal).
 
 ## Why this exists
 
@@ -61,12 +59,16 @@ ${box.stateDir}/fakes:/slopbox-fakes:ro
 ```
 
 The new host-side file the runner writes per `up` (analogous to `ca.crt` and
-`slopbox.patch.yml`) is a plain, non-secret document mapping service name → fake:
+`slopbox.patch.yml`) is a plain, non-secret document mapping each service's
+**apiKeyEnv placement name** → fake (the key is the `last` segment of the service's
+`agent.name`, e.g. `DEEPINFRA_API_KEY` — exactly the `refs.<name>` slot the entrypoint
+writes into):
 
 ```yaml
 # <box>/.slopbox/fakes  (mounted read-only at /slopbox-fakes)
-deepinfra: <generated-fake-1>
-slack: <generated-fake-2>
+# Written as JSON (a strict subset of YAML) so the entrypoint reads it with node's
+# stdlib — the agent image has no standalone `yaml` module.
+{"DEEPINFRA_API_KEY": "<generated-fake-1>", "MODAL_API_KEY": "<generated-fake-2>"}
 ```
 
 The `agentVolumes` list gains a fifth entry; the source dir is provisioned by the
@@ -124,17 +126,19 @@ the container — which is the whole point.
    agent-held token meaningful on its own, the read-only plain mount would need to
    be revisited.
 
-## Open questions
+## Open questions — resolved
 
-1. Should the fakes document carry only the fake (name → fake), or also the
-   `agent`-side `type`/`name` hints so the entrypoint can branch (structured store
-   vs. a dotenv mirror) for `env`-type entries down the line?
-2. Does `agent.path` need to be dropped from the manifest entirely, or retained as a
-   passive `dsh`-side hint ignored by the runner's placement?
-3. Should the entrypoint write the fake with the same `write-if-absent, never
-   clobber a human-declared value` rule the runner currently applies
-   ([`seedAgentCredentials`](../../runner/agent/credentials.js#L242-L247)), so a
-   value the human already placed in `$DSH_HOME` wins?
+1. ~~Should the fakes document carry only the fake (name → fake), or also the
+   `agent`-side `type`/`name` hints~~ — **Resolved:** it carries only the fake, keyed by the
+   apiKeyEnv placement name (the `last` segment of `agent.name`, e.g. `DEEPINFRA_API_KEY`).
+   The entrypoint writes that name under `refs.<name>`; the `type`/`name` hints are not
+   needed until the `.env` proposal lands and can be added then.
+2. ~~Does `agent.path` need to be dropped from the manifest entirely~~ — **Resolved:**
+   retained as a passive hint (the manifest's `agent.path` default is still emitted), but the
+   runner no longer uses it for placement and the entrypoint ignores it.
+3. ~~Should the entrypoint preserve a human-declared value (write-if-absent)~~ — **Resolved:**
+   yes. The entrypoint never clobbers a non-empty existing `refs.<name>` value; a freshly
+   absent/empty store is seeded, and new keys are added while existing values are preserved.
 
 ## Relationship to the `.env` proposal
 
