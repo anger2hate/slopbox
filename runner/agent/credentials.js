@@ -148,11 +148,32 @@ export async function readAgentCredentialRefs(master = masterHome()) {
   return [...refs.values()]
 }
 
+// The default host-side retrieval spec: the master dsh home's credential store, keyed by the same `refs.<apiKeyEnv>` slot. This is the "where to retrieve the real key" default the design specifies — populated even when the human has not declared a `secrets:` entry.
+function defaultHostSpec(apiKeyEnv) {
+  return {
+    type: 'yaml',
+    path: '~/.dsh/.credentials.yaml',
+    name: `refs.${apiKeyEnv}`
+  }
+}
+
+// Parses a provider `baseURL` into its hostname the same way guard.js parses `endpoint`.
+function hostnameFor(baseURL) {
+  if (typeof baseURL !== 'string') return null
+  try {
+    return new URL(baseURL).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
 /*
  * Reconciles the config-derived api_proxy services (host-side real-key source of truth)
- * with the patch-derived agent credential refs (which `apiKeyEnv`s the agent references).
- * The result is the union: config entries keep their host/agent spec; patch refs with no
- * matching config entry become agent-only entries (fake seeded, no host real-key, no swap).
+ * with the patch-derived agent credential refs (which `apiKeyEnv`s/`baseURL`s the agent
+ * references). The result is the union: config entries keep their host/agent spec; patch
+ * refs with no matching config entry become auto-derived entries whose `host` defaults to
+ * the master store and whose `endpoint`/`hostname` come from the patch's `baseURL` — so the
+ * guard can allowlist/swap them without the human declaring `guard.api_proxy`.
  *
  * Returns a list of {name, endpoint, hostname, auth, apiKeyEnv, proxySecret, key, host, agent, secretTransform}.
  */
@@ -170,13 +191,13 @@ export function reconcileServices(apiProxy, refs) {
     seen.add(ref.key)
     services.push({
       name: ref.key,
-      endpoint: null,
-      hostname: null,
+      endpoint: ref.baseURL ?? null,
+      hostname: hostnameFor(ref.baseURL),
       auth: 'header',
       apiKeyEnv: ref.apiKeyEnv,
       proxySecret: null,
       key: null,
-      host: {},
+      host: defaultHostSpec(ref.apiKeyEnv),
       agent: {type: 'yaml', name: `refs.${ref.apiKeyEnv}`},
       secretTransform: 'default'
     })
@@ -264,10 +285,10 @@ export async function writeAgentConfig(box, services) {
 
 /*
  * One orchestrated pass: read the master patch refs, reconcile with the box's resolved
- * api_proxy, seed the agent store, and emit the manifest. Returns {manifest, fakes} where
- * fakes maps service name -> fake value (so sealBoxSecrets can bind proxy_secret to the
- * same token). The manifest is ALWAYS written, even on a fresh install with no config.yml
- * (agent-only entries derived from cordis.patch.yml).
+ * api_proxy, seed the agent store, and emit the manifest. Returns {manifest, fakes,
+ * services} where fakes maps service name -> fake value and services is the reconciled
+ * list (config entries plus auto-derived patch entries). The manifest is ALWAYS written,
+ * even on a fresh install with no config.yml (agent-only entries derived from cordis.patch.yml).
  */
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()
@@ -280,5 +301,5 @@ export async function seedAgentConfig(box) {
     const last = service?.agent?.name?.split('.').pop()
     if (typeof last === 'string' && byName.has(last)) fakes.set(service.name, byName.get(last))
   }
-  return {manifest, fakes}
+  return {manifest, fakes, services}
 }

@@ -294,12 +294,12 @@ describe('sealBoxSecrets', () => {
       expect(service.proxySecret).toBeNull()
 
       // Seeding produces the fake store + manifest, and the same fake becomes proxy_secret.
-      const {fakes} = await seedAgentCredentials(resolved)
-      expect(fakes.get('deepinfra')).toBeTruthy()
+      const seeded = await seedAgentCredentials(resolved)
+      expect(seeded.fakes.get('deepinfra')).toBeTruthy()
 
-      const result = await sealBoxSecrets(resolved, fakes)
+      const result = await sealBoxSecrets(resolved, seeded)
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
-      expect(decoded.api_proxy[0].proxySecret).toBe(fakes.get('deepinfra'))
+      expect(decoded.api_proxy[0].proxySecret).toBe(seeded.fakes.get('deepinfra'))
       expect(decoded.api_proxy[0].key).toBe('real-deepinfra-key')
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -412,22 +412,34 @@ describe('seedAgentCredentials (fresh install)', () => {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
       // No config.yml at all (the canonical fresh install). Only a master profile exists.
-      await writeMaster(master)
+      await writeMaster(master, {
+        credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
+      })
 
       const resolved = await resolveTestBox(box)
       expect(resolved.apiProxy).toHaveLength(0)
 
-      const {manifest, fakes} = await seedAgentCredentials(resolved)
+      const seeded = await seedAgentCredentials(resolved)
+      const {manifest, fakes, services} = seeded
 
       // The manifest is produced from the patch's provider blocks (deepinfra + modal).
       expect(existsSync(join(stateDir(box), 'agent.config.yml'))).toBe(true)
       expect(manifest.secrets).toHaveProperty('deepinfra')
       expect(manifest.secrets).toHaveProperty('modal')
 
-      // Agent-only entries carry an agent half but no host half (no real-key source declared).
+      // Auto-derived entries carry a host half defaulting to the master store (where to retrieve the real key), and an agent half naming the apiKeyEnv slot.
       expect(manifest.secrets.deepinfra.agent.name).toBe('refs.DEEPINFRA_API_KEY')
-      expect(manifest.secrets.deepinfra.host).toEqual({})
+      expect(manifest.secrets.deepinfra.host).toEqual({
+        type: 'yaml',
+        path: '~/.dsh/.credentials.yaml',
+        name: 'refs.DEEPINFRA_API_KEY'
+      })
       expect(manifest.secrets.modal.agent.name).toBe('refs.MODAL_API_KEY')
+
+      // The reconciled services auto-derive endpoint/hostname from the patch's baseURL, so the guard can allowlist/swap without the human declaring guard.api_proxy.
+      const deepinfraService = services.find((s) => s.name === 'deepinfra')
+      expect(deepinfraService.hostname).toBe('api.deepinfra.com')
+      expect(deepinfraService.host.name).toBe('refs.DEEPINFRA_API_KEY')
 
       // Both slots got a generated fake (deepinfra + modal from MASTER_CORDIS_PATCH).
       expect(fakes.get('deepinfra')).toBeTruthy()
@@ -440,6 +452,14 @@ describe('seedAgentCredentials (fresh install)', () => {
       expect(storeDoc.refs.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
       expect(storeDoc.refs.MODAL_API_KEY).toBe(fakes.get('modal'))
       expect(statSync(credPath).mode & 0o777).toBe(0o600)
+
+      // Sealing resolves the real key from the master store and binds the fake, so the auto-derived entries actually proxy + swap.
+      const sealed = await sealBoxSecrets(resolved, seeded)
+      const decoded = JSON.parse(unseal(sealed.secretsBlob, sealed.secretsKey))
+      const deepinfraSealed = decoded.api_proxy.find((s) => s.name === 'deepinfra')
+      expect(deepinfraSealed.hostname).toBe('api.deepinfra.com')
+      expect(deepinfraSealed.key).toBe('real-deepinfra-key')
+      expect(deepinfraSealed.proxySecret).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
