@@ -30,7 +30,7 @@ export async function up({path = '.', logs = false} = {}) {
   await ca.ensureBoxCa(box)
 
   // 5. Seed the agent-side fake credentials (the generated `.credentials.yaml` the copied profile's `apiKeyEnv` slots resolve against) and emit agent.config.yml. Produces the fakes the guard must swap to, so it runs before sealing.
-  const seeded = await seedAgentCredentials(box)
+  const seeded = await credentials.seedAgentConfig(box)
 
   // 6. Seal slopbox's secrets (credentials + reconciled api_proxy table, with each host's proxy_secret bound to its generated fake) — the runtime's secret-touching step.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box, seeded)
@@ -127,11 +127,6 @@ export async function sealBoxSecrets(box, seeded) {
   const {blob, key: aesKey} = sealSecrets(JSON.stringify({credentials: masterCreds, api_proxy: apiProxy}))
   await writeSecretsKey(box, aesKey)
   return {secretsBlob: blob, secretsKey: aesKey}
-}
-
-// Agent-side fake-credential seeding: reads the master cordis.patch.yml for the `apiKeyEnv` names the agent references, reconciles with the box's resolved api_proxy (config.yml secrets:), seeds the generated/reused fakes into the agent's `.credentials.yaml`, and emits agent.config.yml — always, even on a fresh install with no config.yml. Returns {manifest, fakes} where fakes is a Map of service name -> fake value.
-export async function seedAgentCredentials(box) {
-  return credentials.seedAgentConfig(box)
 }
 
 function outPreBuildInfo(box) {

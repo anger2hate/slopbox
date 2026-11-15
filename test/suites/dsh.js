@@ -8,7 +8,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
-import {seedAgentCredentials, sealBoxSecrets} from '#runner/actions/up.js'
+import {seedAgentConfig} from '#runner/agent/credentials.js'
+import {sealBoxSecrets} from '#runner/actions/up.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 import {configPath, stateDir} from '#runner/resolvers/layout.js'
@@ -294,7 +295,7 @@ describe('sealBoxSecrets', () => {
       expect(service.proxySecret).toBeNull()
 
       // Seeding produces the fake store + manifest, and the same fake becomes proxy_secret.
-      const seeded = await seedAgentCredentials(resolved)
+      const seeded = await seedAgentConfig(resolved)
       expect(seeded.fakes.get('deepinfra')).toBeTruthy()
 
       const result = await sealBoxSecrets(resolved, seeded)
@@ -329,7 +330,7 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
       const credPath = join(stateDir(box), '.dsh', '.credentials.yaml')
 
-      const {manifest, fakes} = await seedAgentCredentials(resolved)
+      const {manifest, fakes} = await seedAgentConfig(resolved)
 
       // Agent store is versioned refs, owner-only, holding the generated fake.
       const agentStore = parse(await readFile(credPath, 'utf8'))
@@ -347,7 +348,7 @@ describe('sealBoxSecrets', () => {
       expect(manifestOnDisk).toEqual(manifest)
 
       // Re-seeding reuses the same fake (no rotation) — D3 persistence.
-      const again = await seedAgentCredentials(resolved)
+      const again = await seedAgentConfig(resolved)
       expect(again.fakes.get('deepinfra')).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -381,7 +382,7 @@ describe('sealBoxSecrets', () => {
       await writeFile(join(agentHome, '.credentials.yaml'), stringify({version: 1, refs: {DEEPINFRA_API_KEY: humanFake}}))
 
       const resolved = await resolveTestBox(box)
-      const {fakes} = await seedAgentCredentials(resolved)
+      const {fakes} = await seedAgentConfig(resolved)
 
       const agentStore = parse(await readFile(join(agentHome, '.credentials.yaml'), 'utf8'))
       expect(agentStore.refs.DEEPINFRA_API_KEY).toBe(humanFake)
@@ -393,7 +394,7 @@ describe('sealBoxSecrets', () => {
   })
 })
 
-describe('seedAgentCredentials (fresh install)', () => {
+describe('seedAgentConfig (fresh install)', () => {
   let store
   beforeEach(async () => {
     store = await mkdtemp(join(tmpdir(), 'slopbox-fresh-store-'))
@@ -419,7 +420,7 @@ describe('seedAgentCredentials (fresh install)', () => {
       const resolved = await resolveTestBox(box)
       expect(resolved.apiProxy).toHaveLength(0)
 
-      const seeded = await seedAgentCredentials(resolved)
+      const seeded = await seedAgentConfig(resolved)
       const {manifest, fakes, services} = seeded
 
       // The manifest is produced from the patch's provider blocks (deepinfra + modal).
@@ -481,7 +482,7 @@ describe('seedAgentCredentials (fresh install)', () => {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
       const resolved = await resolveTestBox(box)
-      const {manifest, fakes} = await seedAgentCredentials(resolved)
+      const {manifest, fakes} = await seedAgentConfig(resolved)
 
       expect(manifest).toEqual({secrets: {}})
       expect(fakes.size).toBe(0)
