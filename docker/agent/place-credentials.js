@@ -4,6 +4,7 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 import {setProperty} from 'dot-prop'
+import dotenv from 'dotenv'
 import {parse, stringify} from 'yaml'
 
 /*
@@ -24,7 +25,7 @@ import {parse, stringify} from 'yaml'
  *   - `yaml`/`yml` — a {version, refs} store (the default dsh store), dotted `name` paths.
  *   - `json`      — a JSON object, dotted `name` paths.
  *   - `env`       — a flat `KEY=value` dotenv file, `name` is the bare variable name.
- * Both inputs are parsed with the `yaml` package (JSON is a strict subset of YAML).
+ * YAML/JSON inputs are parsed with the `yaml` package; dotenv files parse with `dotenv`.
  */
 
 const manifestFile = process.env.SLOPBOX_AGENT_CONFIG
@@ -89,7 +90,7 @@ function readDoc(file, {required = false} = {}) {
   }
 }
 
-// Reads (or initializes) a yaml/json target file as the requested format. Returns the in-memory store to merge fakes into; a dotenv file is handled losslessly by `writeEnv` instead.
+// Reads (or initializes) a yaml/json target file as the requested format. Returns the in-memory store to merge fakes into; a dotenv file parses with `dotenv` instead.
 function readStore(file, type) {
   const doc = readDoc(file, {required: true})
   let store = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc : {}
@@ -102,39 +103,18 @@ function readStore(file, type) {
   return store
 }
 
-// Writes an env store losslessly: preserve every existing line verbatim except lines whose key is one of the placed fakes (those are replaced), then append any placed keys that were absent.
-function writeEnv(file, raw, placements) {
-  const seen = new Set()
-  const lines = raw === '' ? [] : String(raw).split(/\r?\n/)
-  // Drop a trailing newline artifact so append logic stays simple; we always re-terminate.
-  if (lines.length && lines[lines.length - 1] === '') lines.pop()
+// Reads an env file as a flat object via `dotenv.parse`, or {} when the file is absent/unreadable.
+function readEnvStore(file) {
+  try {
+    return dotenv.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return {}
+  }
+}
 
-  const out = []
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) {
-      out.push(line)
-      continue
-    }
-    const eq = line.indexOf('=')
-    if (eq <= 0) {
-      out.push(line)
-      continue
-    }
-    const key = line.slice(0, eq).trim()
-    const placement = placements.find((p) => p.name === key)
-    if (placement) {
-      seen.add(key)
-      out.push(`${key}=${placement.fake}`)
-    } else {
-      out.push(line)
-    }
-  }
-  for (const p of placements) {
-    if (!seen.has(p.name)) out.push(`${p.name}=${p.fake}`)
-  }
-  mkdirSync(dirname(file), {recursive: true, mode: 0o700})
-  writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), {mode: 0o600})
+// Serializes a flat object back to `KEY=value` lines (values are base64url fakes — no quoting needed).
+function stringifyEnv(obj) {
+  return Object.entries(obj).map(([key, value]) => `${key}=${value}`).join('\n') + '\n'
 }
 
 function main() {
@@ -160,14 +140,13 @@ function main() {
 
   for (const [file, {type, placements}] of byFile) {
     if (type === 'env') {
-      // dotenv: a flat, lossless KEY=value rewrite (see writeEnv).
-      let raw = ''
-      try {
-        raw = readFileSync(file, 'utf8')
-      } catch {
-        /* absent: start empty */
+      // dotenv: parse the flat store, merge the fakes, rewrite wholesale (same replacement semantics as yaml/json — comments/formatting are not preserved).
+      const store = readEnvStore(file)
+      for (const {name, fake} of placements) {
+        store[name] = fake
       }
-      writeEnv(file, raw, placements)
+      mkdirSync(dirname(file), {recursive: true, mode: 0o700})
+      writeFileSync(file, stringifyEnv(store), {mode: 0o600})
       continue
     }
 

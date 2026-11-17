@@ -8,6 +8,7 @@ import {promisify} from 'node:util'
 import {describe, expect, it} from 'vitest'
 
 import {parse, stringify} from 'yaml'
+import dotenv from 'dotenv'
 
 import {resolveAgentPath, setPath} from '#agent/place-credentials.js'
 
@@ -120,7 +121,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
     }
   })
 
-  it('places fakes into a .env target file without clobbering unrelated lines', async () => {
+  it('places fakes into a .env target file, keeping unrelated keys (parsed via dotenv)', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-env-'))
     try {
       const envPath = join(dir, '.env')
@@ -141,12 +142,11 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
         env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
       })
 
-      const text = await readFile(envPath, 'utf8')
-      expect(text).toContain('# keep me')
-      expect(text).toContain('DEEPINFRA_API_KEY=fake-deepinfra-env')
-      expect(text).toContain('UNRELATED=keep-unrelated')
-      expect(text).toContain('SLACK_API_KEY=fake-slack-env')
-      expect(text).not.toContain('DEEPINFRA_API_KEY=old-value')
+      // Wholesale rewrite (like yaml/json): parsed keys survive, comments do not.
+      const parsed = dotenv.parse(await readFile(envPath, 'utf8'))
+      expect(parsed.DEEPINFRA_API_KEY).toBe('fake-deepinfra-env')
+      expect(parsed.SLACK_API_KEY).toBe('fake-slack-env')
+      expect(parsed.UNRELATED).toBe('keep-unrelated')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
