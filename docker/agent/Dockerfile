@@ -20,6 +20,15 @@ RUN apt-get update \
 RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
  && npm cache clean --force
 
+# Install the entrypoint's own dependencies (the `yaml` parser the credential-placement
+# script uses; matches the runner's yaml version).
+WORKDIR /usr/local/agent
+COPY package*.json ./
+RUN npm install --omit=dev
+COPY place-credentials.js ./place-credentials.js
+
+WORKDIR ${WORKDIR}
+
 # Run as root to allow docker in docker.
 ENV DSH_HOME=/root/.dsh
 

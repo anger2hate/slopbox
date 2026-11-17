@@ -11,12 +11,14 @@ const dirBox = {
 }
 
 describe('agentVolumes', () => {
-  it('lists the four agent mounts in compose short syntax', () => {
+  it('lists the six agent mounts in compose short syntax', () => {
     expect(agentVolumes(dirBox)).toEqual([
       '/store/projects/data-abc12345/.dsh:/root/.dsh',
       '/store/projects/data-abc12345/ca/ca.crt:/slopbox-ca.crt:ro',
       '/store/projects/data-abc12345/clone:/data:ro',
-      '/store/projects/data-abc12345/workspace:/workspace'
+      '/store/projects/data-abc12345/workspace:/workspace',
+      '/store/projects/data-abc12345/fakes:/slopbox-fakes:ro',
+      '/store/projects/data-abc12345/agent.config.yml:/slopbox-agent-config.yml:ro'
     ])
   })
 

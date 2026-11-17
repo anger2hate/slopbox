@@ -14,14 +14,16 @@ import {writeYaml} from '#runner/util/yaml.js'
  * that change per box). The guard's mounts reference guard-internal container constants and
  * stay in compose.yml, keyed off SLOPBOX_STATE_DIR. */
 
-// The agent's four bind mounts, as `src:target[:ro]` strings in compose short-syntax order.
+// The agent's six bind mounts, as `src:target[:ro]` strings in compose short-syntax order.
 export function agentVolumes(box) {
   const ro = box.mode === 'dir' ? ':ro' : ''
   return [
     `${box.stateDir}/.dsh:/root/.dsh`,
     `${box.stateDir}/ca/ca.crt:/slopbox-ca.crt:ro`,
     `${box.mount}:${box.workdir}${ro}`,
-    `${box.workspacePath}:/workspace`
+    `${box.workspacePath}:/workspace`,
+    `${box.stateDir}/fakes:/slopbox-fakes:ro`,
+    `${box.stateDir}/agent.config.yml:/slopbox-agent-config.yml:ro`
   ]
 }
 
