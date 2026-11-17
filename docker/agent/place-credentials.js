@@ -1,7 +1,9 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {dirname, join, resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
 
+import {setProperty} from 'dot-prop'
 import {parse, stringify} from 'yaml'
 
 /*
@@ -28,21 +30,30 @@ const fakesFile = process.env.SLOPBOX_FAKES
  * The dotted-path write companion to util/credentials.js `getPath`: it sets the leaf named by
  * a dotted `name` (e.g. refs.DEEPINFRA_API_KEY), creating intermediate objects as needed.
  * Always overwrites the slot with `value`.
+ *
+ * Backed by `dot-prop` (setProperty) so its traversal semantics are shared with the runner's
+ * `getPath` and cannot drift. The credential store is fail-loud on bad input, so we reject the
+ * two ways a fake could be silently dropped:
+ *   - `obj` must be a plain object (setProperty no-ops on primitives, which would hide a bad
+ *     store); we throw a TypeError instead.
+ *   - numeric path segments (e.g. `refs.0.x`) make `dot-prop` materialize an array, which
+ *     YAML stringifies as a list and drops the key — out of contract for this config store, so
+ *     we throw rather than write a key that would vanish on the round-trip.
+ * `dot-prop` itself rejects `__proto__`/`constructor` pollution (silently), which we want.
  */
-function setPath(obj, name, value) {
-  const parts = name.split('.')
-  let cur = obj
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    const part = parts[i]
-    if (cur[part] == null || typeof cur[part] !== 'object') cur[part] = {}
-    cur = cur[part]
+export function setPath(obj, name, value) {
+  if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) {
+    throw new TypeError('setPath: target must be a plain object')
   }
-  cur[parts[parts.length - 1]] = value
+  if (typeof name !== 'string' || name === '' || /(^|\.)\d+(\.|$)/.test(name)) {
+    throw new TypeError(`setPath: invalid dotted name ${JSON.stringify(name)}`)
+  }
+  return setProperty(obj, name, value)
 }
 
 // Resolve a manifest `agent.path` as the container sees it: expand a leading `~` to the
 // process home, keep absolute paths as-is, and treat other relative paths against the cwd.
-function resolveAgentPath(p) {
+export function resolveAgentPath(p) {
   if (typeof p !== 'string' || !p) return null
   if (p === '~') return homedir()
   if (p.startsWith('~/')) return join(homedir(), p.slice(2))
@@ -109,4 +120,7 @@ function main() {
   return 0
 }
 
-process.exitCode = main()
+// Run only when executed directly (`node place-credentials.js`), not when imported by tests.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main()
+}
