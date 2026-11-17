@@ -213,7 +213,8 @@ guard:
       endpoint: https://api.deepinfra.com
       auth: header          # default (only `header` is honored today)
       credentials:
-        type: yaml          # explicit path when filename is ambiguous
+        type: yaml          # yaml | yml | json | env — explicit when the filename
+                            #   is ambiguous (e.g. an env file with no `.env` ext)
         path: ~/.dsh/.credentials
         name: refs.DEEPINFRA_API_KEY
       proxy_secret: this-is-fake

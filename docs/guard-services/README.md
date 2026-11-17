@@ -124,7 +124,7 @@ guard:
       endpoint: https://api.deepinfra.com/api/providers/deepinfra
       auth: header          # default (only `header` is honored today)
       credentials:
-        type: yaml
+        type: yaml          # yaml | yml | json | env
         path: ~/.dsh/.credentials
         name: refs.DEEPINFRA_API_KEY
       proxy_secret: this-is-fake

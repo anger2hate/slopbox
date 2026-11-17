@@ -1,7 +1,7 @@
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {mkdtemp, rm, writeFile, readFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, rm, writeFile, readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -87,6 +87,96 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
       expect(creds.refs.DEEPINFRA_API_KEY).toBe('fake-deepinfra')
       const env = parse(await readFile(join(dir, '.env.yaml'), 'utf8'))
       expect(env.SLACK_API_KEY).toBe('fake-slack')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('places fakes into a .json target file (dotted name)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-json-'))
+    try {
+      const jsonPath = join(dir, '.dsh', '.credentials.json')
+      const fakes = {deepinfra: 'fake-deepinfra-json'}
+      const manifest = {
+        secrets: {deepinfra: {agent: {type: 'json', path: jsonPath, name: 'refs.DEEPINFRA_API_KEY'}}}
+      }
+      const fakesPath = join(dir, 'fakes')
+      const manifestPath = join(dir, 'agent.config.yml')
+      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
+      await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
+      // Pre-seed an unrelated JSON field that must survive.
+      await mkdir(join(dir, '.dsh'), {recursive: true})
+      await writeFile(jsonPath, JSON.stringify({version: 1, refs: {UNRELATED: 'keep'}}) + '\n')
+
+      await execFileP(process.execPath, [placeScript], {
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+      })
+
+      const json = JSON.parse(await readFile(jsonPath, 'utf8'))
+      expect(json.refs.DEEPINFRA_API_KEY).toBe('fake-deepinfra-json')
+      expect(json.refs.UNRELATED).toBe('keep')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('places fakes into a .env target file without clobbering unrelated lines', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-env-'))
+    try {
+      const envPath = join(dir, '.env')
+      const fakes = {deepinfra: 'fake-deepinfra-env', slack: 'fake-slack-env'}
+      const manifest = {
+        secrets: {
+          deepinfra: {agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'}},
+          slack: {agent: {type: 'env', path: envPath, name: 'SLACK_API_KEY'}}
+        }
+      }
+      const fakesPath = join(dir, 'fakes')
+      const manifestPath = join(dir, 'agent.config.yml')
+      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
+      await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
+      await writeFile(envPath, '# keep me\nDEEPINFRA_API_KEY=old-value\nUNRELATED=keep-unrelated\n')
+
+      await execFileP(process.execPath, [placeScript], {
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+      })
+
+      const text = await readFile(envPath, 'utf8')
+      expect(text).toContain('# keep me')
+      expect(text).toContain('DEEPINFRA_API_KEY=fake-deepinfra-env')
+      expect(text).toContain('UNRELATED=keep-unrelated')
+      expect(text).toContain('SLACK_API_KEY=fake-slack-env')
+      expect(text).not.toContain('DEEPINFRA_API_KEY=old-value')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('retrieves from yaml while placing the fake into a .env file (host/agent independence)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-mixed-'))
+    try {
+      // The manifest is agent-side only; the host half is just carried through, so assert the agent half targets .env while the host half names yaml — both coexist.
+      const envPath = join(dir, '.dsh', '.env')
+      const fakes = {deepinfra: 'fake-deepinfra-mixed'}
+      const manifest = {
+        secrets: {
+          deepinfra: {
+            host: {type: 'yaml', path: '~/.dsh/.credentials.yaml', name: 'refs.DEEPINFRA_API_KEY'},
+            agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'}
+          }
+        }
+      }
+      const fakesPath = join(dir, 'fakes')
+      const manifestPath = join(dir, 'agent.config.yml')
+      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
+      await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
+
+      await execFileP(process.execPath, [placeScript], {
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+      })
+
+      const text = await readFile(envPath, 'utf8')
+      expect(text).toContain('DEEPINFRA_API_KEY=fake-deepinfra-mixed')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

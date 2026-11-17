@@ -58,16 +58,16 @@ set('config-file', {
           },
           // Compact-shared fields (applied to whichever side does not override them).
           'type': {
-            'description': 'Credential file format; explicit when the filename is ambiguous.',
+            'description': 'Credential file format: yaml | yml | json | env (flat KEY=value). Explicit when the filename is ambiguous; host and agent may differ.',
             'type': 'string',
-            'enum': ['yaml', 'yml', 'json']
+            'enum': ['yaml', 'yml', 'json', 'env']
           },
           'path': {
             'description': 'Path to the credential file (~ expanded).',
             'type': 'string'
           },
           'name': {
-            'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY).',
+            'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY); for an env file, the bare variable name (DEEPINFRA_API_KEY).',
             'type': 'string'
           },
           'host': {
@@ -75,7 +75,7 @@ set('config-file', {
             'type': 'object',
             'additionalProperties': false,
             'properties': {
-              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json']},
+              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
               'path': {'type': 'string'},
               'name': {'type': 'string'}
             }
@@ -85,7 +85,7 @@ set('config-file', {
             'type': 'object',
             'additionalProperties': false,
             'properties': {
-              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json']},
+              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
               'path': {'type': 'string'},
               'name': {'type': 'string'},
               'proxy_secret': {

@@ -157,4 +157,65 @@ describe('resolveApiProxy', () => {
       await rm(box, {recursive: true, force: true})
     }
   })
+
+  it('resolves a real key from a .json host file', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        secrets: {
+          deepinfra: {
+            host: {type: 'json', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+      })
+      // No extension: resolveCredential probes .json sibling; `type: json` disambiguates.
+      await writeFile(join(box, '.credentials.json'), JSON.stringify({refs: {DEEPINFRA_API_KEY: 'real-json-key'}}))
+      const [service] = await resolveApiProxy(box)
+      expect(service.key).toBe('real-json-key')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
+
+  it('resolves a real key from a .env host file (flat name, no dotted path)', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        secrets: {
+          deepinfra: {
+            host: {type: 'env', path: join(box, '.env'), name: 'DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+      })
+      await writeFile(join(box, '.env'), '# comment\nDEEPINFRA_API_KEY=real-env-key\nOTHER=unrelated\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.key).toBe('real-env-key')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
+
+  it('retrieves from yaml while the agent fake targets a .env file (host/agent types differ)', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        secrets: {
+          deepinfra: {
+            host: {type: 'yaml', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
+            agent: {type: 'env', path: join(box, '.dsh', '.env'), name: 'DEEPINFRA_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+      })
+      await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.key).toBe('real-deepinfra-key')
+      expect(service.host.type).toBe('yaml')
+      expect(service.agent.type).toBe('env')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
 })
