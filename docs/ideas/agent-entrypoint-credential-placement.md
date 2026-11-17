@@ -153,8 +153,10 @@ behave identically because both drive the same path/name placement.
    and the entrypoint resolves + writes that exact path in-container; a per-service
    override flows through, which is what makes placement uniform with `config.yml`.
 3. ~~Should the entrypoint preserve a human-declared value (write-if-absent)~~ — **Resolved:**
-   yes. The entrypoint never clobbers a non-empty existing value; a freshly absent/empty
-   store is seeded, and new keys are added while existing values are preserved.
+   no. Fakes are freshly generated on every `up` and the entrypoint always overwrites the
+   `agent.name` slot with the current fake. A pre-existing value is irrelevant — the fake
+   must land exactly where the guard expects to swap it, so any stale/foreign value in the
+   store is replaced.
 
 ## Relationship to the `.env` proposal
 
@@ -183,10 +185,9 @@ read as provisional — its final shape depends on the outcome of open questions
 
 ## Non-goals / explicitly rejected
 
-- **No re-seeding at every start.** Placement is idempotent: an existing non-empty
-  value wins, matching the current write-if-absent rule.
 - **No entrypoint key *generation*.** The entrypoint never generates; it only
-  places a value the runner already produced and sealed.
+  places a value the runner already produced and sealed, overwriting whatever was
+  there (fresh fake every `up`).
 - **No encrypted delivery of fakes.** They are non-secret; a plain read-only mount
   is more inspectable and just as safe.
 - **No change to the swap path.** Generation, sealing, and the guard's

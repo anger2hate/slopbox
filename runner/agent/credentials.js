@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
-import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises'
+import {mkdir, readdir, writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
@@ -49,33 +49,20 @@ export function agentFakesPath(box) {
   return join(box.configDir, FAKES_FILE)
 }
 
-// The persisted fake for a credential name, held in the box state dir (D3: mirrors the box CA — durable across `up`s so a re-up does not strand anything the agent kept).
-function fakePath(box, name) {
-  return join(box.configDir, 'secrets', `${name}.fake`)
-}
-
 // The shared master dsh home the profile tree copies from (same source seedDshHome uses).
 function masterHome() {
   return process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
 }
 
 /*
- * Produces (or reuses, per D3) the agent-side fake for one credential name. A fresh
- * random 32-byte base64url token is generated on first use and persisted in the box state
- * dir so a re-`up` reuses rather than rotates it. Persistence is an agent-durability
- * choice, not a swap-correctness requirement: the guard gets the matching token in the
- * same run via SECRETS_ENCRYPTED.
+ * Produces a fresh agent-side fake for one credential name: a new random 32-byte
+ * base64url token on every `up`. The fake is ephemeral by design — it exists only for the
+ * guard to swap `proxy_secret` -> real key in the same run, so there is no persistence and
+ * no reuse: a re-`up` rotates the fake and the guard binds the matching freshly generated
+ * token in the same pass via SECRETS_ENCRYPTED.
  */
-export async function fakeFor(box, name) {
-  const file = fakePath(box, name)
-  if (existsSync(file)) {
-    const existing = await readFile(file, 'utf8')
-    if (existing.trim()) return existing.trim()
-  }
-  const token = randomBytes(32).toString('base64url')
-  await mkdir(join(box.configDir, 'secrets'), {recursive: true, mode: 0o700})
-  await writeFile(file, token, {mode: 0o600})
-  return token
+export function fakeFor() {
+  return randomBytes(32).toString('base64url')
 }
 
 /*
@@ -204,11 +191,10 @@ export function reconcileServices(apiProxy, refs) {
  * this document; the agent's entrypoint (container side) reads it over the read-only
  * /slopbox-fakes mount and writes each value into the resolved credential store.
  *
- * The document is written as JSON (a strict subset of YAML, so `cat`-inspectable and parseable
- * by dsh's YAML loader) because the entrypoint must read it dependency-free with node's stdlib
- * JSON — the agent image has no standalone `yaml` module. Write-if-absent is deliberately
- * EXPRESSED ON THE ENTRYPOINT, not here: the runner produces a fake for every service and
- * records it, and the entrypoint preserves a human-declared existing value. See
+ * The document is written as JSON (a strict subset of YAML), `cat`-inspectable and parseable
+ * by both dsh's YAML loader and the entrypoint's `yaml` parser. Fakes are re-generated fresh
+ * on every `up` and always written here wholesale; the entrypoint likewise always rewrites each
+ * `agent.name` slot with the current fake. See
  * docs/ideas/agent-entrypoint-credential-placement.md.
  */
 export async function writeAgentFakes(box, byName) {
@@ -219,21 +205,20 @@ export async function writeAgentFakes(box, byName) {
 }
 
 /*
- * Generates (or reuses, per D3) the agent-side fake for each credential name, keyed by the
+ * Generates a fresh agent-side fake for each credential name on every `up`, keyed by the
  * `last` segment of the service's `agent.name` (the apiKeyEnv placement name the entrypoint
- * writes under `refs.<name>`). Returns a Map of placement name -> fake value. This is now
+ * writes under `refs.<name>`). Returns a Map of placement name -> fake value. This is
  * GENERATION ONLY: the fake is recorded into the plain fakes document by the caller, and the
  * entrypoint owns placement into the container's resolved credential store. The host runner no
  * longer resolves or writes any container-internal path.
  */
-export async function generateAgentFakes(box, services) {
+export function generateAgentFakes(services) {
   const byName = new Map()
   for (const service of services) {
     const agentName = service?.agent?.name
     if (typeof agentName !== 'string') continue
     const last = agentName.split('.').pop()
-    const fake = await fakeFor(box, service.name)
-    byName.set(last, fake)
+    byName.set(last, fakeFor())
   }
   return byName
 }
@@ -318,7 +303,7 @@ export async function writeAgentConfig(box, services) {
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()
   const services = reconcileServices(box.apiProxy ?? [], refs)
-  const byName = await generateAgentFakes(box, services)
+  const byName = generateAgentFakes(services)
   const fakes = await placeAgentFakes(box, byName, services)
   const manifest = await writeAgentConfig(box, services)
   return {manifest, fakes, services}

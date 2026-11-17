@@ -350,9 +350,10 @@ describe('sealBoxSecrets', () => {
       const manifestOnDisk = parse(await readFile(join(stateDir(box), 'agent.config.yml'), 'utf8'))
       expect(manifestOnDisk).toEqual(manifest)
 
-      // Re-seeding reuses the same fake (no rotation) — D3 persistence.
+      // Re-seeding rotates the fake: every `up` generates a fresh token (no persistence).
       const again = await seedAgentConfig(resolved)
-      expect(again.fakes.get('deepinfra')).toBe(fakes.get('deepinfra'))
+      expect(again.fakes.get('deepinfra')).not.toBe(fakes.get('deepinfra'))
+      expect(again.fakes.get('deepinfra')).toBeTruthy()
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -381,7 +382,7 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
       const {fakes} = await seedAgentConfig(resolved)
 
-      // Write-if-absent / clobber-prevention now lives in the ENTRYPOINT, not the runner; the runner must always produce a fake keyed by the placement name (what the entrypoint writes under refs.<name>).
+      // The runner always produces a fresh fake keyed by the placement name (what the entrypoint writes under refs.<name>); placement overwrites whatever was there.
       expect(fakes.get('deepinfra')).toBeTruthy()
       const fakesDoc = JSON.parse(await readFile(join(stateDir(box), 'fakes'), 'utf8'))
       expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))

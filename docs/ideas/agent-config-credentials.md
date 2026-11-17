@@ -287,7 +287,7 @@ precedence section warns about. File-based seed writes into the writable layer
 the agent already reads, mirrors resolution-by-name exactly, and keeps the fake
 out of the compose environment.
 
-### D2 — Regeneration: wholesale manifest; write-if-absent slot
+### D2 — Regeneration: wholesale manifest + always-fresh fakes
 
 Two different artifacts, two different rules — do not merge them:
 
@@ -295,22 +295,19 @@ Two different artifacts, two different rules — do not merge them:
   every `up`. It is derived from `cordis.patch.yml` + `config.yml`, and should
   always be reproducible from those two; a hand-edit to a generated file is a
   bug-in-waiting, so there is no merge and no preserved manual state.
-- **the fake values** written into each `agent:` slot follow **write-if-absent**:
-  the runner never clobbers a credential the human already declared in
-  `config.yml`. `config.yml` is authoritative; a generated fake only fills slots
-  that are not already declared there.
+- **the fake values** written into each `agent:` slot are **freshly generated on
+  every `up`** and the entrypoint always overwrites the slot. There is no
+  write-if-absent and no clobber-prevention: the fake is the value the guard
+  swaps, so it must land exactly where the guard expects it, and a stale or
+  foreign value in the store would desync the swap.
 
-### D3 — Persistence: box state dir, keyed by name (mirrors the CA)
+### D3 — Fresh fake every `up` (no persistence)
 
-Generated fakes **persist** in the box state dir, keyed by credential name —
-mirroring the box CA. Persistence existed only to avoid rotating the fake out from
-under anything the agent retains between runs (a stored credential, a saved
-session, a cached provider config). It is an **agent-durability** choice, not a
-swap-correctness requirement: both halves of the fake↔`proxy_secret` pair are
-produced in the same run and shipped to the guard in-memory via
-`SECRETS_ENCRYPTED`, so a fresh random fake every `up` is functionally fine from
-the guard's side. Persisting-by-default just means a re-`up` reuses rather than
-rotates the fake, so nothing the agent kept between boots strands.
+Generated fakes are **ephemeral**: a new random token is produced on every `up`
+and shipped to the guard in-memory via `SECRETS_ENCRYPTED` in the same run. Both
+halves of the fake↔`proxy_secret` pair are produced together, so persistence is
+neither needed nor wanted — a re-`up` rotates the fake, and the entrypoint overwrites
+the store so the agent always holds the token the guard is about to swap.
 
 ## Agent-side resolution, precedence, and shadowing
 
@@ -402,7 +399,7 @@ resolver between `config.yml` and the generated `agent.config.yml`:
    - for each referenced name, reads the credential spec from `config.yml`
      `secrets:` (host-side source of truth);
    - resolves the `host` real key independently, and produces the `agent` fake
-     independently (generate, persisted per D3);
+     independently (generate fresh per `up`, per D3);
    - **writes/refreshes** `<box>/.slopbox/agent.config.yml` from those results.
 3. **`runner/actions/up.js`** — after `seedDshHome`, write the agent-side fake
    values into each `agent:` slot (generate per `secret_transform: default`,
@@ -443,8 +440,8 @@ resolver between `config.yml` and the generated `agent.config.yml`:
 |-------|--------|-------|
 | Config schema (compact + verbose, merge defaults, `secrets:` decoupling) | Easy–medium | One schema, shared by `config.yml` and `agent.config.yml`; the `secrets:` lift-out removes `guard.api_proxy.*.credentials` and pairs by key. |
 | Credential resolver (per-entry, independent) | Easy–medium | Generalize `resolveKey` in `guard.js` into a shared, warn-not-fail resolver. |
-| Fake generation (+ persistence) | Easy | `randomBytes(32).toString('base64url')`; persistence per D3. |
-| Agent-side fake seeding | Easy | Write into the `agent:` slot (`path`/`type`/`name`) via a `setPath` companion to `getPath`; agent resolves `apiKeyEnv` by name as before — no new agent loading path. |
+| Fake generation | Easy | `randomBytes(32).toString('base64url')`; fresh every `up` (D3). |
+| Agent-side fake seeding | Easy | Write into the `agent:` slot (`path`/`type`/`name`) via a `setPath` companion to `getPath`, always overwriting with the current fake; agent resolves `apiKeyEnv` by name as before — no new agent loading path. |
 | `agent.config.yml` generation | Easy | Walk the patch for `apiKeyEnv` names, resolve via `secrets:`, emit/write the manifest. |
 
 ## Appendix: verified agent-side resolution
