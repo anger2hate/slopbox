@@ -85,11 +85,11 @@ function main() {
   // Group placements by resolved target file so each store is merged + written once
   // (services commonly share the default ~/.dsh/.credentials.yaml).
   const byFile = new Map() // resolvedPath -> [{name, fake}]
-  for (const spec of Object.values(manifest?.secrets || {})) {
+  for (const [serviceName, spec] of Object.entries(manifest?.secrets || {})) {
     const agent = spec && typeof spec === 'object' ? spec.agent : undefined
     if (!agent || typeof agent.name !== 'string') continue
-    const placementName = agent.name.split('.').pop()
-    const fake = fakes[placementName]
+    // The fake is keyed by the service identity (secrets.<name>); agent.name is only the slot, not an identity (see docs/ideas/fakes-identity.md).
+    const fake = fakes[serviceName]
     if (typeof fake !== 'string' || !fake) continue // no generated fake to place
     const file = resolveAgentPath(agent.path)
     if (!file) continue

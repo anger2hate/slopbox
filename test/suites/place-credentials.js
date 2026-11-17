@@ -1,10 +1,18 @@
 import {homedir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {mkdtemp, rm, writeFile, readFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
 import {describe, expect, it} from 'vitest'
 
 import {parse, stringify} from 'yaml'
 
 import {resolveAgentPath, setPath} from '#agent/place-credentials.js'
+
+const execFileP = promisify(execFile)
+const placeScript = fileURLToPath(new URL('../../docker/agent/place-credentials.js', import.meta.url))
 
 /*
  * The writer's whole job is to land a fake into a {version, refs} store and serialize it back as YAML. A fake
@@ -46,5 +54,41 @@ describe('resolveAgentPath', () => {
     expect(resolveAgentPath(undefined)).toBeNull()
     expect(resolveAgentPath('')).toBeNull()
     expect(resolveAgentPath(42)).toBeNull()
+  })
+})
+
+describe('placement lookups the fake by service name (secrets.<name>)', () => {
+  it('writes each fake into agent.name using the service key as the fakes-doc lookup', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-'))
+    try {
+      const storePath = join(dir, '.dsh', '.credentials.yaml')
+      // Fakes doc is keyed by the SERVICE name (deepinfra / slack), matching the guard's swap table.
+      const fakes = {
+        deepinfra: 'fake-deepinfra',
+        slack: 'fake-slack'
+      }
+      const manifest = {
+        secrets: {
+          deepinfra: {agent: {type: 'yaml', path: storePath, name: 'refs.DEEPINFRA_API_KEY'}},
+          slack: {agent: {type: 'yaml', path: join(dir, '.env.yaml'), name: 'SLACK_API_KEY'}}
+        }
+      }
+      const fakesPath = join(dir, 'fakes')
+      const manifestPath = join(dir, 'agent.config.yml')
+      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
+      await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
+
+      await execFileP(process.execPath, [placeScript], {
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+      })
+
+      // Each fake landed in its agent.name slot, looked up by service name (not the agent.name tail).
+      const creds = parse(await readFile(storePath, 'utf8'))
+      expect(creds.refs.DEEPINFRA_API_KEY).toBe('fake-deepinfra')
+      const env = parse(await readFile(join(dir, '.env.yaml'), 'utf8'))
+      expect(env.SLACK_API_KEY).toBe('fake-slack')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
   })
 })

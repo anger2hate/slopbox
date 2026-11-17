@@ -184,12 +184,13 @@ export function reconcileServices(apiProxy, refs) {
 
 /*
  * Materializes the plain "fakes" document (docs design: <box>/.slopbox/fakes): a map of
- * apiKeyEnv placement name -> generated fake token. The key is the `last` segment of the
- * service's `agent.name` (e.g. `DEEPINFRA_API_KEY`), i.e. exactly the `refs.<name>` slot
- * `dsh`'s apiKeyEnv resolver reads from `$DSH_HOME/.credentials.yaml`. This is the
- * placement-indirect seam: the runner only *generates* the fake (host `fakeFor`) and writes
- * this document; the agent's entrypoint (container side) reads it over the read-only
- * /slopbox-fakes mount and writes each value into the resolved credential store.
+ * service name (`secrets.<name>`) -> generated fake token. This key is the single credential
+ * identity shared with the guard swap table and the entrypoint's placement lookup; the
+ * `agent.name` slot the fake is written into stays a pure pointer, not an identity (see
+ * docs/ideas/fakes-identity.md). This is the placement-indirect seam: the runner only
+ * *generates* the fake (host `fakeFor`) and writes this document; the agent's entrypoint
+ * (container side) reads it over the read-only /slopbox-fakes mount and writes each value into
+ * the resolved credential store.
  *
  * The document is written as JSON (a strict subset of YAML), `cat`-inspectable and parseable
  * by both dsh's YAML loader and the entrypoint's `yaml` parser. Fakes are re-generated fresh
@@ -205,34 +206,34 @@ export async function writeAgentFakes(box, byName) {
 }
 
 /*
- * Generates a fresh agent-side fake for each credential name on every `up`, keyed by the
- * `last` segment of the service's `agent.name` (the apiKeyEnv placement name the entrypoint
- * writes under `refs.<name>`). Returns a Map of placement name -> fake value. This is
- * GENERATION ONLY: the fake is recorded into the plain fakes document by the caller, and the
- * entrypoint owns placement into the container's resolved credential store. The host runner no
- * longer resolves or writes any container-internal path.
+ * Generates a fresh agent-side fake for each credential on every `up`, keyed by the service
+ * name (`secrets.<name>` — e.g. `deepinfra`, `slack`), which is the single credential identity
+ * shared by the guard swap binding and the agent's placement lookup. Returns a Map of service
+ * name -> fake value. This is GENERATION ONLY: the fake is recorded into the plain fakes
+ * document by the caller, and the entrypoint owns placement into the container's resolved
+ * credential store. The host runner no longer resolves or writes any container-internal path.
  */
 export function generateAgentFakes(services) {
   const byName = new Map()
   for (const service of services) {
-    const agentName = service?.agent?.name
-    if (typeof agentName !== 'string') continue
-    const last = agentName.split('.').pop()
-    byName.set(last, fakeFor())
+    if (typeof service?.name !== 'string') continue
+    byName.set(service.name, fakeFor())
   }
   return byName
 }
 
 /*
- * Writes the placement-keyed fakes document AND builds the service-keyed `fakes` Map consumed
- * by sealBoxSecrets' proxy_secret binding. Returns that `fakes` Map (service name -> fake).
+ * Writes the service-keyed fakes document AND returns that same service-keyed `fakes` Map
+ * consumed by sealBoxSecrets' proxy_secret binding (service name -> fake). The fakes document
+ * and the guard swap table now share one key (`secrets.<name>`), so there is no apiKeyEnv ->
+ * service-name translation to bridge (see docs/ideas/fakes-identity.md).
  */
 export async function placeAgentFakes(box, byName, services) {
   await writeAgentFakes(box, byName)
   const fakes = new Map()
   for (const service of services) {
-    const last = service?.agent?.name?.split('.').pop()
-    if (typeof last === 'string' && byName.has(last)) fakes.set(service.name, byName.get(last))
+    if (typeof service?.name !== 'string') continue
+    if (byName.has(service.name)) fakes.set(service.name, byName.get(service.name))
   }
   return fakes
 }
