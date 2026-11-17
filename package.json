@@ -12,6 +12,7 @@
     "start": "node bin/slopbox.js up"
   },
   "imports": {
+    "#agent/*": "./docker/agent/*",
     "#eslint/*": "./eslint/*",
     "#guard/*": "./docker/guard/*",
     "#runner/*": "./runner/*",
@@ -23,6 +24,7 @@
     "ajv-formats": "^3.0.1",
     "commander": "^15.0.0",
     "deepmerge": "^4.3.1",
+    "dot-prop": "^10.2.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

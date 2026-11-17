@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {dirname, extname, isAbsolute, join} from 'node:path'
 
+import {getProperty} from 'dot-prop'
 import {parse} from 'yaml'
 
 /*
@@ -17,15 +18,10 @@ import {parse} from 'yaml'
  * is imported directly rather than via util/yaml.js.
  */
 
-// Resolve a dotted path against a plain object (refs.DEEPINFRA_API_KEY -> obj.refs.DEEPINFRA_API_KEY). Returns undefined when any step is missing.
+// Resolve a dotted path against a plain object (refs.DEEPINFRA_API_KEY -> obj.refs.DEEPINFRA_API_KEY). Returns undefined when any step is missing. Backed by `dot-prop` so the traversal semantics are shared with the agent's `setPath` (see docker/agent/place-credentials.js) and cannot drift.
 export function getPath(obj, name) {
   if (!obj || typeof name !== 'string') return undefined
-  let cur = obj
-  for (const part of name.split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined
-    cur = cur[part]
-  }
-  return cur
+  return getProperty(obj, name)
 }
 
 // Expand a leading `~` (and `~user` falls back to the bare tilde) to the home directory.
