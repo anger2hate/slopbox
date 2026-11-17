@@ -332,9 +332,9 @@ describe('sealBoxSecrets', () => {
 
       const {manifest, fakes} = await seedAgentConfig(resolved)
 
-      // The fakes document is a plain (non-secret) map keyed by the apiKeyEnv placement name, written read-only-mountable (0644), NOT owner-only.
+      // The fakes document is a plain (non-secret) map keyed by the service name (secrets.<name>), written read-only-mountable (0644), NOT owner-only.
       const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
-      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
       const fakesMode = statSync(fakesPath).mode & 0o777
       expect(fakesMode).toBe(0o644)
 
@@ -382,10 +382,10 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
       const {fakes} = await seedAgentConfig(resolved)
 
-      // The runner always produces a fresh fake keyed by the placement name (what the entrypoint writes under refs.<name>); placement overwrites whatever was there.
+      // The runner always produces a fresh fake keyed by the service name (secrets.<name>); placement overwrites whatever was there.
       expect(fakes.get('deepinfra')).toBeTruthy()
       const fakesDoc = JSON.parse(await readFile(join(stateDir(box), 'fakes'), 'utf8'))
-      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
+      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -454,11 +454,11 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(fakes.get('deepinfra')).toBeTruthy()
       expect(fakes.get('modal')).toBeTruthy()
 
-      // The fakes document holds both fakes keyed by their apiKeyEnv placement names; it is a plain (non-secret, 0644) read-only-mountable map, NOT the agent store.
+      // The fakes document holds both fakes keyed by their service names (secrets.<name>); it is a plain (non-secret, 0644) read-only-mountable map, NOT the agent store.
       const fakesPath = join(stateDir(box), 'fakes')
       const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
-      expect(fakesDoc.DEEPINFRA_API_KEY).toBe(fakes.get('deepinfra'))
-      expect(fakesDoc.MODAL_API_KEY).toBe(fakes.get('modal'))
+      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
+      expect(fakesDoc.modal).toBe(fakes.get('modal'))
       expect(statSync(fakesPath).mode & 0o777).toBe(0o644)
 
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
