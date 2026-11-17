@@ -201,7 +201,7 @@ export async function writeAgentFakes(box, byName) {
   const doc = {}
   for (const [name, value] of byName) doc[name] = value
   await mkdir(box.configDir, {recursive: true, mode: 0o700})
-  await writeFile(agentFakesPath(box), JSON.stringify(doc) + '\n', {mode: 0o644})
+  await writeFile(agentFakesPath(box), JSON.stringify(doc, null, 2) + '\n', {mode: 0o644})
 }
 
 /*
@@ -285,7 +285,7 @@ export async function writeAgentConfig(box, services) {
   }
   const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
   await mkdir(box.configDir, {recursive: true, mode: 0o700})
-  await writeFile(agentConfigPath(box), JSON.stringify(manifest) + '\n', {mode: 0o644})
+  await writeFile(agentConfigPath(box), JSON.stringify(manifest, null, 2) + '\n', {mode: 0o644})
   return manifest
 }
 
