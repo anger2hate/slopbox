@@ -197,6 +197,26 @@ describe('resolveApiProxy', () => {
     }
   })
 
+  it('resolves a relative host.path against the box root (not $HOME)', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        secrets: {
+          slack: {
+            host: {type: 'env', path: './env', name: 'SLACK_API_KEY'}
+          }
+        },
+        guard: {api_proxy: {slack: {endpoint: 'https://slack.com'}}}
+      })
+      await writeFile(join(box, 'env'), 'SLACK_API_KEY=real-slack-key\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.hostname).toBe('slack.com')
+      expect(service.key).toBe('real-slack-key')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
+
   it('retrieves from yaml while the agent fake targets a .env file (host/agent types differ)', async () => {
     const box = await tempDir()
     try {

@@ -138,6 +138,14 @@ function outPreBuildInfo(box) {
   } else if (underProxy.some((s) => !s.key)) {
     out('  ! some api_proxy entries resolve no real key (credentials.path/name unreadable); those')
     out('  ! hosts will not get a proxy_secret swap.')
+    for (const s of underProxy) {
+      if (s.key) continue
+      const hostPath = s.host?.path
+      const hostName = s.host?.name
+      out(`  !   - ${s.name}: key not resolved (host.path=${JSON.stringify(hostPath)}, host.name=${JSON.stringify(hostName)})`)
+    }
+    out('  !   Check the secrets:<name>.host.path is absolute, or relative to the box root (a leading ./ is fine),')
+    out('  !   and that the name slots into the credential file. A relative path no longer resolves against $HOME.')
   }
 
   out(`starting agent on ${box.path}`)

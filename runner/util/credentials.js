@@ -1,7 +1,7 @@
 import {existsSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
-import {dirname, extname, isAbsolute, join} from 'node:path'
+import {dirname, extname, isAbsolute, join, resolve as resolvePath} from 'node:path'
 
 import {getProperty} from 'dot-prop'
 import dotenv from 'dotenv'
@@ -59,14 +59,21 @@ export async function readCredentialFile(path, type) {
   return undefined
 }
 
-// Resolve a credential half's real key from its `path` + `name` (dotted into a yaml/json object, flat for a dotenv `.env`). Returns the string value, or null when it cannot be read (callers then treat it as "no credential").
-export async function resolveCredential(half) {
+// Resolve a credential half's real key from its `path` + `name` (dotted into a yaml/json object, flat for a dotenv `.env`). Returns the string value, or null when it cannot be read (callers then treat it as "no credential"). `baseDir` (optional) is the box root: a `path` that is relative (e.g. `./config.yml`) resolves against it; `~`/absolute paths are used as-is, and without a `baseDir` a relative path falls back to `$HOME` (legacy behavior for unanchored paths).
+export async function resolveCredential(half, baseDir) {
   const path = half?.path
   const name = half?.name
   if (typeof path !== 'string' || typeof name !== 'string') return null
 
   const file = expandHome(path)
-  const resolved = isAbsolute(file) ? file : join(homedir(), file)
+  let resolved
+  if (isAbsolute(file)) {
+    resolved = file
+  } else if (typeof baseDir === 'string' && baseDir) {
+    resolved = resolvePath(baseDir, file)
+  } else {
+    resolved = join(homedir(), file)
+  }
   const type = detectType(half?.type, resolved)
   const data = await readCredentialFile(resolved, half?.type)
   // A dotenv file is flat: the `name` is the bare variable name, not a dotted path.

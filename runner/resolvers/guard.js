@@ -28,8 +28,8 @@ export function apiKeyEnvFor(name) {
   return last ? last : null
 }
 
-// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches).
-async function resolveService(name, raw, secret) {
+// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches). `boxPath` is the box root, against which a relative `host.path` (e.g. `./config.yml`) resolves.
+async function resolveService(name, raw, secret, boxPath) {
   const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint : null
   const auth = typeof raw?.auth === 'string' ? raw.auth : 'header'
 
@@ -49,7 +49,7 @@ async function resolveService(name, raw, secret) {
   }
 
   const apiKeyEnv = apiKeyEnvFor(hostHalf.name)
-  const key = await resolveCredential(hostHalf)
+  const key = await resolveCredential(hostHalf, boxPath)
 
   return {
     name,
@@ -74,10 +74,12 @@ export async function resolveApiProxy(box) {
   const secrets = config?.secrets
   if (!entries || typeof entries !== 'object') return []
 
+  // box is the absolute box root path (from resolveBase), so relative `host.path` values resolve against it.
+  const boxPath = typeof box === 'string' ? box : box?.path
   const out = []
   for (const [name, raw] of Object.entries(entries)) {
     const secret = (secrets && typeof secrets === 'object') ? secrets?.[name] : undefined
-    const resolved = await resolveService(name, raw, secret)
+    const resolved = await resolveService(name, raw, secret, boxPath)
     if (resolved.hostname && resolved.endpoint) out.push(resolved)
   }
   return out
