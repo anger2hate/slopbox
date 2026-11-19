@@ -26,8 +26,8 @@ export function extractToken(rawLogs) {
 
 // Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline. Takes the resolved `box` facts object for the compose file/project/service, plus the compose `env` built downstream — dsh.js no longer re-imports the service name or compose path; it reads them off `box`.
 export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
-  const {composeFile: file, project, service} = box
-  const poll = readLogs ?? (async () => logs({file, project, service, env}))
+  const {composeFile, project, service} = box
+  const poll = readLogs ?? (async () => logs({files: [composeFile], project, service, env}))
   const deadline = Date.now() + timeoutMs
   for (;;) {
     let token = null

@@ -66,7 +66,6 @@ export async function up({path = '.', logs = false} = {}) {
 
   // Docker options
   const opts = {
-    file: box.composeFile,
     files: [box.composeFile, box.composeVolumesFile],
     env,
     project: box.project

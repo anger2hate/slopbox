@@ -39,37 +39,36 @@ function run(args, {capture = false, env = process.env} = {}) {
   })
 }
 
-// Expands a compose-file selector into `-f <file>` args: accepts a single `file` or an ordered `files` array (base → override). Empty means "let compose discover its default file".
-function fileArgs(file, files) {
-  const list = files ?? (file ? [file] : [])
-  return list.flatMap((f) => ['-f', f])
+// Expands an ordered compose-file list into `-f <file>` args (base → override). Empty means "let compose discover its default file".
+function fileArgs(files) {
+  return (files ?? []).flatMap((f) => ['-f', f])
 }
 
 // Builds `docker compose -f <file...> [-p <project>] <args...>`.
-function composeArgs(file, project, args, files) {
-  const base = ['compose', ...fileArgs(file, files)]
+function composeArgs(project, args, files) {
+  const base = ['compose', ...fileArgs(files)]
   return project ? [...base, '-p', project, ...args] : [...base, ...args]
 }
 
 // Runs `docker compose -f <file...> [-p <project>] <args>`; `capture` resolves stdout.
-function compose(file, project, args, {capture = false, env = process.env, files} = {}) {
-  return run(composeArgs(file, project, args, files), {capture, env})
+function compose(project, args, {capture = false, env = process.env, files} = {}) {
+  return run(composeArgs(project, args, files), {capture, env})
 }
 
 // Builds + starts the stack; --force-recreate re-mounts the fresh secrets.key and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
-export function up({file, files, project, env} = {}) {
-  return compose(file, project, ['up', '-d', '--build', '--force-recreate'], {env, files})
+export function up({files, project, env} = {}) {
+  return compose(project, ['up', '-d', '--build', '--force-recreate'], {env, files})
 }
 
 // Stops and removes the stack.
-export function down({file, files, project, env} = {}) {
-  return compose(file, project, ['down'], {env, files})
+export function down({files, project, env} = {}) {
+  return compose(project, ['down'], {env, files})
 }
 
 // Returns true if `service` has a running container. A compose failure (e.g. "no such service" for a stack that was never brought up) means "not running", so it returns false rather than throwing — mirroring hostPort's null-on-failure.
-export async function isRunning({file, files, project, service, env} = {}) {
+export async function isRunning({files, project, service, env} = {}) {
   try {
-    const out = await compose(file, project, ['ps', '-q', service], {capture: true, env, files})
+    const out = await compose(project, ['ps', '-q', service], {capture: true, env, files})
     return out.length > 0
   } catch {
     return false
@@ -77,9 +76,9 @@ export async function isRunning({file, files, project, service, env} = {}) {
 }
 
 // Returns the published host address (e.g. "127.0.0.1:52186") published on `service` for `port`.
-export async function hostPort({file, files, project, service, port, env} = {}) {
+export async function hostPort({files, project, service, port, env} = {}) {
   try {
-    const out = await compose(file, project, ['port', service, String(port)], {capture: true, env, files})
+    const out = await compose(project, ['port', service, String(port)], {capture: true, env, files})
     return out.split('\n').map((line) => line.trim()).find(Boolean) ?? null
   } catch {
     return null
@@ -87,14 +86,14 @@ export async function hostPort({file, files, project, service, port, env} = {}) 
 }
 
 // Captures `service`'s logs and returns them as a string.
-export async function logs({file, files, project, service, env} = {}) {
-  return compose(file, project, ['logs', '--no-color', service], {capture: true, env, files})
+export async function logs({files, project, service, env} = {}) {
+  return compose(project, ['logs', '--no-color', service], {capture: true, env, files})
 }
 
 // Follows `service`'s logs. Resolves with {code, signal} when the follow ends.
-export function followLogs({file, files, project, service, env} = {}) {
+export function followLogs({files, project, service, env} = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', composeArgs(file, project, ['logs', '-f', service], files), {
+    const child = spawn('docker', composeArgs(project, ['logs', '-f', service], files), {
       cwd: repoRoot,
       env,
       stdio: 'inherit'

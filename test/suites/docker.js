@@ -16,7 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 describe('isRunning', () => {
   it('returns false (not an exception) when compose ps fails — e.g. no such service', async () => {
     await expect(
-      isRunning({file: '/c.yml', project: 'p', service: 'agent'})
+      isRunning({files: ['/c.yml'], project: 'p', service: 'agent'})
     ).resolves.toBe(false)
   })
 })
@@ -24,7 +24,7 @@ describe('isRunning', () => {
 describe('hostPort', () => {
   it('returns null when compose port fails', async () => {
     await expect(
-      hostPort({file: '/c.yml', project: 'p', service: 'guard', port: 3080})
+      hostPort({files: ['/c.yml'], project: 'p', service: 'guard', port: 3080})
     ).resolves.toBeNull()
   })
 })

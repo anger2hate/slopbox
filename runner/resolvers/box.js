@@ -36,7 +36,7 @@ export async function resolveBox({path = '.'} = {}) {
   const apiProxy = await resolveApiProxy(base.path)
   const egress = resolveEgress(config)
 
-  const opts = {file: COMPOSE_FILE, project: base.project, env: {...process.env, SLOPBOX_UI_PORT: String(uiHostPort(base.path))}}
+  const opts = {files: [COMPOSE_FILE], project: base.project, env: {...process.env, SLOPBOX_UI_PORT: String(uiHostPort(base.path))}}
   const running = await isRunning({...opts, service: SERVICE})
   const host = running
     ? await hostPort({...opts, service: UI_PUBLISH_SERVICE, port: AGENT_PORT})
