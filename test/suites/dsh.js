@@ -9,7 +9,7 @@ import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
 import {seedAgentConfig} from '#runner/agent/credentials.js'
-import {sealBoxSecrets} from '#runner/actions/up.js'
+import {sealBoxSecrets} from '#runner/lib/secrets.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 import {configPath, stateDir} from '#runner/resolvers/layout.js'

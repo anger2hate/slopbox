@@ -1,9 +1,11 @@
 import {createCipheriv, randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {mkdir, writeFile} from 'node:fs/promises'
+import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
+import {getPath} from '#runner/util/credentials.js'
 
 /*
  * Runner-side secret handling.
@@ -46,4 +48,29 @@ export async function writeSecretsKey(box, key) {
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true})
   await writeFile(file, `${key}\n`, {mode: 0o600})
+}
+
+// Seals (encrypts) the box's secrets for the guard: the master credentials plus the resolved api_proxy table, then persists the guard's AES key and returns the compose `SLOPBOX_SECRETS_*` env vars. `seeded` is the agent-config seeding result (fakes + services) from `credentials.seedAgentConfig`.
+export async function sealBoxSecrets(box, seeded) {
+  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
+  const masterCreds = await readMasterCredentials(master)
+
+  const fakes = seeded?.fakes
+  const services = seeded?.services ?? box.apiProxy ?? []
+
+  // Bind each service's proxy_secret to its generated fake (or a manual literal), and resolve the real key for auto-derived entries from the master store (host half). A service whose key still does not resolve ships null and gets no swap (warn-not-fail).
+  const apiProxy = services.map((s) => {
+    const fake = fakes?.get(s.name)
+    const proxySecret = typeof fake === 'string' ? fake : (typeof s.proxySecret === 'string' ? s.proxySecret : null)
+    let key = s.key
+    if (typeof key !== 'string' && typeof s.host?.name === 'string') {
+      const resolved = getPath(masterCreds, s.host.name)
+      if (typeof resolved === 'string' && resolved.length > 0) key = resolved
+    }
+    return {name: s.name, endpoint: s.endpoint, hostname: s.hostname, auth: s.auth, apiKeyEnv: s.apiKeyEnv, proxySecret, key: typeof key === 'string' ? key : null}
+  })
+
+  const {blob, key: aesKey} = sealSecrets(JSON.stringify({credentials: masterCreds, api_proxy: apiProxy}))
+  await writeSecretsKey(box, aesKey)
+  return {secretsBlob: blob, secretsKey: aesKey}
 }

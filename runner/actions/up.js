@@ -1,5 +1,3 @@
-import {homedir} from 'node:os'
-import {join} from 'node:path'
 import * as fs from 'node:fs'
 
 import * as clone from '#runner/lib/clone.js'
@@ -7,12 +5,11 @@ import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
-import {readMasterCredentials, sealSecrets, writeSecretsKey} from '#runner/lib/secrets.js'
+import {sealBoxSecrets} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
-import {err, out} from '#runner/util/logger.js'
-import {getPath} from '#runner/util/credentials.js'
+import {out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
 export async function up({path = '.', logs = false} = {}) {
@@ -78,13 +75,8 @@ export async function up({path = '.', logs = false} = {}) {
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
 
-  // TODO: I think this is completely unnecessary now that we derive the host port from project hash.
-  const host = await docker.hostPort({...opts, service: box.uiPublishService, port: box.agentPort})
-  if (!host) {
-    errNoAgentPort(box)
-    process.exitCode = 1
-    return
-  }
+  // The UI port is published on loopback at the deterministic project-hash port (compose.yml's `127.0.0.1:${SLOPBOX_UI_PORT}` + resolvers/network.js).
+  const host = `127.0.0.1:${box.uiHostPort}`
 
   // DSH prints its URL line some time after boot — up to 90s on a cold start.
   out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
@@ -100,31 +92,6 @@ export async function up({path = '.', logs = false} = {}) {
   const {code, signal} = await docker.followLogs({...opts, service: box.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
-}
-
-// TODO: Why the fuck is this not in `runner/lib/secrets.js`?
-export async function sealBoxSecrets(box, seeded) {
-  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
-  const masterCreds = await readMasterCredentials(master)
-
-  const fakes = seeded?.fakes
-  const services = seeded?.services ?? box.apiProxy ?? []
-
-  // Bind each service's proxy_secret to its generated fake (or a manual literal), and resolve the real key for auto-derived entries from the master store (host half). A service whose key still does not resolve ships null and gets no swap (warn-not-fail).
-  const apiProxy = services.map((s) => {
-    const fake = fakes?.get(s.name)
-    const proxySecret = typeof fake === 'string' ? fake : (typeof s.proxySecret === 'string' ? s.proxySecret : null)
-    let key = s.key
-    if (typeof key !== 'string' && typeof s.host?.name === 'string') {
-      const resolved = getPath(masterCreds, s.host.name)
-      if (typeof resolved === 'string' && resolved.length > 0) key = resolved
-    }
-    return {name: s.name, endpoint: s.endpoint, hostname: s.hostname, auth: s.auth, apiKeyEnv: s.apiKeyEnv, proxySecret, key: typeof key === 'string' ? key : null}
-  })
-
-  const {blob, key: aesKey} = sealSecrets(JSON.stringify({credentials: masterCreds, api_proxy: apiProxy}))
-  await writeSecretsKey(box, aesKey)
-  return {secretsBlob: blob, secretsKey: aesKey}
 }
 
 function outPreBuildInfo(box) {
@@ -153,12 +120,6 @@ function outPreBuildInfo(box) {
   } else {
     out(`  → dir mode — read-only synced copy at ${box.mount} (mounted at ${box.workdir}); writable output at /workspace`)
   }
-}
-
-// Print the reason the agent port was never published, plus the command to diagnose it.
-function errNoAgentPort(box) {
-  err(`up: the container is up but port ${box.agentPort} is not published.`)
-  err(`    check: ${composePrefix(box)} ps && ${composePrefix(box)} logs ${box.service}`)
 }
 
 // Full compose `-f base -f override -p <project>` prefix, so hints work when pasted from any directory.
