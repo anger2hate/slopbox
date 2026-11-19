@@ -6,13 +6,6 @@ import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
 
-/*
- * The fakes-document filename. The runner writes a plain, non-secret `fakes` document
- * mapping each service's apiKeyEnv placement name -> generated fake token; the agent's
- * entrypoint reads it (read-only mounted at /slopbox-fakes) and materializes the fake into
- * `dsh`'s resolved credential store at boot. See
- * docs/ideas/agent-entrypoint-credential-placement.md.
- */
 export const FAKES_FILE = 'fakes'
 
 /*

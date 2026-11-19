@@ -1,5 +1,6 @@
 import {homedir} from 'node:os'
 import {join} from 'node:path'
+import * as fs from 'node:fs'
 
 import * as clone from '#runner/lib/clone.js'
 import * as config from '#runner/lib/config.js'
@@ -17,31 +18,34 @@ import {resolveBox} from '#runner/resolvers/box.js'
 export async function up({path = '.', logs = false} = {}) {
   const box = await resolveBox({path})
 
-  // 1. Provision the canonical state dir + the <box>/.slopbox symlink view.
+  // Host setup.
   await state.ensureSymlink(box)
 
-  // 2. Provision the box's durable runtime state (write config, clone repo).
+  // Debugging.
+  fs.writeFileSync('./.slopbox/box.json', JSON.stringify(box, null, 2))
+
+  // Runner configuration.
   await config.ensureConfig(box.configPath, {mode: box.mode})
 
-  // 3. Ensure the agent clone exists for both modes (repo: git clone; dir: one-way synced copy).
+  // Repo clone.
   await clone.ensureClone(box)
 
-  // 4. Ensure the box-local CA (so the guard's plaintext read-only mount has key+cert). The CA is not secret.
+  // Setup guard certificate authority.
   await ca.ensureBoxCa(box)
 
-  // 5. Seed the agent-side fake credentials (the generated `.credentials.yaml` the copied profile's `apiKeyEnv` slots resolve against) and emit agent.config.yml. Produces the fakes the guard must swap to, so it runs before sealing.
+  // Get agent config for automatic inference setup.
   const seeded = await credentials.seedAgentConfig(box)
 
-  // 6. Seal slopbox's secrets (credentials + reconciled api_proxy table, with each host's proxy_secret bound to its generated fake) — the runtime's secret-touching step.
+  // Get envrionment secrets blob and secret key for guard.
   const {secretsBlob, secretsKey} = await sealBoxSecrets(box, seeded)
 
-  // 7. Seed the agent's durable home (profiles + first-run workspace.json) — agent-only.
+  // Seed agents dsh home from host's dsh home.
   await dsh.seedDshHome(box)
 
-  // 8. Ensure the writable workspace (always present; the dir-mode agent's output location).
+  // Hacky workaround for `dir` mode. Consider rethinking this.
   await state.ensureWorkspace(box)
 
-  // 9. Render the agent's assembled `volumes:` list to a generated override (Compose can't expand a single env var into a list, so the runner writes the concrete mounts here).
+  // Render the agents volumes overrides compose file.
   await writeVolumesOverride(box)
 
   // Log pre build info.
@@ -53,18 +57,12 @@ export async function up({path = '.', logs = false} = {}) {
     SLOPBOX_PATH: box.path,
     SLOPBOX_STATE_DIR: box.stateDir,
     SLOPBOX_MODE: box.mode,
-    // SLOPBOX_WORKDIR still feeds build.args.WORKDIR in compose.yml; the mounts themselves are now assembled into the generated volumes override (see lib/compose.js).
     SLOPBOX_WORKDIR: box.workdir,
     SLOPBOX_SUBNET: box.subnet,
     SLOPBOX_GUARD_IP: box.guardIp,
     SLOPBOX_AGENT_IP: box.agentIp,
     SLOPBOX_UI_PORT: String(box.uiHostPort),
-    /* Network egress policy (on | off): NOT secret, so it ships as a plain env var the
-       guard's egress.sh + interceptor read, rather than inside SECRETS_ENCRYPTED. */
     SLOPBOX_EGRESS: box.egress,
-    /* Guard wiring: the AES-encrypted real credentials. The blob ships as env; the raw key is
-       mounted via the key file (compose.yml) so the guard can decrypt then delete it. An
-       explicit env var wins. */
     SLOPBOX_SECRETS_KEY: secretsKey,
     SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
   }
@@ -80,7 +78,7 @@ export async function up({path = '.', logs = false} = {}) {
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
 
-  // Where the GUI actually lives on the host, e.g. 127.0.0.1:52186.
+  // TODO: I think this is completely unnecessary now that we derive the host port from project hash.
   const host = await docker.hostPort({...opts, service: box.uiPublishService, port: box.agentPort})
   if (!host) {
     errNoAgentPort(box)
@@ -88,7 +86,7 @@ export async function up({path = '.', logs = false} = {}) {
     return
   }
 
-  // dsh prints its URL line some time after boot — up to 90s on a cold start.
+  // DSH prints its URL line some time after boot — up to 90s on a cold start.
   out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
   const token = await dsh.waitForToken(box, {env})
 
@@ -104,7 +102,7 @@ export async function up({path = '.', logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-// Slopbox-runtime secret sealing: joins the master credentials + the reconciled api_proxy table into one AES-256-GCM payload (SECRETS_ENCRYPTED). Each entry's `proxy_secret` is bound to its generated fake, and any auto-derived entry (from cordis.patch.yml, key not yet resolved) reads its real key from the master store. It lives in the action layer because lib never imports lib, and actions are the one place that composes multiple lib modules. Returns {secretsBlob, secretsKey} for the compose env + pre-build log.
+// TODO: Why the fuck is this not in `runner/lib/secrets.js`?
 export async function sealBoxSecrets(box, seeded) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const masterCreds = await readMasterCredentials(master)
