@@ -26,7 +26,8 @@ export function extractToken(rawLogs) {
 
 // Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline. Takes the resolved `box` facts object for the compose file/project/service, plus the compose `env` built downstream — dsh.js no longer re-imports the service name or compose path; it reads them off `box`.
 export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
-  const {composeFile, project, service} = box
+  const {compose_file: composeFile, project} = box.host
+  const {service} = box.agent
   const poll = readLogs ?? (async () => logs({files: [composeFile], project, service, env}))
   const deadline = Date.now() + timeoutMs
   for (;;) {
@@ -42,9 +43,9 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
   }
 }
 
-// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the config dir is read off `box.configDir`.
+// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the config dir is read off `box.host.config_dir`.
 export function boxDshHome(box) {
-  return join(box.configDir, '.dsh')
+  return join(box.host.config_dir, '.dsh')
 }
 
 // Copies the master profile directory into the box's dsh home when it exists.
@@ -101,7 +102,7 @@ async function seedWorkspace(box, workdir) {
  * defaulting to ~/.dsh — and is none of the caller's business.
  */
 export async function seedDshHome(box) {
-  const {workdir} = box
+  const {workdir} = box.agent
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   await seedProfiles(box, master)
   await seedWorkspace(box, workdir)

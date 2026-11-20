@@ -49,7 +49,7 @@ async function writeMaster(master, {credentials} = {}) {
   }
 }
 
-// Resolves the test box through the real resolver so `apiProxy` are on the box facts, as they are in `up`.
+// Resolves the test box through the real resolver so `api_proxy` are on the box facts, as they are in `up`.
 async function resolveTestBox(path) {
   return await resolveBox({path})
 }
@@ -86,7 +86,10 @@ describe('extractToken', () => {
 })
 
 describe('waitForToken', () => {
-  const boxStub = {composeFile: '/repo/docker/compose.yml', project: 'slopbox_box-00000000', service: 'agent'}
+  const boxStub = {
+    host: {compose_file: '/repo/docker/compose.yml', project: 'slopbox_box-00000000'},
+    agent: {service: 'agent'}
+  }
 
   it('returns the token as soon as it appears in the logs', async () => {
     let calls = 0
@@ -119,7 +122,7 @@ describe('waitForToken', () => {
 
 describe('boxDshHome', () => {
   it('lives under .slopbox/.dsh', () => {
-    expect(boxDshHome({configDir: '/data/my-box/.slopbox'})).toBe('/data/my-box/.slopbox/.dsh')
+    expect(boxDshHome({host: {config_dir: '/data/my-box/.slopbox'}})).toBe('/data/my-box/.slopbox/.dsh')
   })
 })
 
@@ -134,7 +137,7 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
+      await seedDshHome({host: {config_dir: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       // The master profile is copied into the box's dsh home verbatim (no provider rewrite).
       const agentPatch = parse(
@@ -158,7 +161,7 @@ describe('seedDshHome', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
+      await seedDshHome({host: {config_dir: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
@@ -179,7 +182,7 @@ describe('seedDshHome', () => {
       const existing = '{"keep": true}\n'
       await writeFile(join(dir, 'workspace.json'), existing)
 
-      await seedDshHome({configDir: join(box, '.slopbox'), workdir: '/my-box'})
+      await seedDshHome({host: {config_dir: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       expect(await readFile(join(dir, 'workspace.json'), 'utf8')).toBe(existing)
     } finally {
@@ -283,8 +286,8 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
 
       // api_proxy pairs by key to the secrets: entry; real key resolved from the host half.
-      expect(resolved.apiProxy).toHaveLength(1)
-      const service = resolved.apiProxy[0]
+      expect(resolved.config.api_proxy).toHaveLength(1)
+      const service = resolved.config.api_proxy[0]
       expect(service.key).toBe('real-deepinfra-key')
       expect(service.hostname).toBe('api.deepinfra.com')
       expect(service.apiKeyEnv).toBe('DEEPINFRA_API_KEY')
@@ -417,7 +420,7 @@ describe('seedAgentConfig (fresh install)', () => {
       })
 
       const resolved = await resolveTestBox(box)
-      expect(resolved.apiProxy).toHaveLength(0)
+      expect(resolved.config.api_proxy).toHaveLength(0)
 
       const seeded = await seedAgentConfig(resolved)
       const {manifest, fakes, services} = seeded

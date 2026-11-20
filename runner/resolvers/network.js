@@ -41,3 +41,32 @@ export function agentIp(box) {
   const [, prefix, lastByte] = match
   return `${prefix}.${parseInt(lastByte) + 3}`
 }
+
+/*
+ * Resolves the box's `config.yml` `network.egress:` switch into a normalized
+ * 'on' | 'off' value. This is a *network* policy (not a guard credential table),
+ * so it rides a plain env var to the guard rather than the sealed secret payload.
+ * See docs/network-egress.md.
+ *
+ * - 'off' -> the agent may reach only the guard and `guard.api_proxy` hosts.
+ * - 'on'  (default, including when the key is absent) -> today's behavior.
+ *
+ * Pure: takes the already-validated config object, returns 'on' | 'off'; 'off' is the only value that tightens the boundary, everything else is 'on'.
+ */
+export function resolveEgress(config) {
+  return config?.network?.egress === 'off' ? 'off' : 'on'
+}
+
+/*
+ * Assembles `box.network` — sandbox network facts: the derived `/29` subnet, the
+ * guard/agent static IPs, and the `egress` network policy (consolidated here from
+ * the former `egress.js`, now merged into `network.js`).
+ */
+export function resolveNetwork(host, config) {
+  return Object.freeze({
+    subnet: proxySubnet(host.path),
+    guard_ip: guardIp(host.path),
+    agent_ip: agentIp(host.path),
+    egress: resolveEgress(config)
+  })
+}

@@ -182,7 +182,7 @@ describe('ensureClone', () => {
       await git(['add', 'hello.txt'], dir)
       await git(['commit', '-m', 'init'], dir)
 
-      const clone = await ensureClone({mode: 'repo', path: dir, clonePath: clonePath(dir)})
+      const clone = await ensureClone({config: {mode: 'repo'}, host: {path: dir, clone_path: clonePath(dir)}})
 
       expect(clone).toBe(clonePath(dir))
       expect(existsSync(join(clone, '.git'))).toBe(true)
@@ -193,7 +193,7 @@ describe('ensureClone', () => {
       await git(['add', 'hello.txt'], clone)
       await git(['commit', '-m', 'wip'], clone)
 
-      expect(await ensureClone({mode: 'repo', path: dir, clonePath: clonePath(dir)})).toBe(clone)
+      expect(await ensureClone({config: {mode: 'repo'}, host: {path: dir, clone_path: clonePath(dir)}})).toBe(clone)
       expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi again\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -206,7 +206,7 @@ describe('ensureClone', () => {
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
 
-      const dest = await ensureClone({mode: 'dir', path: dir, clonePath: clonePath(dir)})
+      const dest = await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: clonePath(dir)}})
       expect(dest).toBe(clonePath(dir))
       expect(existsSync(join(dest, '.git'))).toBe(false) // no git in dir mode
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v1\n')
@@ -214,7 +214,7 @@ describe('ensureClone', () => {
       // A second sync replaces the copy entirely with the current source.
       await writeFile(join(dir, 'doc.txt'), 'v2\n')
       await writeFile(join(dir, 'extra.txt'), 'new\n')
-      await ensureClone({mode: 'dir', path: dir, clonePath: clonePath(dir)})
+      await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: clonePath(dir)}})
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v2\n')
       expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('new\n')
     } finally {
@@ -232,7 +232,7 @@ describe('ensureClone', () => {
       await mkdir(join(dest, '..'), {recursive: true})
       await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')
 
-      const clone = await ensureClone({mode: 'dir', path: dir, clonePath: dest})
+      const clone = await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: dest}})
 
       expect(clone).toBe(dest)
       expect(existsSync(join(dir, '.slopbox'))).toBe(true) // the source symlink stays

@@ -83,7 +83,7 @@ export function volumesFile(box) {
   return join(stateDir(box), VOLUMES_FILE)
 }
 
-// The host path mounted at the agent's workdir. Repo mode mounts the clone; dir mode mounts the synced (read-only) clone. This is the *only* place the mode→mount decision lives, so `box.mount` and the compose bind source can both derive from it without drifting.
+// The host path mounted at the agent's workdir. Repo mode mounts the clone; dir mode mounts the synced (read-only) clone. This is the *only* place the mode→mount decision lives, so `box.host.mount` and the compose bind source can both derive from it without drifting.
 export function mountPath(box, mode) {
   return clonePath(box)
 }

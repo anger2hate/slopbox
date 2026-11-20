@@ -22,7 +22,7 @@ export async function up({path = '.', logs = false} = {}) {
   fs.writeFileSync('./.slopbox/box.json', JSON.stringify(box, null, 2))
 
   // Runner configuration.
-  await config.ensureConfig(box.configPath, {mode: box.mode})
+  await config.ensureConfig(box.host.config_path, {mode: box.config.mode})
 
   // Repo clone.
   await clone.ensureClone(box)
@@ -51,31 +51,31 @@ export async function up({path = '.', logs = false} = {}) {
   // Env for the docker compose up call.
   const env = {
     ...process.env,
-    SLOPBOX_PATH: box.path,
-    SLOPBOX_STATE_DIR: box.stateDir,
-    SLOPBOX_MODE: box.mode,
-    SLOPBOX_WORKDIR: box.workdir,
-    SLOPBOX_SUBNET: box.subnet,
-    SLOPBOX_GUARD_IP: box.guardIp,
-    SLOPBOX_AGENT_IP: box.agentIp,
-    SLOPBOX_UI_PORT: String(box.uiHostPort),
-    SLOPBOX_EGRESS: box.egress,
+    SLOPBOX_PATH: box.host.path,
+    SLOPBOX_STATE_DIR: box.host.state_dir,
+    SLOPBOX_MODE: box.config.mode,
+    SLOPBOX_WORKDIR: box.agent.workdir,
+    SLOPBOX_SUBNET: box.network.subnet,
+    SLOPBOX_GUARD_IP: box.network.guard_ip,
+    SLOPBOX_AGENT_IP: box.network.agent_ip,
+    SLOPBOX_UI_PORT: String(box.ui_relay.host_port),
+    SLOPBOX_EGRESS: box.network.egress,
     SLOPBOX_SECRETS_KEY: secretsKey,
     SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
   }
 
   // Docker options
   const opts = {
-    files: [box.composeFile, box.composeVolumesFile],
+    files: [box.host.compose_file, box.host.compose_volumes_file],
     env,
-    project: box.project
+    project: box.host.project
   }
 
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
 
   // The UI port is published on loopback at the deterministic project-hash port (compose.yml's `127.0.0.1:${SLOPBOX_UI_PORT}` + resolvers/network.js).
-  const host = `127.0.0.1:${box.uiHostPort}`
+  const host = `127.0.0.1:${box.ui_relay.host_port}`
 
   // DSH prints its URL line some time after boot — up to 90s on a cold start.
   out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
@@ -88,13 +88,13 @@ export async function up({path = '.', logs = false} = {}) {
 
   if (!logs) return
 
-  const {code, signal} = await docker.followLogs({...opts, service: box.service})
+  const {code, signal} = await docker.followLogs({...opts, service: box.agent.service})
   if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
   process.exitCode = code ?? 1
 }
 
 function outPreBuildInfo(box) {
-  const underProxy = box.apiProxy ?? []
+  const underProxy = box.config.api_proxy ?? []
   if (underProxy.length === 0) {
     out('  ! no `guard.api_proxy:` found in .slopbox/config.yml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
@@ -112,18 +112,18 @@ function outPreBuildInfo(box) {
     out('  !   and that the name slots into the credential file. A relative path no longer resolves against $HOME.')
   }
 
-  out(`starting agent on ${box.path}`)
-  out(`  → state at ${box.stateDir}`)
-  if (box.mode === 'repo') {
-    out(`  → repo mode — working on a clone at ${box.mount} (mounted at ${box.workdir})`)
+  out(`starting agent on ${box.host.path}`)
+  out(`  → state at ${box.host.state_dir}`)
+  if (box.config.mode === 'repo') {
+    out(`  → repo mode — working on a clone at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   } else {
-    out(`  → dir mode — read-only synced copy at ${box.mount} (mounted at ${box.workdir}); writable output at /workspace`)
+    out(`  → dir mode — read-only synced copy at ${box.host.mount} (mounted at ${box.agent.workdir}); writable output at /workspace`)
   }
 }
 
 // Full compose `-f base -f override -p <project>` prefix, so hints work when pasted from any directory.
 function composePrefix(box) {
-  return `docker compose -f ${box.composeFile} -f ${box.composeVolumesFile} -p ${box.project}`
+  return `docker compose -f ${box.host.compose_file} -f ${box.host.compose_volumes_file} -p ${box.host.project}`
 }
 
 // Print the agent UI URL and hints for tailing/stopping the stack.
@@ -134,10 +134,10 @@ function outUrlSection(host, token, box) {
   } else {
     out(`  agent UI : http://${host}/?token=<not printed yet>`)
     out('              no dsh web: line found — dsh may still be booting.')
-    out(`              check: ${compose} logs ${box.service}`)
+    out(`              check: ${compose} logs ${box.agent.service}`)
     out('              or simply re-run this command once it\'s up (it\'s quick).')
   }
   out()
-  out(`  logs     : ${compose} logs -f ${box.service}   (Ctrl-C keeps it running)`)
+  out(`  logs     : ${compose} logs -f ${box.agent.service}   (Ctrl-C keeps it running)`)
   out(`  down     : ${compose} down`)
 }

@@ -7,7 +7,7 @@ import {readYaml, writeYaml} from '#runner/util/yaml.js'
  * resolver concern and lives in runners/resolvers/config.js — this module only reads and
  * writes the file, never interprets it.
  *
- * Callers pass the config file's full path (already computed as a box fact: `box.configPath`
+ * Callers pass the config file's full path (already computed as a box fact: `box.host.config_path`
  * from an action, or `configPath(box)` from a resolver), so this surface knows nothing about
  * where the box's state lives on disk — that knowledge belongs to the box-facts object.
  */

@@ -34,12 +34,12 @@ const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
 
 // The generated manifest path: <box>/.slopbox/agent.config.yml.
 export function agentConfigPath(box) {
-  return join(box.configDir, AGENT_CONFIG_FILE)
+  return join(box.host.config_dir, AGENT_CONFIG_FILE)
 }
 
 // The generated fakes-document path: <box>/.slopbox/fakes (mounted read-only at /slopbox-fakes).
 export function agentFakesPath(box) {
-  return join(box.configDir, FAKES_FILE)
+  return join(box.host.config_dir, FAKES_FILE)
 }
 
 // The shared master dsh home the profile tree copies from (same source seedDshHome uses).
@@ -194,7 +194,7 @@ export function reconcileServices(apiProxy, refs) {
 export async function writeAgentFakes(box, byName) {
   const doc = {}
   for (const [name, value] of byName) doc[name] = value
-  await mkdir(box.configDir, {recursive: true, mode: 0o700})
+  await mkdir(box.host.config_dir, {recursive: true, mode: 0o700})
   await writeFile(agentFakesPath(box), JSON.stringify(doc, null, 2) + '\n', {mode: 0o644})
 }
 
@@ -278,7 +278,7 @@ export async function writeAgentConfig(box, services) {
     }
   }
   const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
-  await mkdir(box.configDir, {recursive: true, mode: 0o700})
+  await mkdir(box.host.config_dir, {recursive: true, mode: 0o700})
   await writeFile(agentConfigPath(box), JSON.stringify(manifest, null, 2) + '\n', {mode: 0o644})
   return manifest
 }
@@ -296,7 +296,7 @@ export async function writeAgentConfig(box, services) {
  */
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()
-  const services = reconcileServices(box.apiProxy ?? [], refs)
+  const services = reconcileServices(box.config.api_proxy ?? [], refs)
   const byName = generateAgentFakes(services)
   const fakes = await placeAgentFakes(box, byName, services)
   const manifest = await writeAgentConfig(box, services)

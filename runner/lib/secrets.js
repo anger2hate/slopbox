@@ -42,9 +42,9 @@ export async function readMasterCredentials(master) {
   }
 }
 
-// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh). `box` is the resolved box-facts object; the config dir is read off `box.configDir`.
+// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh). `box` is the resolved box-facts object; the config dir is read off `box.host.config_dir`.
 export async function writeSecretsKey(box, key) {
-  const dir = box.configDir
+  const dir = box.host.config_dir
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true})
   await writeFile(file, `${key}\n`, {mode: 0o600})
@@ -56,7 +56,7 @@ export async function sealBoxSecrets(box, seeded) {
   const masterCreds = await readMasterCredentials(master)
 
   const fakes = seeded?.fakes
-  const services = seeded?.services ?? box.apiProxy ?? []
+  const services = seeded?.services ?? box.config.api_proxy ?? []
 
   // Bind each service's proxy_secret to its generated fake (or a manual literal), and resolve the real key for auto-derived entries from the master store (host half). A service whose key still does not resolve ships null and gets no swap (warn-not-fail).
   const apiProxy = services.map((s) => {

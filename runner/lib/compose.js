@@ -16,14 +16,14 @@ import {writeYaml} from '#runner/util/yaml.js'
 
 // The agent's six bind mounts, as `src:target[:ro]` strings in compose short-syntax order.
 export function agentVolumes(box) {
-  const ro = box.mode === 'dir' ? ':ro' : ''
+  const ro = box.config.mode === 'dir' ? ':ro' : ''
   return [
-    `${box.stateDir}/.dsh:/root/.dsh`,
-    `${box.stateDir}/ca/ca.crt:/slopbox-ca.crt:ro`,
-    `${box.mount}:${box.workdir}${ro}`,
-    `${box.workspacePath}:/workspace`,
-    `${box.stateDir}/fakes:/slopbox-fakes:ro`,
-    `${box.stateDir}/agent.config.yml:/slopbox-agent-config.yml:ro`
+    `${box.host.state_dir}/.dsh:/root/.dsh`,
+    `${box.host.state_dir}/ca/ca.crt:/slopbox-ca.crt:ro`,
+    `${box.host.mount}:${box.agent.workdir}${ro}`,
+    `${box.host.workspace_path}:/workspace`,
+    `${box.host.state_dir}/fakes:/slopbox-fakes:ro`,
+    `${box.host.state_dir}/agent.config.yml:/slopbox-agent-config.yml:ro`
   ]
 }
 
@@ -34,7 +34,7 @@ export function volumesOverride(box) {
 
 /* Writes the generated override next to the box's other durable state (removed by `clear`).
  * `up` calls this after the state dir + clone/workspace are provisioned, so every source
- * path exists and `box.composeVolumesFile`'s parent is present. */
+ * path exists and `box.host.compose_volumes_file`'s parent is present. */
 export async function writeVolumesOverride(box) {
-  await writeYaml(box.composeVolumesFile, volumesOverride(box))
+  await writeYaml(box.host.compose_volumes_file, volumesOverride(box))
 }

@@ -14,25 +14,25 @@ export async function clear(scope, {path = '.'} = {}) {
   }
 
   const box = await resolveBox({path})
-  const opts = {files: [box.composeFile, box.composeVolumesFile], project: box.project}
+  const opts = {files: [box.host.compose_file, box.host.compose_volumes_file], project: box.host.project}
 
   if (scope === undefined || scope === 'docker') {
-    if (box.isRunning) {
-      out(`stopping agent on ${box.path}`)
+    if (box.runtime.running) {
+      out(`stopping agent on ${box.host.path}`)
       await docker.down(opts)
       out('agent stopped')
     } else if (scope === 'docker') {
-      out(`no agent running on ${box.path}`)
+      out(`no agent running on ${box.host.path}`)
     }
   }
 
   if (scope === undefined) {
-    out(`removing slopbox state at ${box.stateDir}`)
-    await rm(box.stateDir, {recursive: true, force: true})
+    out(`removing slopbox state at ${box.host.state_dir}`)
+    await rm(box.host.state_dir, {recursive: true, force: true})
     // Also drop the project-local symlink view if it is a symlink (a pre-migration real directory is left for the user to clean up by hand).
-    await rm(`${box.path}/.slopbox`, {recursive: false, force: true})
+    await rm(`${box.host.path}/.slopbox`, {recursive: false, force: true})
   } else if (scope === 'clone') {
-    out(`removing agent clone at ${box.clonePath}`)
-    await rm(box.clonePath, {recursive: true, force: true})
+    out(`removing agent clone at ${box.host.clone_path}`)
+    await rm(box.host.clone_path, {recursive: true, force: true})
   }
 }

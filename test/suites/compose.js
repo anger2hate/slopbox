@@ -3,11 +3,14 @@ import {describe, expect, it} from 'vitest'
 import {agentVolumes, volumesOverride} from '#runner/lib/compose.js'
 
 const dirBox = {
-  mode: 'dir',
-  stateDir: '/store/projects/data-abc12345',
-  mount: '/store/projects/data-abc12345/clone',
-  workdir: '/data',
-  workspacePath: '/store/projects/data-abc12345/workspace'
+  config: {mode: 'dir'},
+  host: {
+    state_dir: '/store/projects/data-abc12345',
+    mount: '/store/projects/data-abc12345/clone',
+    workspace_path: '/store/projects/data-abc12345/workspace',
+    compose_volumes_file: '/store/projects/data-abc12345/compose.volumes.yml'
+  },
+  agent: {workdir: '/data'}
 }
 
 describe('agentVolumes', () => {
@@ -23,7 +26,7 @@ describe('agentVolumes', () => {
   })
 
   it('drops the :ro suffix in repo mode (the clone is writable)', () => {
-    const repoBox = {...dirBox, mode: 'repo'}
+    const repoBox = {...dirBox, config: {mode: 'repo'}}
     expect(agentVolumes(repoBox)[2]).toBe('/store/projects/data-abc12345/clone:/data')
   })
 })

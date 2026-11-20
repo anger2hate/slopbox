@@ -11,7 +11,7 @@ import {copyTree} from '#runner/util/fs.js'
  * (mode.js, ca.js, resolvers/guard.js), not in actions — actions are the entrypoints from
  * bin, not helper functions.
  *
- * Both modes land under `box.clonePath` (repo mode: a `git clone`; dir mode: a one-way
+ * Both modes land under `box.host.clone_path` (repo mode: a `git clone`; dir mode: a one-way
  * synced copy). The *source* and *contract* differ by mode:
  *
  *   - repo mode — a `git clone` of the repository. The agent edits in place; you review and
@@ -21,9 +21,9 @@ import {copyTree} from '#runner/util/fs.js'
  *     back into your originals.
  */
 
-// The clone lives at box.clonePath; `box` is the box-facts object carrying its source `box.path` and destination `box.clonePath`.
+// The clone lives at box.host.clone_path; `box` is the box-facts object carrying its source `box.host.path` and destination `box.host.clone_path`.
 function cloneTarget(box) {
-  return {src: box.path, dest: box.clonePath}
+  return {src: box.host.path, dest: box.host.clone_path}
 }
 
 // Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
@@ -50,10 +50,10 @@ async function ensureDirSync(box) {
 
 // Ensures the agent's clone exists for whichever mode and returns its path; repo persists across restart, dir regenerates each `up`.
 export async function ensureClone(box) {
-  if (box.mode === 'dir') {
+  if (box.config.mode === 'dir') {
     return await ensureDirSync(box)
   }
-  if (box.mode === 'repo') {
+  if (box.config.mode === 'repo') {
     return await ensureRepoClone(box)
   }
   return undefined

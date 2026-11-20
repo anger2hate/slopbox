@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {resolveEgress} from '#runner/resolvers/egress.js'
+import {resolveEgress} from '#runner/resolvers/network.js'
 
 describe('resolveEgress', () => {
   it('defaults to "on" when config has no network.egress', () => {

@@ -65,6 +65,17 @@ async function resolveService(name, raw, secret, boxPath) {
   }
 }
 
+/*
+ * `box.guard` — guard-container facts: paths/values *inside* the guard container.
+ * Today this is an empty namespace (the only guard-owned facts are the resolved
+ * `api_proxy` table, which stays under `box.config`), kept as documentation of intent
+ * so the path ownership rule has a third, symmetrical home for future guard-container
+ * paths/ports.
+ */
+export function resolveGuard() {
+  return Object.freeze({})
+}
+
 /* Reads config.yml's `guard.api_proxy:` table from the box and resolves each entry to
    {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
    entry by key. Returns [] when config.yml or `guard.api_proxy:` is absent. */

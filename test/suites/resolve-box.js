@@ -51,16 +51,49 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      expect(box.path).toBe(dir)
-      expect(box.name).toBe(dir.split('/').pop())
-      expect(box.workdir).toBe(`/${box.name}`)
-      expect(box.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
-      expect(box.mode).toBe('dir')
-      expect(box.mount).toBe(clonePath(dir))
+      expect(box.host.path).toBe(dir)
+      expect(box.host.name).toBe(dir.split('/').pop())
+      expect(box.agent.workdir).toBe(`/${box.host.name}`)
+      expect(box.host.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
+      expect(box.config.mode).toBe('dir')
+      expect(box.host.mount).toBe(clonePath(dir))
       // Resolution is read-only — no config.yml materializes (that is `up`'s job).
-      expect(box.configExists).toBe(false)
-      expect(box.config).toBeNull()
+      expect(box.state.config_exists).toBe(false)
+      expect(box.config.config).toBeNull()
       expect(existsSync(configPath(dir))).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('exposes the namespaced box shape with each sub-object frozen', async () => {
+    const dir = await tempDir()
+
+    try {
+      const box = await resolveBox({path: dir})
+
+      // Top-level segmentation mirrors the resolver files (host/agent/guard/network/ui_relay/state/config/runtime).
+      expect(Object.keys(box)).toEqual(
+        ['host', 'agent', 'guard', 'network', 'ui_relay', 'state', 'config', 'runtime']
+      )
+      expect(Object.isFrozen(box)).toBe(true)
+      for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'state', 'config', 'runtime']) {
+        expect(Object.isFrozen(box[ns])).toBe(true)
+      }
+
+      // Static identity + constants land in their namespaces (snake_case).
+      expect(box.host.path).toBe(dir)
+      expect(box.host.name).toBe(dir.split('/').pop())
+      expect(box.agent.service).toBe('agent')
+      expect(box.agent.port).toBe(3080)
+      expect(box.ui_relay.publish_service).toBe('guard')
+      expect(box.ui_relay.host_ip).toBe('127.0.0.1')
+      expect(box.network.subnet).toMatch(/^10\./)
+      expect(box.network.egress).toBe('on')
+      expect(box.runtime.running).toBe(false)
+      expect(box.runtime.host).toBeNull()
+      expect(box.config.config).toBeNull()
+      expect(box.state.repo_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -76,10 +109,10 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      expect(box.mode).toBe('dir')
       expect(box.config.mode).toBe('dir')
-      expect(box.configExists).toBe(true)
-      expect(box.apiProxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
+      expect(box.config.config.mode).toBe('dir')
+      expect(box.state.config_exists).toBe(true)
+      expect(box.config.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -92,10 +125,10 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      expect(box.mode).toBe('repo')
-      expect(box.mount).toBe(clonePath(dir))
+      expect(box.config.mode).toBe('repo')
+      expect(box.host.mount).toBe(clonePath(dir))
       // The resolver only REPORTS the clone fact; it never clones (up does).
-      expect(box.repoExists).toBe(false)
+      expect(box.state.repo_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -129,7 +162,7 @@ describe('resolveBox', () => {
 
     try {
       const box = await resolveBox({path: dir})
-      expect(box.egress).toBe('off')
+      expect(box.network.egress).toBe('off')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -141,7 +174,7 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      expect(box.mode).toBe('dir')
+      expect(box.config.mode).toBe('dir')
       expect(existsSync(configPath(dir))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
