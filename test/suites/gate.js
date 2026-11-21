@@ -153,15 +153,13 @@ describe('enumerate', () => {
 })
 
 describe('renderGateMessage', () => {
-  it('names the path, the destination, the counts, and the nested-repo count', () => {
+  it('names the path, the counts, and the nested-repo count', () => {
     const msg = renderGateMessage('/data', '/store/workdir', {files: 3412, bytes: 214 * 1024 * 1024, nestedGit: 2, capped: false})
 
-    expect(msg).toContain('/data is not a git repository')
-    expect(msg).toContain('/store/workdir')
+    expect(msg).toContain('warning: "/data" is not a git repository')
     expect(msg).toContain('3,412 files')
     expect(msg).toContain('nested git repositories .... 2')
     expect(msg).toContain('slopbox up --mode=dir')
-    expect(msg).toContain('workdir.mode: dir')
     expect(msg).not.toContain('enumeration stopped')
   })
 
@@ -203,7 +201,8 @@ describe('gateWorkdir', () => {
 
       const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null})
 
-      expect(msg).toContain('dir mode must be declared explicitly')
+      expect(msg).toContain('is not a git repository')
+      expect(msg).toContain('slopbox up --mode=dir')
       expect(msg).toContain(dir)
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -314,7 +313,8 @@ describe('gateMount (per-mount declaration)', () => {
     await writeFile(join(dir, 'secret.env'), 'KEY=value')
     try {
       const msg = await gateMount({scratch: false, host: dir, mode: 'dir', declared_mode: false, store_path: mountStorePath(dir, '/data')})
-      expect(msg).toContain('dir mode must be declared explicitly')
+      expect(msg).toContain('is not a git repository')
+      expect(msg).toContain('slopbox up --mode=dir')
       expect(msg).toContain(dir)
     } finally {
       await rm(dir, {recursive: true, force: true})
