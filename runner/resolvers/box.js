@@ -58,7 +58,7 @@ export async function resolveBox({path = '.'} = {}) {
     ui_relay: uiRelay,
     state,
     config: Object.freeze({
-      config,
+      raw: config,
       mode,
       api_proxy: apiProxy
     }),

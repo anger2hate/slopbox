@@ -59,7 +59,7 @@ describe('resolveBox', () => {
       expect(box.host.mount).toBe(clonePath(dir))
       // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
       expect(box.state.config_exists).toBe(false)
-      expect(box.config.config).toBeNull()
+      expect(box.config.raw).toBeNull()
       expect(existsSync(configPath(dir))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -92,7 +92,7 @@ describe('resolveBox', () => {
       expect(box.network.egress).toBe('on')
       expect(box.runtime.running).toBe(false)
       expect(box.runtime.host).toBeNull()
-      expect(box.config.config).toBeNull()
+      expect(box.config.raw).toBeNull()
       expect(box.state.repo_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -110,7 +110,7 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('dir')
-      expect(box.config.config.mode).toBe('dir')
+      expect(box.config.raw.mode).toBe('dir')
       expect(box.state.config_exists).toBe(true)
       expect(box.config.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {

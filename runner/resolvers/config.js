@@ -17,8 +17,9 @@ export async function readValidatedConfig(box) {
 }
 
 /*
- * Assembles `box.config` — the validated config object and facts derived *from* it
- * (the config data, not path or state facts). `configExists` is surfaced here so the
+ * Assembles `box.config` — the validated config object (surfaced as `box.config.raw`)
+ * and facts derived *from* it (the config data, not path or state facts). `configExists`
+ * is surfaced here so the
  * orchestrator can pass it to the `state` resolver without the two crossing concerns.
  */
 export async function resolveConfig(base) {
