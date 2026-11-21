@@ -13,7 +13,7 @@ export function resolveState(host, {configExists}) {
   return Object.freeze({
     config_exists: configExists,
     // Whether the workdir has been materialized (a host path on disk).
-    repo_exists: existsSync(host.workdir_path),
+    workdir_exists: existsSync(host.workdir_path),
     // The runner-managed declared mode ('dir' | 'repo') recorded by a `--mode` flag, or null. Null does not mean undeclared — config.yaml's `workdir.mode` is a separate declaration channel.
     declared_mode: readDeclaredMode(host.state_dir)
   })

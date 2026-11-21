@@ -192,7 +192,7 @@ describe('ensureWorkdir', () => {
       await git(['add', 'hello.txt'], dir)
       await git(['commit', '-m', 'init'], dir)
 
-      const workdir = await ensureWorkdir({config: {mode: 'repo'}, host: {path: dir, workdir_path: workdirPath(dir)}})
+      const workdir = await ensureWorkdir({config: {mode: 'repo', read_only: false}, host: {path: dir, workdir_path: workdirPath(dir)}})
 
       expect(workdir).toBe(workdirPath(dir))
       expect(existsSync(join(workdir, '.git'))).toBe(true)
@@ -203,7 +203,7 @@ describe('ensureWorkdir', () => {
       await git(['add', 'hello.txt'], workdir)
       await git(['commit', '-m', 'wip'], workdir)
 
-      expect(await ensureWorkdir({config: {mode: 'repo'}, host: {path: dir, workdir_path: workdirPath(dir)}})).toBe(workdir)
+      expect(await ensureWorkdir({config: {mode: 'repo', read_only: false}, host: {path: dir, workdir_path: workdirPath(dir)}})).toBe(workdir)
       expect(await readFile(join(workdir, 'hello.txt'), 'utf8')).toBe('hi again\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -216,7 +216,7 @@ describe('ensureWorkdir', () => {
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
 
-      const dest = await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: workdirPath(dir)}})
+      const dest = await ensureWorkdir({config: {mode: 'dir', read_only: true}, host: {path: dir, workdir_path: workdirPath(dir)}})
       expect(dest).toBe(workdirPath(dir))
       expect(existsSync(join(dest, '.git'))).toBe(false) // no git in dir mode
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v1\n')
@@ -224,9 +224,30 @@ describe('ensureWorkdir', () => {
       // A second sync replaces the copy entirely with the current source.
       await writeFile(join(dir, 'doc.txt'), 'v2\n')
       await writeFile(join(dir, 'extra.txt'), 'new\n')
-      await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: workdirPath(dir)}})
+      await ensureWorkdir({config: {mode: 'dir', read_only: true}, host: {path: dir, workdir_path: workdirPath(dir)}})
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v2\n')
       expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('new\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('persists a writable dir-mode workdir (read_only: false) instead of regenerating it', async () => {
+    const dir = await tempDir()
+
+    try {
+      await writeFile(join(dir, 'doc.txt'), 'v1\n')
+      const box = {config: {mode: 'dir', read_only: false, raw: {workdir: {read_only: false}}}, host: {path: dir, workdir_path: workdirPath(dir)}}
+
+      const dest = await ensureWorkdir(box)
+      expect(dest).toBe(workdirPath(dir))
+      expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v1\n')
+
+      // The agent edits the writable workdir; a later `up` must NOT delete+recopy it.
+      await writeFile(join(dest, 'doc.txt'), 'agent edit\n')
+      await writeFile(join(dir, 'doc.txt'), 'source v2\n')
+      await ensureWorkdir(box)
+      expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('agent edit\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -242,7 +263,7 @@ describe('ensureWorkdir', () => {
       await mkdir(join(dest, '..'), {recursive: true})
       await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')
 
-      const workdir = await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: dest}})
+      const workdir = await ensureWorkdir({config: {mode: 'dir', read_only: true}, host: {path: dir, workdir_path: dest}})
 
       expect(workdir).toBe(dest)
       expect(existsSync(join(dir, '.slopbox'))).toBe(true) // the source symlink stays

@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest'
 import {agentVolumes, volumesOverride} from '#runner/lib/compose.js'
 
 const dirBox = {
-  config: {mode: 'dir'},
+  config: {mode: 'dir', read_only: true, raw: null},
   host: {
     state_dir: '/store/projects/data-abc12345',
     mount: '/store/projects/data-abc12345/workdir',
@@ -25,8 +25,18 @@ describe('agentVolumes', () => {
   })
 
   it('drops the :ro suffix in repo mode (the workdir is writable)', () => {
-    const repoBox = {...dirBox, config: {mode: 'repo'}}
+    const repoBox = {...dirBox, config: {mode: 'repo', read_only: false, raw: null}}
     expect(agentVolumes(repoBox)[2]).toBe('/store/projects/data-abc12345/workdir:/data')
+  })
+
+  it('honors workdir.read_only: false in dir mode (writable workdir, no :ro)', () => {
+    const writableDirBox = {...dirBox, config: {mode: 'dir', read_only: false, raw: {workdir: {read_only: false}}}}
+    expect(agentVolumes(writableDirBox)[2]).toBe('/store/projects/data-abc12345/workdir:/data')
+  })
+
+  it('honors workdir.read_only: true in repo mode (read-only workdir, :ro)', () => {
+    const readOnlyRepoBox = {...dirBox, config: {mode: 'repo', read_only: true, raw: {workdir: {read_only: true}}}}
+    expect(agentVolumes(readOnlyRepoBox)[2]).toBe('/store/projects/data-abc12345/workdir:/data:ro')
   })
 })
 

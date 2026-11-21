@@ -140,9 +140,11 @@ function outPreBuildInfo(box) {
   out(`starting agent on ${box.host.path}`)
   out(`  → state at ${box.host.state_dir}`)
   if (box.config.mode === 'repo') {
-    out(`  → repo mode — working on a clone at ${box.host.mount} (mounted at ${box.agent.workdir})`)
+    const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
+    out(`  → repo mode — ${readonly} at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   } else {
-    out(`  → dir mode — read-only synced copy at ${box.host.mount} (mounted at ${box.agent.workdir})`)
+    const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
+    out(`  → dir mode — ${copy} at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   }
 }
 

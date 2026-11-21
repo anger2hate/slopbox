@@ -40,9 +40,15 @@ async function ensureRepoWorkdir(box) {
   return dest
 }
 
-// One-way dir-mode sync: replace `workdir/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
+// One-way dir-mode sync. Read-only (the default) replaces `workdir/` with a fresh plain copy of the source directory each `up` (delete + recopy). Writable (`workdir.read_only: false`) makes it a persistent, divergent copy whose edits survive `up`, so it is only created when missing and never clobbered. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
 async function ensureDirSync(box) {
   const {src, dest} = workdirTarget(box)
+  if (!box.config.read_only) {
+    if (!existsSync(dest)) {
+      await copyTree(src, dest, {ignore: (entry) => entry === '.slopbox'})
+    }
+    return dest
+  }
   await rm(dest, {recursive: true, force: true})
   await copyTree(src, dest, {ignore: (entry) => entry === '.slopbox'})
   return dest

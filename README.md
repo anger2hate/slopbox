@@ -121,7 +121,7 @@ slopbox up --path /data --mode=dir
   → dir mode — read-only synced copy at ~/.slopbox/projects/<name>/workdir (mounted at /data)
 
 slopbox up --path ~/repo
-  → repo mode — working on a clone at ~/.slopbox/projects/<name>/workdir
+  → repo mode — writable clone at ~/.slopbox/projects/<name>/workdir
 ```
 
 ---
@@ -242,6 +242,7 @@ mounts:                   # optional — additional paths exposed to the agent
   - host: ~/data          #   host path (~ expanded); omit for a scratch mount
     agent: /data          #   container path within the agent (absolute; required)
                           #   mode & read_only default like the workdir's
+                          # a scratch mount (no host) sets `agent` only — mode/read_only are a validation error
 
 # Declare upstream LLM services whose real credentials the guard swaps in
 # transparently (the agent holds `proxy_secret`; the guard replaces it with the

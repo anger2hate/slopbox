@@ -20,6 +20,17 @@ export async function readValidatedConfig(box) {
     throw new TypeError('top-level "mount" removed — use "workdir.mode" and "mounts" instead')
   }
 
+  // A scratch mount (no `host`) sets `agent` only — `mode`/`read_only` are meaningless and a validation error (the JSON schema can't express this conditional, so it lives here next to the migration errors).
+  for (const mount of Array.isArray(config.mounts) ? config.mounts : []) {
+    if (mount.host !== undefined) continue
+    const invalid = ['mode', 'read_only'].filter((key) => key in mount)
+    if (invalid.length > 0) {
+      throw new TypeError(
+        `scratch mount sets agent only — remove ${invalid.map((key) => `"${key}"`).join(', ')}`
+      )
+    }
+  }
+
   check('config-file', config, {message: 'invalid .slopbox/config.yaml'})
   return config
 }

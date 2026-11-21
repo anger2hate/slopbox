@@ -16,7 +16,7 @@ import {writeYaml} from '#runner/util/yaml.js'
 
 // The agent's five bind mounts, as `src:target[:ro]` strings in compose short-syntax order. (The old `/workspace` scratch mount is gone — the workdir is the single mount until the extra-mount pipeline lands.)
 export function agentVolumes(box) {
-  const ro = box.config.mode === 'dir' ? ':ro' : ''
+  const ro = box.config.read_only ? ':ro' : ''
   return [
     `${box.host.state_dir}/.dsh:/root/.dsh`,
     `${box.host.state_dir}/ca/ca.crt:/slopbox-ca.crt:ro`,

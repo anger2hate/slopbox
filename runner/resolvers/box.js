@@ -6,7 +6,7 @@
  * object).
  *
  * Mutation is deliberately absent here and belongs downstream in the verbs: `up`
- * provisions the workdir (when `state.repo_exists` is false) and writes a missing
+ * provisions the workdir (when `state.workdir_exists` is false) and writes a missing
  * config.yaml after it receives this object.
  *
  * The segmentation (docs/slo-18-box-refactor.md) mirrors the resolver filenames: each
@@ -60,6 +60,8 @@ export async function resolveBox({path = '.', mode} = {}) {
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,
+      // The workdir's effective read-only flag: `workdir.read_only` if declared, else the mode default (`repo → false`, `dir → true`). Derived here so compose (`:ro`) and provisioning (`workdir.js`) share one fact without a lib→lib edge.
+      read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir'),
       api_proxy: apiProxy
     }),
     runtime

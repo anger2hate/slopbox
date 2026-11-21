@@ -95,7 +95,7 @@ describe('resolveBox', () => {
       expect(box.runtime.running).toBe(false)
       expect(box.runtime.host).toBeNull()
       expect(box.config.raw).toBeNull()
-      expect(box.state.repo_exists).toBe(false)
+      expect(box.state.workdir_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -130,7 +130,7 @@ describe('resolveBox', () => {
       expect(box.config.mode).toBe('repo')
       expect(box.host.mount).toBe(workdirPath(dir))
       // The resolver only REPORTS the workdir fact; it never provisions it (up does).
-      expect(box.state.repo_exists).toBe(false)
+      expect(box.state.workdir_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -217,6 +217,7 @@ describe('resolveBox', () => {
 
       expect(box.config.mode).toBe('dir')
       expect(box.config.raw.workdir.read_only).toBe(true)
+      expect(box.config.read_only).toBe(true) // derived fact surfaced for compose + provisioning
       expect(box.config.raw.mounts).toEqual([{host: '~/data', agent: '/data'}])
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -230,6 +231,28 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
       expect(box.config.raw.mounts).toEqual([{agent: '/notes'}])
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a scratch mount that sets a mode', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mounts:\n  - agent: /notes\n    mode: dir\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('scratch mount sets agent only')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a scratch mount that sets read_only', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mounts:\n  - agent: /notes\n    read_only: false\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('scratch mount sets agent only')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -252,6 +275,34 @@ describe('resolveBox', () => {
 
     try {
       await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('derives config.read_only from workdir.read_only ?? mode default', async () => {
+    const dir = await tempDir()
+    await writeConfig(
+      dir,
+      'workdir:\n  mode: dir\n  read_only: false\n'
+    )
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.config.read_only).toBe(false) // explicit writable beats the dir default (true)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('defaults config.read_only from mode (dir → true)', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'workdir:\n  mode: dir\n')
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.config.mode).toBe('dir')
+      expect(box.config.read_only).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
