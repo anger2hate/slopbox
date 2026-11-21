@@ -1,6 +1,6 @@
-# SLO-19 — `workdir/` + `mounts:` (primary-mount rename, config schema, dir-mode gate)
+# `workdir/` + `mounts:` (primary-mount rename, config schema, dir-mode gate)
 
-Linear issue: **SLO-19 — The workdir and mounts** (number provisional; renumber if taken).
+The workdir and mounts** (number provisional; renumber if taken).
 
 This is a design/spec document, not the implementation. It defines the target
 naming, config schema, store layout, and the dir-mode declaration gate, so the
