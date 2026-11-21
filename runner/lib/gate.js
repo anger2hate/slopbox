@@ -90,22 +90,21 @@ export async function enumerate(root, {fileCap = FILE_CAP, byteCap = BYTE_CAP} =
 export function renderGateMessage(path, workdirPath, stats) {
   const files = stats.files.toLocaleString('en-US')
   const size = formatBytes(stats.bytes)
-  const capped = stats.capped ? ' (enumeration stopped at the cap — at least)' : ''
+  const capped = stats.capped ? ' (enumeration halted to due to size)' : ''
 
   return [
-    `slopbox: ${path} is not a git repository — dir mode must be declared explicitly.`,
+    `warning: "${path}" is not a git repository`, 
     '',
-    '  Unlike repo mode (which copies only committed files), dir mode copies the',
-    '  ENTIRE directory — including untracked files, .env files, keys, and other',
-    `  secrets — into ${workdirPath}, where the agent can read it. The copy is`,
-    '  read-only to the agent and re-synced on each up.',
+    'dir stats:',
     '',
-    `  what would be copied ....... ${files} files, ${size}${capped}`,
+    `  files to copy           .... ${files} files, ${size}${capped}`,
     `  nested git repositories .... ${stats.nestedGit} (their untracked files are included too)`,
     '',
-    '  to proceed:',
-    '    slopbox up --mode=dir        # declared once, remembered for this box',
-    '    # or durably: workdir.mode: dir in .slopbox/config.yaml'
+    'to proceed add `--mode=dir` flag on first `slopbox up`:',
+    '',
+    '    slopbox up --mode=dir    # mounts a readonly copy of the dir',
+    ''
+
   ].join('\n')
 }
 
