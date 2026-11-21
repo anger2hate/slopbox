@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {composeLs} from '#runner/wrappers/docker.js'
 import {projectDiskAndMemory} from '#runner/lib/usage.js'
-import {isBoxProject} from '#runner/resolvers/name.js'
+import {isBoxProject} from '#runner/resolvers/boxes.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
 import {list} from '#runner/actions/list.js'
 import {setOutput} from '#runner/util/logger.js'

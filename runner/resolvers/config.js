@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs'
 import types from '#runner/types/index.js'
 
 import {readConfig} from '#runner/lib/config.js'
-import {configPath} from '#runner/resolvers/layout.js'
+import {configPath} from '#runner/resolvers/host.js'
 import {resolveMode} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
 

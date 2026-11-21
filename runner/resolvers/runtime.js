@@ -4,7 +4,7 @@
  * This forked out of the old flat `isRunning`/`host` facts (docs/slo-18-box-refactor.md).
  */
 import {hostPort, isRunning} from '#runner/wrappers/docker.js'
-import {COMPOSE_FILE} from '#runner/resolvers/topology.js'
+import {COMPOSE_FILE} from '#runner/resolvers/host.js'
 
 export async function resolveRuntime(host, uiRelay, agent) {
   const opts = {

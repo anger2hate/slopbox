@@ -1,6 +1,6 @@
 import {resolveCredential} from '#runner/util/credentials.js'
 import {readConfig} from '#runner/lib/config.js'
-import {configPath} from '#runner/resolvers/layout.js'
+import {configPath} from '#runner/resolvers/host.js'
 
 /*
  * Resolves the box's `config.yml` `guard.api_proxy:` table into the normalized table the

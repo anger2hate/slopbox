@@ -3,11 +3,17 @@
  * and the agent's identity. Per the path ownership rule, `workdir` is an
  * agent-container path (not a host path, even though it derives from the box
  * basename), so it lives here rather than under `box.host`.
- *
- * A pure leaf: imports name.js/topology.js; never imports `box.js`.
  */
-import {containerWorkdir} from '#runner/resolvers/name.js'
-import {SERVICE, AGENT_PORT} from '#runner/resolvers/topology.js'
+import {basename} from 'node:path'
+
+// The agent service in docker/compose.yml, and the agent port it serves.
+export const SERVICE = 'agent'
+export const AGENT_PORT = 3080
+
+// The container WORKDIR: the box's directory name, rooted at /.
+export function containerWorkdir(box) {
+  return `/${basename(box) || 'slopbox'}`
+}
 
 export function resolveAgent(host) {
   return Object.freeze({

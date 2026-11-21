@@ -7,7 +7,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 import {status} from '#runner/actions/status.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
-import {configPath, clonePath} from '#runner/resolvers/layout.js'
+import {configPath, clonePath} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 

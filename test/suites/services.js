@@ -5,7 +5,7 @@ import {beforeEach, afterEach, describe, expect, it} from 'vitest'
 import {stringify} from 'yaml'
 
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
-import {configPath} from '#runner/resolvers/layout.js'
+import {configPath} from '#runner/resolvers/host.js'
 
 // Point the canonical store at a temp dir so config reads never touch the real $HOME.
 let store

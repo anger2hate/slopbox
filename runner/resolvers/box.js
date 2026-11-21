@@ -13,8 +13,10 @@
  * sub-object is resolved by a same-named resolver (`box.host` → `host.js`,
  * `box.network` → `network.js`, …) and this module only orchestrates them.
  */
-import {resolveBase} from '#runner/resolvers/base.js'
-import {resolveHost} from '#runner/resolvers/host.js'
+import {basename} from 'node:path'
+
+import {resolvePath, isDirectory} from '#runner/util/path.js'
+import {resolveHost, projectName} from '#runner/resolvers/host.js'
 import {resolveAgent} from '#runner/resolvers/agent.js'
 import {resolveState} from '#runner/resolvers/state.js'
 import {resolveUiRelay} from '#runner/resolvers/ui-relay.js'
@@ -22,6 +24,20 @@ import {resolveRuntime} from '#runner/resolvers/runtime.js'
 import {resolveNetwork} from '#runner/resolvers/network.js'
 import {resolveGuard} from '#runner/resolvers/guard.js'
 import {resolveConfig} from '#runner/resolvers/config.js'
+
+// The path-derived core every verb needs: an absolute, directory-guarded box path plus its compose project name and basename. Mode/clone/config/api_proxy are added below.
+function resolveBase({path = '.'} = {}) {
+  const absolute = resolvePath(path)
+  if (!isDirectory(absolute)) {
+    throw new Error(`slopbox: no directory at ${absolute}`)
+  }
+
+  return Object.freeze({
+    path: absolute,
+    name: basename(absolute) || 'slopbox',
+    project: projectName(absolute)
+  })
+}
 
 export async function resolveBox({path = '.'} = {}) {
   const base = resolveBase({path})

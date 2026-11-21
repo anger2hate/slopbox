@@ -12,7 +12,7 @@ import {seedAgentConfig} from '#runner/agent/credentials.js'
 import {sealBoxSecrets} from '#runner/lib/secrets.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
-import {configPath, stateDir} from '#runner/resolvers/layout.js'
+import {configPath, stateDir} from '#runner/resolvers/host.js'
 
 // Stub the runtime docker seam so resolveBox reports clean facts without touching the host.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

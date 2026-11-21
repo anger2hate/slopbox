@@ -9,8 +9,8 @@ import {
   detectMode,
   resolveMode
 } from '#runner/resolvers/mode.js'
-import {clonePath, mountPath, configPath} from '#runner/resolvers/layout.js'
-import {containerWorkdir, projectName} from '#runner/resolvers/name.js'
+import {projectName, clonePath, mountPath, configPath} from '#runner/resolvers/host.js'
+import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {ensureClone} from '#runner/lib/clone.js'
 import {setEnabled} from '#runner/util/logger.js'
 
