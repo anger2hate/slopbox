@@ -30,8 +30,8 @@ export async function readValidatedConfig(box) {
  * is surfaced here so the
  * orchestrator can pass it to the `state` resolver without the two crossing concerns.
  */
-export async function resolveConfig(base) {
-  const mode = await resolveMode(base.path)
+export async function resolveConfig(base, {mode: flag} = {}) {
+  const mode = await resolveMode(base.path, {flag})
   const configExists = existingConfigPath(configPath(base.path)) !== null
   const config = configExists ? await readValidatedConfig(base.path) : null
   const apiProxy = await resolveApiProxy(base.path)

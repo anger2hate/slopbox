@@ -9,14 +9,42 @@ import {sealBoxSecrets} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
-import {out} from '#runner/util/logger.js'
+import {gateWorkdir} from '#runner/lib/gate.js'
+import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
+import {isMode, writeDeclaredMode} from '#runner/util/mode.js'
+import {out, err} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
-export async function up({path = '.', logs = false} = {}) {
-  const box = await resolveBox({path})
+export async function up({path = '.', mode, logs = false} = {}) {
+  // Validate the flag up front; an unknown mode is a usage error, not a silent fall-through.
+  if (mode !== undefined && !isMode(mode)) {
+    throw new Error(`slopbox: unknown mode "${mode}" (expected "dir" or "repo")`)
+  }
+
+  const box = await resolveBox({path, mode})
+
+  // The dir-mode declaration gate: an undeclared non-repo path errors before anything exists.
+  const isRepo = detectMode(box.host.path) === 'repo'
+  const declared = await resolveDeclared(box.host.path, {flag: mode})
+  const gateMessage = await gateWorkdir({
+    path: box.host.path,
+    workdir: box.host.workdir_path,
+    isRepo,
+    declared
+  })
+  if (gateMessage !== null) {
+    err(gateMessage)
+    process.exitCode = 1
+    return
+  }
 
   // Host setup.
   await state.ensureSymlink(box)
+
+  // Remember a flag-declared mode so repeat ups are flag-free (config.yaml is the durable path).
+  if (mode !== undefined) {
+    await writeDeclaredMode(box.host.state_dir, mode)
+  }
 
   // Debugging.
   fs.writeFileSync('./.slopbox/box.json', JSON.stringify(box, null, 2))

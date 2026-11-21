@@ -53,12 +53,15 @@ the agent's reach.
 
 ## How it works: two modes
 
-The mode is chosen automatically from the path you give, and it can be pinned in
-`config.yaml` (see below).
+Repos are automatic; directories tell you exactly why they aren't. If the path has
+a `.git` **directly inside it**, `slopbox` gives the agent a repo-mode workdir (a
+clone) with no further ceremony. If it doesn't, dir mode must be **declared** first —
+`slopbox` refuses to copy a whole directory (untracked files, `.env` files, keys, and
+all) without being told, in so many words, that that's what you want.
 
 | | **dir mode** | **repo mode** |
 |---|---|---|
-| Trigger | path **is not** a git repository | path **is** a git repository (`.git` directly in it) |
+| Trigger | path **is not** a git repository, **and** you declare `--mode=dir` (or `workdir.mode: dir`) | path **is** a git repository (`.git` directly in it) |
 | What the agent sees | a read-only one-way synced copy of the directory, under `.slopbox/workdir` | a git clone of the repo, under `.slopbox/workdir` |
 | Writable | the workdir is read-only | the clone itself |
 | What's protected | everything outside the directory | your working copy, git history, branches, uncommitted work |
@@ -69,19 +72,52 @@ The mode is chosen automatically from the path you give, and it can be pinned in
 The mode is decided by **one thing only**: is there a `.git` **directly inside
 the path you pointed `slopbox` at?**
 
-- `slopbox up --path /data` → no `.git` → **dir mode**.
+- `slopbox up --path /data` → no `.git` → **the dir-mode gate** (see below).
 - `slopbox up --path ~/repo` → `.git` is right there → **repo mode**.
-- `slopbox up --path ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **dir mode**.
+- `slopbox up --path ~/repo/src` → `.git` is *one level up*, **not** in `src/` → **the dir-mode gate**.
 
 `slopbox` never walks up the tree to look for a repository. This is deliberate:
 the directory you name is the exact boundary of what gets exposed. If you want
 the whole repo, point at the repo root (`slopbox up --path ~/repo`).
 
+### The dir-mode gate
+
+Repo mode is an accidental allowlist — a `git clone` copies only committed bytes, so it
+is safe to auto-detect. Dir mode is an implicit allow-everything: the synced copy takes
+untracked files, `.env` files, keys, and the full working trees of nested repos. So
+`slopbox` never *assumes* dir mode; you must declare it. An undeclared dir-mode `up` is
+an error, and the error is the onboarding:
+
+```sh
+$ slopbox up --path /data
+
+slopbox: /data is not a git repository — dir mode must be declared explicitly.
+
+  Unlike repo mode (which copies only committed files), dir mode copies the
+  ENTIRE directory — including untracked files, .env files, keys, and other
+  secrets — into ~/.slopbox/projects/<name>/workdir, where the agent can read
+  it. The copy is read-only to the agent and re-synced on each up.
+
+  what would be copied ....... 3,412 files, 214MiB
+  nested git repositories .... 2 (their untracked files are included too)
+
+  to proceed:
+    slopbox up --mode=dir        # declared once, remembered for this box
+    # or durably: workdir.mode: dir in .slopbox/config.yaml
+```
+
+Nothing is created before the gate passes — it walks, prints what would be copied
+(file count, size, and any nested repositories), and exits non-zero, so scripts fail
+with instructions rather than a prompt. A `--mode=dir` declaration is remembered for
+the box, so repeat `up`s are flag-free; `workdir.mode: dir` in `config.yaml` is the
+durable, committed way. `slopbox clear` resets the remembered declaration, and the
+next `up` re-gates.
+
 Every session prints which mode was chosen and exactly what got mounted, so
 there is no ambiguity about what the agent can reach:
 
 ```
-slopbox up --path /data
+slopbox up --path /data --mode=dir
   → dir mode — read-only synced copy at ~/.slopbox/projects/<name>/workdir (mounted at /data)
 
 slopbox up --path ~/repo
@@ -106,7 +142,8 @@ slopbox list            # list all boxes on this machine
 ```
 
 ```sh
-slopbox up --path /data   # any verb: target a box outside the current directory
+slopbox up --path /data             # any verb: target a box outside the current directory
+slopbox up --path /data --mode=dir  # declare dir mode for a non-repo directory (the gate)
 ```
 
 `slopbox list` shows running boxes as a table (`NAME`, `STATUS`, `DISK`, and

@@ -31,11 +31,14 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
+    "dns2": "^3.1.1",
     "eslint": "^10.6.0",
     "eslint-plugin-boundaries": "^7.4.2",
     "eslint-plugin-n": "^18.2.1",
     "eslint-plugin-yml": "^3.9.0",
     "globals": "^17.13.0",
+    "http-proxy-middleware": "^4.2.2",
+    "node-forge": "^1.4.3",
     "vitest": "^5.0.5"
   }
 }

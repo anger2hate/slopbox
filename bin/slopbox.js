@@ -27,6 +27,7 @@ function buildProgram() {
     .command('up')
     .description('start the agent (resume if one already exists)')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .option('--mode <mode>', 'declare the workdir mode (dir | repo) for a non-repo directory')
     .option('--logs', 'follow the agent\'s output after the URL prints')
     .allowExcessArguments(false)
     .action(up)

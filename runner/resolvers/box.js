@@ -39,11 +39,11 @@ function resolveBase({path = '.'} = {}) {
   })
 }
 
-export async function resolveBox({path = '.'} = {}) {
+export async function resolveBox({path = '.', mode} = {}) {
   const base = resolveBase({path})
 
   const host = resolveHost(base)
-  const {mode, config, configExists, apiProxy} = await resolveConfig(base)
+  const {mode: resolvedMode, config, configExists, apiProxy} = await resolveConfig(base, {mode})
   const agent = resolveAgent(host)
   const network = resolveNetwork(host, config)
   const uiRelay = resolveUiRelay(host)
@@ -59,7 +59,7 @@ export async function resolveBox({path = '.'} = {}) {
     state,
     config: Object.freeze({
       raw: config,
-      mode,
+      mode: resolvedMode,
       api_proxy: apiProxy
     }),
     runtime
