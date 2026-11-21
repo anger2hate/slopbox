@@ -54,7 +54,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
 
   // Remember a flag-declared mode so repeat ups are flag-free (config.yaml is the durable path).
   if (mode !== undefined) {
-    await writeFlagMode(box.host.state_dir, mode)
+    await writeFlagMode(box.host.state_path, mode)
   }
 
   // Debugging — write the resolved box with credential material redacted.
@@ -92,7 +92,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.host.path,
-    SLOPBOX_STATE_DIR: box.host.state_dir,
+    SLOPBOX_STATE_DIR: box.host.state_path,
     SLOPBOX_MODE: box.config.mode,
     SLOPBOX_WORKDIR: box.agent.workdir,
     SLOPBOX_SUBNET: box.network.subnet,
@@ -166,7 +166,7 @@ function outPreBuildInfo(box) {
   }
 
   out(`starting agent on ${box.host.path}`)
-  out(`  → state at ${box.host.state_dir}`)
+  out(`  → state at ${box.host.state_path}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
     out(`  → repo mode — ${readonly} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)

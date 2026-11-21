@@ -42,9 +42,9 @@ export async function readMasterCredentials(master) {
   }
 }
 
-// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh). `box` is the resolved box-facts object; the state dir is read off `box.host.state_dir`.
+// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh). `box` is the resolved box-facts object; the state dir is read off `box.host.state_path`.
 export async function writeSecretsKey(box, key) {
-  const dir = box.host.state_dir
+  const dir = box.host.state_path
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true})
   await writeFile(file, `${key}\n`, {mode: 0o600})

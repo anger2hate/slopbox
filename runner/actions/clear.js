@@ -27,8 +27,8 @@ export async function clear(scope, {path = '.'} = {}) {
   }
 
   if (scope === undefined) {
-    out(`removing slopbox state at ${box.host.state_dir}`)
-    await rm(box.host.state_dir, {recursive: true, force: true})
+    out(`removing slopbox state at ${box.host.state_path}`)
+    await rm(box.host.state_path, {recursive: true, force: true})
     // Also drop the project-local symlink view if it is a symlink (a pre-migration real directory is left for the user to clean up by hand).
     await rm(`${box.host.path}/.slopbox`, {recursive: false, force: true})
   } else if (scope === 'workdir') {

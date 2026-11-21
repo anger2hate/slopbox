@@ -30,11 +30,11 @@ export function agentVolumes(box) {
   })
 
   const binds = [
-    `${box.host.state_dir}/.dsh:/root/.dsh`,
-    `${box.host.state_dir}/ca/ca.crt:/slopbox-ca.crt:ro`,
+    `${box.host.state_path}/.dsh:/root/.dsh`,
+    `${box.host.state_path}/ca/ca.crt:/slopbox-ca.crt:ro`,
     workdirBind,
-    `${box.host.state_dir}/fakes:/slopbox-fakes:ro`,
-    `${box.host.state_dir}/agent.config.yaml:/slopbox-agent-config.yaml:ro`,
+    `${box.host.state_path}/fakes:/slopbox-fakes:ro`,
+    `${box.host.state_path}/agent.config.yaml:/slopbox-agent-config.yaml:ro`,
     ...mountsBinds
   ]
 

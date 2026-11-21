@@ -43,9 +43,9 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
   }
 }
 
-// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the state dir is read off `box.host.state_dir`.
+// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the state dir is read off `box.host.state_path`.
 export function boxDshHome(box) {
-  return join(box.host.state_dir, '.dsh')
+  return join(box.host.state_path, '.dsh')
 }
 
 // Copies the master profile directory into the box's dsh home when it exists.

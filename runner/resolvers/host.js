@@ -3,7 +3,7 @@
  * on-disk identity. `host` is the namespace for machine/path facts per the path
  * ownership rule (docs/slo-18-box-refactor.md): every host-filesystem path lands
  * here, even the ones the agent/guard consume via mounts (`workdir_path`,
- * `state_dir`, `config_path`, the compose files).
+ * `state_path`, `config_path`, the compose files).
  *
  * This module is also the single source of truth for a box's on-disk layout: the
  * identity (`projectName`) and path builders below are exactly what `resolveHost`
@@ -102,7 +102,7 @@ export function resolveHost(base) {
     project: base.project,
     // Every host-filesystem path lands here (path ownership rule).
     config_path: configPath(base.path),
-    state_dir: stateDir(base.path),
+    state_path: stateDir(base.path),
     // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),
     compose_file: COMPOSE_FILE,
