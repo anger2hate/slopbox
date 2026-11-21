@@ -1,13 +1,14 @@
 # slopbox
 
-Give a folder to a sandboxed AI agent.
+On demand, secure, agent containerization / isolation.
 
-`slopbox` mounts a directory into an isolated container and drops in an agent
+`slopbox` mounts any repo or directory on your host machine into an isolated container and drops in an agent
 that can read it, reason about it, and work on it — without giving that agent
 access to the rest of your machine, your credentials, or your API keys.
 
 ```sh
-cd /data && slopbox up
+cd ~/repo
+slopbox up
 ```
 
 That's it. No config, no flags, no Docker knowledge required. For the common
