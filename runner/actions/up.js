@@ -9,7 +9,7 @@ import {sealBoxSecrets} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
-import {gateWorkdir} from '#runner/lib/gate.js'
+import {gateWorkdir, gateMount} from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
 import {isMode, writeDeclaredMode} from '#runner/util/mode.js'
 import {out, err} from '#runner/util/logger.js'
@@ -38,6 +38,17 @@ export async function up({path = '.', mode, logs = false} = {}) {
     return
   }
 
+  // The same gate per declared extra mount: an undeclared dir-mode mount host errors before
+  // anything is created (design: auto-detection only yields `repo`; dir must be declared).
+  for (const mount of box.mounts) {
+    const mountGate = await gateMount(mount)
+    if (mountGate !== null) {
+      err(mountGate)
+      process.exitCode = 1
+      return
+    }
+  }
+
   // Host setup.
   await state.ensureSymlink(box)
 
@@ -54,6 +65,10 @@ export async function up({path = '.', mode, logs = false} = {}) {
 
   // Provision the agent workdir (repo: clone; dir: one-way synced copy).
   await workdir.ensureWorkdir(box)
+
+  // Provision every declared extra mount under mounts/<basename(agent)>/ (clone/copy/scratch
+  // per each mount's mode + read_only).
+  await workdir.ensureMounts(box)
 
   // Setup guard certificate authority.
   await ca.ensureBoxCa(box)
@@ -146,6 +161,20 @@ function outPreBuildInfo(box) {
     const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
     out(`  → dir mode — ${copy} at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   }
+  for (const mount of box.mounts) {
+    outMountInfo(mount)
+  }
+}
+
+// Reports one extra mount. Scratch mounts have a store-backed empty dir; others summarize their mode + read-only oneness.
+function outMountInfo(mount) {
+  if (mount.scratch) {
+    out(`  → scratch  — empty store dir at ${mount.store_path} (mounted at ${mount.agent}, writable, persists)`)
+    return
+  }
+  const mode = mount.mode === 'repo' ? 'clone' : 'synced copy'
+  const ro = mount.read_only ? 'read-only' : 'writable'
+  out(`  → mount    — ${ro} ${mode} at ${mount.store_path} (mounted at ${mount.agent})`)
 }
 
 // Full compose `-f base -f override -p <project>` prefix, so hints work when pasted from any directory.

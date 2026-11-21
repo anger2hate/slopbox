@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
-import {workdirPath, configPath} from '#runner/resolvers/host.js'
+import {workdirPath, mountStorePath, configPath} from '#runner/resolvers/host.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 // Stub the runtime docker + git seams so read-only resolution returns clean facts without touching the host.
@@ -74,12 +74,12 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      // Top-level segmentation mirrors the resolver files (host/agent/guard/network/ui_relay/state/config/runtime).
+      // Top-level segmentation mirrors the resolver files (host/agent/guard/network/ui_relay/mounts/state/config/runtime).
       expect(Object.keys(box)).toEqual(
-        ['host', 'agent', 'guard', 'network', 'ui_relay', 'state', 'config', 'runtime']
+        ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'state', 'config', 'runtime']
       )
       expect(Object.isFrozen(box)).toBe(true)
-      for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'state', 'config', 'runtime']) {
+      for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'state', 'config', 'runtime']) {
         expect(Object.isFrozen(box[ns])).toBe(true)
       }
 
@@ -205,11 +205,12 @@ describe('resolveBox', () => {
     }
   })
 
-  it('accepts workdir.read_only and mounts (host + agent)', async () => {
+  it('accepts workdir.read_only and resolves mounts (host + agent)', async () => {
     const dir = await tempDir()
+    const dataDir = await tempDir()
     await writeConfig(
       dir,
-      'workdir:\n  mode: dir\n  read_only: true\nmounts:\n  - host: ~/data\n    agent: /data\n'
+      `workdir:\n  mode: dir\n  read_only: true\nmounts:\n  - host: ${dataDir}\n    agent: /data\n`
     )
 
     try {
@@ -218,9 +219,18 @@ describe('resolveBox', () => {
       expect(box.config.mode).toBe('dir')
       expect(box.config.raw.workdir.read_only).toBe(true)
       expect(box.config.read_only).toBe(true) // derived fact surfaced for compose + provisioning
-      expect(box.config.raw.mounts).toEqual([{host: '~/data', agent: '/data'}])
+      // The raw config is passed through unchanged; the resolved per-mount record is under box.mounts.
+      expect(box.config.raw.mounts).toEqual([{host: dataDir, agent: '/data'}])
+      expect(box.mounts).toHaveLength(1)
+      expect(box.mounts[0]).toMatchObject({
+        agent: '/data',
+        host: dataDir,
+        scratch: false,
+        store_path: mountStorePath(dir, '/data')
+      })
     } finally {
       await rm(dir, {recursive: true, force: true})
+      await rm(dataDir, {recursive: true, force: true})
     }
   })
 
@@ -231,6 +241,15 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
       expect(box.config.raw.mounts).toEqual([{agent: '/notes'}])
+      expect(box.mounts).toHaveLength(1)
+      expect(box.mounts[0]).toMatchObject({
+        agent: '/notes',
+        host: undefined,
+        scratch: true,
+        mode: undefined,
+        read_only: undefined,
+        store_path: mountStorePath(dir, '/notes')
+      })
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -316,6 +335,110 @@ describe('resolveBox', () => {
       await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a mount whose host path does not exist or is not a directory', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, `mounts:\n  - host: ${join(dir, 'nope')}\n    agent: /data\n`)
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow(/host path ".*nope" does not exist or is not a directory/)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('resolves mount mode/read_only by auto-detection with default read-onlyness (dir → true)', async () => {
+    const dir = await tempDir()
+    const dataDir = await tempDir()
+    await writeConfig(dir, `mounts:\n  - host: ${dataDir}\n    agent: /data\n`)
+
+    try {
+      const box = await resolveBox({path: dir})
+      // The mount source has no .git, so it auto-detects dir → read_only true by default.
+      expect(box.mounts[0].mode).toBe('dir')
+      expect(box.mounts[0].read_only).toBe(true)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(dataDir, {recursive: true, force: true})
+    }
+  })
+
+  it('auto-detects a repo mount and defaults read_only to false', async () => {
+    const dir = await tempDir()
+    const dataDir = await tempDir()
+    await mkdir(join(dataDir, '.git'))
+    await writeConfig(dir, `mounts:\n  - host: ${dataDir}\n    agent: /data\n`)
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.mounts[0].mode).toBe('repo')
+      expect(box.mounts[0].read_only).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(dataDir, {recursive: true, force: true})
+    }
+  })
+
+  it('honors an explicit mount mode and read_only', async () => {
+    const dir = await tempDir()
+    const dataDir = await tempDir()
+    await writeConfig(dir, `mounts:\n  - host: ${dataDir}\n    agent: /data\n    mode: dir\n    read_only: false\n`)
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.mounts[0].mode).toBe('dir')
+      expect(box.mounts[0].read_only).toBe(false)
+      expect(box.mounts[0].declared_mode).toBe(true)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(dataDir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects duplicate mount agent paths', async () => {
+    const dir = await tempDir()
+    const a = await tempDir()
+    const b = await tempDir()
+    await writeConfig(dir, `mounts:\n  - host: ${a}\n    agent: /data\n  - host: ${b}\n    agent: /data\n`)
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('duplicate mount agent')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(a, {recursive: true, force: true})
+      await rm(b, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects mounts whose agent targets collide with the workdir agent path', async () => {
+    const dir = await tempDir()
+    const dataDir = await tempDir()
+    // The workdir's derived agent path is /<basename(box)>.
+    const basename = dir.split('/').pop()
+    await writeConfig(dir, `mounts:\n  - host: ${dataDir}\n    agent: /${basename}\n`)
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow(/duplicate mount agent.*not collide with the workdir/)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(dataDir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects mounts whose store-dir names collide (same basename(agent))', async () => {
+    const dir = await tempDir()
+    const a = await tempDir()
+    const b = await tempDir()
+    await writeConfig(dir, `mounts:\n  - host: ${a}\n    agent: /a/data\n  - host: ${b}\n    agent: /b/data\n`)
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow(/store-dir names.*must be unique/)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(a, {recursive: true, force: true})
+      await rm(b, {recursive: true, force: true})
     }
   })
 })

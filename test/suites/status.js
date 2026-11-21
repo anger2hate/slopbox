@@ -7,7 +7,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 import {status} from '#runner/actions/status.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
-import {configPath, workdirPath} from '#runner/resolvers/host.js'
+import {configPath, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -60,7 +60,7 @@ describe('status', () => {
       const out = lines.join('\n')
       expect(out).toContain(`Box     ${dir}`)
       expect(out).toContain('Mode    auto (detected on start)')
-      expect(out).toContain('Mount   <resolved on start>')
+      expect(out).toContain('Workdir <resolved on start>')
       expect(out).toContain('(not written yet)')
       expect(out).toContain('Status  stopped')
       // status is read-only — no config.yaml materializes.
@@ -80,10 +80,32 @@ describe('status', () => {
 
       const out = lines.join('\n')
       expect(out).toContain('Mode    repo')
-      expect(out).toContain(`Mount   ${workdirPath(dir)}`)
+      expect(out).toContain(`Workdir ${workdirPath(dir)} → /${dir.split('/').pop()}`)
       expect(out).toContain(configPath(dir))
     } finally {
       await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('lists the workdir and every declared extra mount with its store path', async () => {
+    const dir = await tempBox()
+    const src = await tempBox()
+    await mkdir(join(configPath(dir), '..'), {recursive: true})
+    await writeFile(
+      configPath(dir),
+      `workdir:\n  mode: dir\nmounts:\n  - host: ${src}\n    agent: /data\n  - agent: /scratch\n`
+    )
+
+    try {
+      await status({path: dir})
+
+      const out = lines.join('\n')
+      expect(out).toContain(`Workdir ${workdirPath(dir)} → /${dir.split('/').pop()}`)
+      expect(out).toContain(`Mount   /data  (read-only dir → ${mountStorePath(dir, '/data')})`)
+      expect(out).toContain(`Mount   /scratch  (scratch → ${mountStorePath(dir, '/scratch')})`)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(src, {recursive: true, force: true})
     }
   })
 

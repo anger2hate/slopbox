@@ -7,13 +7,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {
   enumerate,
   gateWorkdir,
+  gateMount,
   renderGateMessage,
   FILE_CAP,
   BYTE_CAP
 } from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared, resolveMode} from '#runner/resolvers/mode.js'
 import {readDeclaredMode, writeDeclaredMode} from '#runner/util/mode.js'
-import {configPath, stateDir, workdirPath} from '#runner/resolvers/host.js'
+import {configPath, stateDir, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
 import {up} from '#runner/actions/up.js'
 import {setEnabled} from '#runner/util/logger.js'
 
@@ -278,6 +279,43 @@ describe('declared-mode record', () => {
       await writeDeclaredMode(stateDir(dir), 'dir')
       await writeFile(join(stateDir(dir), 'declared-mode'), 'bogus\n')
       expect(readDeclaredMode(stateDir(dir))).toBeNull()
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+})
+
+describe('gateMount (per-mount declaration)', () => {
+  it('lets a repo mount through without a declaration', async () => {
+    const src = await tempDir()
+    await mkdir(join(src, '.git'))
+    try {
+      await expect(gateMount({scratch: false, host: src, mode: 'repo', declared_mode: false, store_path: mountStorePath(src, '/code')})).resolves.toBeNull()
+    } finally {
+      await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('lets a declared dir mount through', async () => {
+    const dir = await tempDir()
+    try {
+      await expect(gateMount({scratch: false, host: dir, mode: 'dir', declared_mode: true, store_path: mountStorePath(dir, '/data')})).resolves.toBeNull()
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('always lets a scratch mount through', async () => {
+    await expect(gateMount({scratch: true, store_path: '/x/notes'})).resolves.toBeNull()
+  })
+
+  it('errors (returns the onboarding message) for an auto-detected dir mount with no declaration', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'secret.env'), 'KEY=value')
+    try {
+      const msg = await gateMount({scratch: false, host: dir, mode: 'dir', declared_mode: false, store_path: mountStorePath(dir, '/data')})
+      expect(msg).toContain('dir mode must be declared explicitly')
+      expect(msg).toContain(dir)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -119,6 +119,10 @@ export function resolveHost(base) {
     mount: mountPath(base.path),
     compose_file: COMPOSE_FILE,
     // Generated override carrying the assembled `volumes:` list (see lib/compose.js); passed as a second `-f` so Compose merges it into the base file.
-    compose_volumes_file: volumesFile(base.path)
+    compose_volumes_file: volumesFile(base.path),
+    // The canonical store root (~/.slopbox, or SLOPBOX_STORE). Every box's state nests under
+    // it; compose asserts each bind source stays beneath it (store-mediation invariant). A host
+    // path fact, so lib/compose.js reads it off `box` rather than importing a resolver.
+    store_root: storeRoot()
   })
 }

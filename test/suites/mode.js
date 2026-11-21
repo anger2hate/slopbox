@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
-import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
@@ -11,7 +11,7 @@ import {
 } from '#runner/resolvers/mode.js'
 import {projectName, workdirPath, mountPath, mountStorePath, configPath, stateDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
-import {ensureWorkdir} from '#runner/lib/workdir.js'
+import {ensureWorkdir, ensureMount, ensureMounts, ensureContent} from '#runner/lib/workdir.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 // Point the canonical store at a temp dir so workdir/config never touch the real $HOME.
@@ -269,6 +269,115 @@ describe('ensureWorkdir', () => {
       expect(existsSync(join(dir, '.slopbox'))).toBe(true) // the source symlink stays
       expect(existsSync(join(workdir, '.slopbox'))).toBe(false) // not copied into workdir/
       expect(await readFile(join(workdir, 'doc.txt'), 'utf8')).toBe('v1\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+})
+
+describe('ensureMount', () => {
+  it('one-way syncs a read-only dir mount into mounts/<basename>/ (delete + copy each call)', async () => {
+    const dir = await tempDir()
+    const src = await tempDir()
+    const dest = mountStorePath(dir, '/data')
+
+    try {
+      await writeFile(join(src, 'data.txt'), 'v1\n')
+
+      await ensureMount({}, {scratch: false, host: src, mode: 'dir', read_only: true, store_path: dest})
+      expect(await readFile(join(dest, 'data.txt'), 'utf8')).toBe('v1\n')
+
+      // regenerate: new source bytes replace the copy entirely.
+      await writeFile(join(src, 'data.txt'), 'v2\n')
+      await writeFile(join(src, 'extra.txt'), 'new\n')
+      await ensureMount({}, {scratch: false, host: src, mode: 'dir', read_only: true, store_path: dest})
+      expect(await readFile(join(dest, 'data.txt'), 'utf8')).toBe('v2\n')
+      expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('new\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('persists a writable dir mount (created only when missing, never clobbered)', async () => {
+    const dir = await tempDir()
+    const src = await tempDir()
+    const dest = mountStorePath(dir, '/data')
+
+    try {
+      await writeFile(join(src, 'data.txt'), 'v1\n')
+
+      await ensureMount({}, {scratch: false, host: src, mode: 'dir', read_only: false, store_path: dest})
+      expect(await readFile(join(dest, 'data.txt'), 'utf8')).toBe('v1\n')
+
+      // Agent edits survive; a later provision with changed source does not delete the copy.
+      await writeFile(join(dest, 'data.txt'), 'agent edit\n')
+      await writeFile(join(src, 'data.txt'), 'source v2\n')
+      await ensureMount({}, {scratch: false, host: src, mode: 'dir', read_only: false, store_path: dest})
+      expect(await readFile(join(dest, 'data.txt'), 'utf8')).toBe('agent edit\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('clones a read-only repo mount fresh on each call and a writable one once', async () => {
+    const dir = await tempDir()
+    const src = await tempDir()
+    const dest = mountStorePath(dir, '/code')
+
+    try {
+      await writeFile(join(src, 'code.txt'), 'hi\n')
+      await git(['init'], src)
+      await git(['add', 'code.txt'], src)
+      await git(['commit', '-m', 'init'], src)
+
+      // writable repo: clone once, resume after.
+      await ensureMount({}, {scratch: false, host: src, mode: 'repo', read_only: false, store_path: dest})
+      expect(existsSync(join(dest, '.git'))).toBe(true)
+      await writeFile(join(dest, 'code.txt'), 'edit\n')
+      await git(['add', 'code.txt'], dest)
+      await git(['commit', '-m', 'wip'], dest)
+      await ensureMount({}, {scratch: false, host: src, mode: 'repo', read_only: false, store_path: dest})
+      expect(await readFile(join(dest, 'code.txt'), 'utf8')).toBe('edit\n') // resumed, not erased
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('ensureMounts materializes every declared mount in order under its store dir', async () => {
+    const dir = await tempDir()
+    const src = await tempDir()
+    const mounts = [
+      {scratch: true, store_path: mountStorePath(dir, '/scratch')},
+      {scratch: false, host: src, mode: 'dir', read_only: true, store_path: mountStorePath(dir, '/data')}
+    ]
+    const box = {mounts}
+
+    try {
+      await writeFile(join(src, 'data.txt'), 'hi\n')
+      const paths = await ensureMounts(box)
+      expect(paths).toEqual([mountStorePath(dir, '/scratch'), mountStorePath(dir, '/data')])
+      expect(await readFile(join(mountStorePath(dir, '/data'), 'data.txt'), 'utf8')).toBe('hi\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('materializes a scratch mount as an empty writable store dir', async () => {
+    const dir = await tempDir()
+    const dest = mountStorePath(dir, '/notes')
+
+    try {
+      await ensureContent({dest, src: undefined})
+      expect(existsSync(dest)).toBe(true)
+      expect(await readdir(dest)).toEqual([]) // empty
+      // persists: a second call leaves authored bytes alone.
+      await writeFile(join(dest, 'note.md'), 'mine\n')
+      await ensureContent({dest, src: undefined})
+      expect(await readFile(join(dest, 'note.md'), 'utf8')).toBe('mine\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

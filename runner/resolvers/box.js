@@ -24,6 +24,7 @@ import {resolveRuntime} from '#runner/resolvers/runtime.js'
 import {resolveNetwork} from '#runner/resolvers/network.js'
 import {resolveGuard} from '#runner/resolvers/guard.js'
 import {resolveConfig} from '#runner/resolvers/config.js'
+import {resolveMounts} from '#runner/resolvers/mounts.js'
 
 // The path-derived core every verb needs: an absolute, directory-guarded box path plus its compose project name and basename. Mode/workdir/config/api_proxy are added below.
 function resolveBase({path = '.'} = {}) {
@@ -56,6 +57,8 @@ export async function resolveBox({path = '.', mode} = {}) {
     guard: resolveGuard(),
     network,
     ui_relay: uiRelay,
+    // The resolved extra-mount records (empty when none declared); the workdir is the fixed point and not repeated here.
+    mounts: resolveMounts(base.path, config),
     state,
     config: Object.freeze({
       raw: config,

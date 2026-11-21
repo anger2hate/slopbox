@@ -15,6 +15,21 @@ export async function status({path = '.'} = {}) {
 function outBoxDetails(box) {
   out(`Box     ${box.host.path}`)
   out(`Mode    ${box.state.config_exists ? box.config.mode : 'auto (detected on start)'}`)
-  out(`Mount   ${box.state.config_exists ? box.host.mount : '<resolved on start>'}`)
+  out(`Workdir ${box.state.config_exists ? `${box.host.mount} → ${box.agent.workdir}` : '<resolved on start>'}`)
+  outMounts(box)
   out(`Config  ${box.state.config_exists ? box.host.config_path : '(not written yet)'}`)
+}
+
+// Lists every declared extra mount (agent → store path, with its resolved read-onlyness). A
+// scratch mount has no source dir, only a store path.
+function outMounts(box) {
+  if (box.mounts.length === 0) return
+  for (const mount of box.mounts) {
+    if (mount.scratch) {
+      out(`Mount   ${mount.agent}  (scratch → ${mount.store_path})`)
+    } else {
+      const ro = mount.read_only ? 'read-only' : 'writable'
+      out(`Mount   ${mount.agent}  (${ro} ${mount.mode} → ${mount.store_path})`)
+    }
+  }
 }
