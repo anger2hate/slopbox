@@ -224,9 +224,9 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
 - [`runner/resolvers/host.js`](../runner/resolvers/host.js): `CLONE_DIR` →
   `WORKDIR_DIR = 'workdir'`; add `MOUNTS_DIR = 'mounts'`; `clonePath()` →
   `workdirPath()`; `workspacePath()`/`WORKSPACE_DIR` **deleted**; `mountPath()`
-  returns `workdirPath()` (identity preserved); new `mountStorePath(agentTarget)`
-  builder. `box.host.clone_path` → `box.host.workdir_path`; `workspace_path`
-  deleted.
+  (and `box.host.mount`) **removed** — `workdir_path` is the single source for the
+  workdir bind; new `mountStorePath(agentTarget)` builder. `box.host.clone_path` →
+  `box.host.workdir_path`; `workspace_path` deleted.
 - [`runner/lib/clone.js`](../runner/lib/clone.js) → `runner/lib/workdir.js`:
   unchanged mechanism (clone vs copy), renamed and generalized per mount;
   `ensureClone` → `ensureWorkdir` + `ensureMount`.

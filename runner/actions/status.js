@@ -6,7 +6,7 @@ export async function status({path = '.'} = {}) {
   outBoxDetails(box)
 
   if (box.runtime.running) {
-    out(`Status  running${box.runtime.host ? ` — ${box.runtime.host}` : ''}`)
+    out(`Status  running${box.runtime.address ? ` — ${box.runtime.address}` : ''}`)
   } else {
     out('Status  stopped')
   }
@@ -15,7 +15,7 @@ export async function status({path = '.'} = {}) {
 function outBoxDetails(box) {
   out(`Box     ${box.host.path}`)
   out(`Mode    ${box.state.config_exists ? box.config.mode : 'auto (detected on start)'}`)
-  out(`Workdir ${box.state.config_exists ? `${box.host.mount} → ${box.agent.workdir}` : '<resolved on start>'}`)
+  out(`Workdir ${box.state.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
   outMounts(box)
   out(`Config  ${box.state.config_exists ? box.host.config_path : '(not written yet)'}`)
 }

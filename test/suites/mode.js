@@ -9,7 +9,7 @@ import {
   detectMode,
   resolveMode
 } from '#runner/resolvers/mode.js'
-import {projectName, workdirPath, mountPath, mountStorePath, configPath, stateDir} from '#runner/resolvers/host.js'
+import {projectName, workdirPath, mountStorePath, configPath, stateDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {ensureWorkdir, ensureMount, ensureMounts, ensureContent} from '#runner/lib/workdir.js'
 import {setEnabled} from '#runner/util/logger.js'
@@ -142,17 +142,6 @@ describe('resolveMode', () => {
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
-  })
-})
-
-describe('mountPath', () => {
-  it('is the synced workdir in dir mode', () => {
-    expect(mountPath('/data', 'dir')).toBe(workdirPath('/data'))
-  })
-
-  it('is the agent workdir in repo mode', () => {
-    expect(workdirPath('/data/repo')).toBe(workdirPath('/data/repo'))
-    expect(mountPath('/data/repo', 'repo')).toBe(workdirPath('/data/repo'))
   })
 })
 

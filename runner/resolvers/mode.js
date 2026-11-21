@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {warn} from '#runner/util/logger.js'
 import {configPath, stateDir} from '#runner/resolvers/host.js'
 import {existingConfigPath, readConfig} from '#runner/lib/config.js'
-import {isMode, readDeclaredMode} from '#runner/util/mode.js'
+import {isMode, readFlagMode} from '#runner/util/mode.js'
 
 export {MODES} from '#runner/util/mode.js'
 
@@ -48,7 +48,7 @@ export async function resolveDeclared(box, {flag} = {}) {
   const requested = config?.workdir?.mode
   if (isMode(requested)) return requested
 
-  const recorded = readDeclaredMode(stateDir(box))
+  const recorded = readFlagMode(stateDir(box))
   if (recorded !== null) return recorded
 
   return null

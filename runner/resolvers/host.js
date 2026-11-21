@@ -2,8 +2,8 @@
  * Assembles `box.host` — the actual machine: path-derived facts and the box's
  * on-disk identity. `host` is the namespace for machine/path facts per the path
  * ownership rule (docs/slo-18-box-refactor.md): every host-filesystem path lands
- * here, even the ones the agent/guard consume via mounts (`workdir_path`, `mount`,
- * `state_dir`, `config_path`, `config_dir`, the compose files).
+ * here, even the ones the agent/guard consume via mounts (`workdir_path`,
+ * `state_dir`, `config_path`, the compose files).
  *
  * This module is also the single source of truth for a box's on-disk layout: the
  * identity (`projectName`) and path builders below are exactly what `resolveHost`
@@ -74,11 +74,6 @@ export function stateDir(box) {
   return join(storeRoot(), 'projects', stateDirName(root))
 }
 
-// <box>/.slopbox — the symlink/dir view, rooted at the canonical state dir.
-export function configDir(box) {
-  return stateDir(box)
-}
-
 // <box>/.slopbox/config.yaml — accepts a raw path string (the box root path).
 export function configPath(box) {
   return join(stateDir(box), CONFIG_FILE)
@@ -99,11 +94,6 @@ export function mountStorePath(box, agentTarget) {
   return join(stateDir(box), MOUNTS_DIR, basename(agentTarget))
 }
 
-// The host path mounted at the agent's workdir. Repo mode mounts the workdir clone; dir mode mounts the synced (read-only) workdir. This is the *only* place the mode→mount decision lives, so `box.host.mount` and the compose bind source can both derive from it without drifting.
-export function mountPath(box, mode) {
-  return workdirPath(box)
-}
-
 export function resolveHost(base) {
   return Object.freeze({
     // Path-derived core (from box.js) plus the on-disk identity.
@@ -112,11 +102,9 @@ export function resolveHost(base) {
     project: base.project,
     // Every host-filesystem path lands here (path ownership rule).
     config_path: configPath(base.path),
-    config_dir: configDir(base.path),
     state_dir: stateDir(base.path),
+    // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),
-    // Host path mounted at `agent.workdir` (== `workdir_path` in dir/repo mode).
-    mount: mountPath(base.path),
     compose_file: COMPOSE_FILE,
     // Generated override carrying the assembled `volumes:` list (see lib/compose.js); passed as a second `-f` so Compose merges it into the base file.
     compose_volumes_file: volumesFile(base.path),

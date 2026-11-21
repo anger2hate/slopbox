@@ -1,7 +1,8 @@
 /*
  * Assembles `box.runtime` — runtime facts queried from docker (not derived from path
  * or config): whether the stack is up, and the published UI address when running.
- * This forked out of the old flat `isRunning`/`host` facts (docs/slo-18-box-refactor.md).
+ * This forked out of the old flat `isRunning`/`host` facts (docs/slo-18-box-refactor.md); the
+ * address field was later renamed `runtime.host` → `runtime.address`.
  */
 import {hostPort, isRunning} from '#runner/wrappers/docker.js'
 import {COMPOSE_FILE} from '#runner/resolvers/host.js'
@@ -20,6 +21,6 @@ export async function resolveRuntime(host, uiRelay, agent) {
 
   return Object.freeze({
     running,
-    host: published
+    address: published
   })
 }

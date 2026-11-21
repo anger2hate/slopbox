@@ -11,7 +11,7 @@ import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
 import {gateWorkdir, gateMount} from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
-import {isMode, writeDeclaredMode} from '#runner/util/mode.js'
+import {isMode, writeFlagMode} from '#runner/util/mode.js'
 import {out, err} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
@@ -54,11 +54,11 @@ export async function up({path = '.', mode, logs = false} = {}) {
 
   // Remember a flag-declared mode so repeat ups are flag-free (config.yaml is the durable path).
   if (mode !== undefined) {
-    await writeDeclaredMode(box.host.state_dir, mode)
+    await writeFlagMode(box.host.state_dir, mode)
   }
 
-  // Debugging.
-  fs.writeFileSync('./.slopbox/box.json', JSON.stringify(box, null, 2))
+  // Debugging — write the resolved box with credential material redacted.
+  fs.writeFileSync('./.slopbox/box.json', JSON.stringify(redactBoxForDump(box), null, 2))
 
   // Runner configuration.
   await config.ensureConfig(box.host.config_path, {workdir: {mode: box.config.mode}})
@@ -133,6 +133,19 @@ export async function up({path = '.', mode, logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
+/* Returns a deep copy of `box` safe to serialize for the debug dump: the resolved api_proxy
+   `key`/`proxySecret` values (real/fake credentials) are replaced with a marker so the dump
+   never writes secret material to disk. Everything else is preserved verbatim. `box` is plain
+   JSON-shaped data (it is written with JSON.stringify), so a JSON round-trip is a safe clone. */
+function redactBoxForDump(box) {
+  const copy = JSON.parse(JSON.stringify(box))
+  for (const entry of copy.config?.api_proxy ?? []) {
+    if (typeof entry.key === 'string') entry.key = '<REDACTED>'
+    if (typeof entry.proxySecret === 'string') entry.proxySecret = '<REDACTED>'
+  }
+  return copy
+}
+
 function outPreBuildInfo(box) {
   const underProxy = box.config.api_proxy ?? []
   if (underProxy.length === 0) {
@@ -156,10 +169,10 @@ function outPreBuildInfo(box) {
   out(`  → state at ${box.host.state_dir}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
-    out(`  → repo mode — ${readonly} at ${box.host.mount} (mounted at ${box.agent.workdir})`)
+    out(`  → repo mode — ${readonly} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
   } else {
     const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
-    out(`  → dir mode — ${copy} at ${box.host.mount} (mounted at ${box.agent.workdir})`)
+    out(`  → dir mode — ${copy} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
   }
   for (const mount of box.mounts) {
     outMountInfo(mount)

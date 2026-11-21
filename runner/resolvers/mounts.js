@@ -69,7 +69,7 @@ function resolveMount(boxPath, raw) {
     // Whether `mode` was *declared* on the mount (vs auto-detected) — the dir-mode gate's
     // declaration check keys off this, so an auto-detected `dir` mount still requires an
     // explicit `mode: dir`.
-    declared_mode: raw.mode !== undefined,
+    mode_declared: raw.mode !== undefined,
     scratch: false,
     store_path: mountStorePath(boxPath, agent)
   })

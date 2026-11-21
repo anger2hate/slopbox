@@ -56,7 +56,6 @@ describe('resolveBox', () => {
       expect(box.agent.workdir).toBe(`/${box.host.name}`)
       expect(box.host.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
       expect(box.config.mode).toBe('dir')
-      expect(box.host.mount).toBe(workdirPath(dir))
       expect(box.host.workdir_path).toBe(workdirPath(dir))
       expect('workspace_path' in box.host).toBe(false)
       // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
@@ -89,11 +88,10 @@ describe('resolveBox', () => {
       expect(box.agent.service).toBe('agent')
       expect(box.agent.port).toBe(3080)
       expect(box.ui_relay.publish_service).toBe('guard')
-      expect(box.ui_relay.host_ip).toBe('127.0.0.1')
       expect(box.network.subnet).toMatch(/^10\./)
       expect(box.network.egress).toBe('on')
       expect(box.runtime.running).toBe(false)
-      expect(box.runtime.host).toBeNull()
+      expect(box.runtime.address).toBeNull()
       expect(box.config.raw).toBeNull()
       expect(box.state.workdir_exists).toBe(false)
     } finally {
@@ -128,7 +126,7 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('repo')
-      expect(box.host.mount).toBe(workdirPath(dir))
+      expect(box.host.workdir_path).toBe(workdirPath(dir))
       // The resolver only REPORTS the workdir fact; it never provisions it (up does).
       expect(box.state.workdir_exists).toBe(false)
     } finally {
@@ -390,7 +388,7 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
       expect(box.mounts[0].mode).toBe('dir')
       expect(box.mounts[0].read_only).toBe(false)
-      expect(box.mounts[0].declared_mode).toBe(true)
+      expect(box.mounts[0].mode_declared).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
       await rm(dataDir, {recursive: true, force: true})

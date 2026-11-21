@@ -92,8 +92,8 @@ export function renderGateMessage(path, workdirPath, stats) {
   const size = formatBytes(stats.bytes)
   const capped = stats.capped ? ' (enumeration stopped at the cap — at least)' : ''
 
-   return [
-    `warning: "${path}" is not a git repository`, 
+  return [
+    `warning: "${path}" is not a git repository`,
     '',
     'dir stats:',
     '',
@@ -132,7 +132,7 @@ export async function gateMount(mount) {
   if (mount.mode === 'repo') return null
 
   // A `mode: dir` was declared on the mount — proceed.
-  if (mount.declared_mode) return null
+  if (mount.mode_declared) return null
 
   const stats = await enumerate(mount.host)
   return renderGateMessage(mount.host, mount.store_path, stats)

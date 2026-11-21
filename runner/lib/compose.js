@@ -16,13 +16,13 @@ import {writeYaml} from '#runner/util/yaml.js'
  */
 
 // The primary workdir bind, followed by one bind per declared extra mount. The workdir bind
-// mounts box.host.mount (== workdir_path) at box.agent.workdir with workdir read-onlyness; each
+// mounts box.host.workdir_path at box.agent.workdir with workdir read-onlyness; each
 // extra mount binds its store dir (`mounts/<basename(agent)>/`) at its `agent` target with its
 // own resolved read-only flag. Every source lands under the canonical store root — asserted in
 // assertStoreRoot.
 export function agentVolumes(box) {
   const workdirRo = box.config.read_only ? ':ro' : ''
-  const workdirBind = `${box.host.mount}:${box.agent.workdir}${workdirRo}`
+  const workdirBind = `${box.host.workdir_path}:${box.agent.workdir}${workdirRo}`
 
   const mountsBinds = (box.mounts ?? []).map((m) => {
     const ro = m.scratch ? '' : m.read_only ? ':ro' : ''

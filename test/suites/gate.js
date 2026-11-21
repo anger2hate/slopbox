@@ -13,7 +13,7 @@ import {
   BYTE_CAP
 } from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared, resolveMode} from '#runner/resolvers/mode.js'
-import {readDeclaredMode, writeDeclaredMode} from '#runner/util/mode.js'
+import {readFlagMode, writeFlagMode} from '#runner/util/mode.js'
 import {configPath, stateDir, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
 import {up} from '#runner/actions/up.js'
 import {setEnabled} from '#runner/util/logger.js'
@@ -216,7 +216,7 @@ describe('resolveDeclared / resolveMode precedence', () => {
 
     try {
       await writeConfig(dir, 'workdir:\n  mode: repo\n')
-      await writeDeclaredMode(stateDir(dir), 'repo')
+      await writeFlagMode(stateDir(dir), 'repo')
 
       // flag wins over config + record
       expect(await resolveDeclared(dir, {flag: 'dir'})).toBe('dir')
@@ -234,7 +234,7 @@ describe('resolveDeclared / resolveMode precedence', () => {
     const dir = await tempDir()
 
     try {
-      await writeDeclaredMode(stateDir(dir), 'dir')
+      await writeFlagMode(stateDir(dir), 'dir')
 
       expect(await resolveDeclared(dir)).toBe('dir')
       expect(await resolveMode(dir)).toBe('dir')
@@ -257,15 +257,15 @@ describe('resolveDeclared / resolveMode precedence', () => {
   })
 })
 
-describe('declared-mode record', () => {
+describe('flag-mode record', () => {
   it('round-trips a written declaration and reads back null when absent', async () => {
     const dir = await tempDir()
 
     try {
-      expect(readDeclaredMode(stateDir(dir))).toBeNull()
+      expect(readFlagMode(stateDir(dir))).toBeNull()
 
-      await writeDeclaredMode(stateDir(dir), 'dir')
-      expect(readDeclaredMode(stateDir(dir))).toBe('dir')
+      await writeFlagMode(stateDir(dir), 'dir')
+      expect(readFlagMode(stateDir(dir))).toBe('dir')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -275,9 +275,9 @@ describe('declared-mode record', () => {
     const dir = await tempDir()
 
     try {
-      await writeDeclaredMode(stateDir(dir), 'dir')
+      await writeFlagMode(stateDir(dir), 'dir')
       await writeFile(join(stateDir(dir), 'declared-mode'), 'bogus\n')
-      expect(readDeclaredMode(stateDir(dir))).toBeNull()
+      expect(readFlagMode(stateDir(dir))).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -289,7 +289,7 @@ describe('gateMount (per-mount declaration)', () => {
     const src = await tempDir()
     await mkdir(join(src, '.git'))
     try {
-      await expect(gateMount({scratch: false, host: src, mode: 'repo', declared_mode: false, store_path: mountStorePath(src, '/code')})).resolves.toBeNull()
+      await expect(gateMount({scratch: false, host: src, mode: 'repo', mode_declared: false, store_path: mountStorePath(src, '/code')})).resolves.toBeNull()
     } finally {
       await rm(src, {recursive: true, force: true})
     }
@@ -298,7 +298,7 @@ describe('gateMount (per-mount declaration)', () => {
   it('lets a declared dir mount through', async () => {
     const dir = await tempDir()
     try {
-      await expect(gateMount({scratch: false, host: dir, mode: 'dir', declared_mode: true, store_path: mountStorePath(dir, '/data')})).resolves.toBeNull()
+      await expect(gateMount({scratch: false, host: dir, mode: 'dir', mode_declared: true, store_path: mountStorePath(dir, '/data')})).resolves.toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -312,7 +312,7 @@ describe('gateMount (per-mount declaration)', () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'secret.env'), 'KEY=value')
     try {
-      const msg = await gateMount({scratch: false, host: dir, mode: 'dir', declared_mode: false, store_path: mountStorePath(dir, '/data')})
+      const msg = await gateMount({scratch: false, host: dir, mode: 'dir', mode_declared: false, store_path: mountStorePath(dir, '/data')})
       expect(msg).toContain('is not a git repository')
       expect(msg).toContain('slopbox up --mode=dir')
       expect(msg).toContain(dir)
