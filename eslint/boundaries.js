@@ -20,7 +20,7 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
 
    File categories (single files too small to be an element folder):
      cli          bin/slopbox.js           CLI entrypoint — depends on actions + config + util
-     lib-config   runner/lib/config.js     raw config.yml read/write surface (readConfig/writeConfig) — depends on util
+     lib-config   runner/lib/config.js     raw config.yaml read/write surface (readConfig/writeConfig) — depends on util
      barrel       runner/actions/index.js  CLI import surface — a flat re-export of the actions
      test         test/** and *.test.js — may import anything (only these may import #guard/*)
 

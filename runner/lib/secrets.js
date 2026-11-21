@@ -15,7 +15,7 @@ import {getPath} from '#runner/util/credentials.js'
  * and IV; the guard receives the ciphertext + IV + tag as a single `SECRETS_ENCRYPTED`
  * env blob and the raw key via a mounted file it deletes after first use (see
  * docs/guard-proxy.md). The box CA is deliberately NOT encrypted — it has no intrinsic
- * value and reaches the guard as plaintext via a read-only mount (see compose.yml).
+ * value and reaches the guard as plaintext via a read-only mount (see compose.yaml).
  * Everything the runner needs to read, seal, and persist those secrets lives here.
  */
 

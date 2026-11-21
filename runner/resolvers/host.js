@@ -43,19 +43,19 @@ export function projectName(box) {
   return `${PROJECT_PREFIX}${slug || 'box'}-${digest}`
 }
 
-// The compose file for every box stack lives at <repo>/docker/compose.yml.
-export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yml', import.meta.url))
+// The compose file for every box stack lives at <repo>/docker/compose.yaml.
+export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yaml', import.meta.url))
 
 // The durable-state directory name, relative to the box path (the human-facing view).
 export const CONFIG_DIR = '.slopbox'
-// The box's config file name within the state dir.
-export const CONFIG_FILE = 'config.yml'
+// The box's config file name within the state dir (the `.yml` legacy fallback lives in lib/config.js, not here).
+export const CONFIG_FILE = 'config.yaml'
 // The agent clone/synced-input directory name within the state dir.
 export const CLONE_DIR = 'clone'
 // The writable workspace directory name within the state dir (mounted at /workspace; the dir-mode agent's output location, but always present as writable scratch).
 export const WORKSPACE_DIR = 'workspace'
-// The generated compose override that carries the agent's fully-assembled `volumes:` list (written once per `up`, so the checked-in compose.yml never splices mount specs across env vars).
-export const VOLUMES_FILE = 'compose.volumes.yml'
+// The generated compose override that carries the agent's fully-assembled `volumes:` list (written once per `up`, so the checked-in compose.yaml never splices mount specs across env vars).
+export const VOLUMES_FILE = 'compose.volumes.yaml'
 
 // The single host-level root all box state nests under. Defaults to `~/.slopbox` (the directory the colima/Docker-Desktop file-share must be shrunk to); `SLOPBOX_STORE` overrides it for tests and for users who want the store elsewhere. Evaluated lazily so callers/tests can set the env var after import.
 export function storeRoot() {
@@ -79,7 +79,7 @@ export function configDir(box) {
   return stateDir(box)
 }
 
-// <box>/.slopbox/config.yml — accepts a raw path string (the box root path).
+// <box>/.slopbox/config.yaml — accepts a raw path string (the box root path).
 export function configPath(box) {
   return join(stateDir(box), CONFIG_FILE)
 }
@@ -94,7 +94,7 @@ export function workspacePath(box) {
   return join(stateDir(box), WORKSPACE_DIR)
 }
 
-// <box>/.slopbox/compose.volumes.yml — the generated override carrying the agent's assembled volumes (written by `up`).
+// <box>/.slopbox/compose.volumes.yaml — the generated override carrying the agent's assembled volumes (written by `up`).
 export function volumesFile(box) {
   return join(stateDir(box), VOLUMES_FILE)
 }

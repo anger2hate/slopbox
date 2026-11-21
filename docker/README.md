@@ -1,6 +1,6 @@
 # Docker Compose Reference
 
-Notes for the settings in [`compose.yml`](compose.yml).
+Notes for the settings in [`compose.yaml`](compose.yaml).
 
 ## networks.sandbox_net
 
@@ -53,7 +53,7 @@ subnet). Because `sandbox_net` is `internal`, the bridge has no NAT route out, a
 default via ${SLOPBOX_GUARD_IP}`), so every connection the agent dials is sent to
 the guard. Together these close the direct-internet hole: the only way out is
 through the guard. (Compose has no per-service `gateway` key, so the route is set
-in the entrypoint rather than in `compose.yml`.)
+in the entrypoint rather than in `compose.yaml`.)
 
 ## services.guard
 

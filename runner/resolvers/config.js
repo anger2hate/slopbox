@@ -1,20 +1,18 @@
-import {existsSync} from 'node:fs'
-
 import types from '#runner/types/index.js'
 
-import {readConfig} from '#runner/lib/config.js'
+import {existingConfigPath, readConfig} from '#runner/lib/config.js'
 import {configPath} from '#runner/resolvers/host.js'
 import {resolveMode} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
 
 const {check} = types.use('config')
 
-// Reads <box>/.slopbox/config.yml and schema-validates it: {} when absent/empty, else the defaults-filled config — or throws (fail closed) on an invalid config.yml.
+// Reads <box>/.slopbox/config.yaml and schema-validates it: {} when absent/empty, else the defaults-filled config — or throws (fail closed) on an invalid config.yaml.
 export async function readValidatedConfig(box) {
   const config = await readConfig(configPath(box))
   if (config === null || config === undefined) return {}
 
-  check('config-file', config, {message: 'invalid .slopbox/config.yml'})
+  check('config-file', config, {message: 'invalid .slopbox/config.yaml'})
   return config
 }
 
@@ -25,7 +23,7 @@ export async function readValidatedConfig(box) {
  */
 export async function resolveConfig(base) {
   const mode = await resolveMode(base.path)
-  const configExists = existsSync(configPath(base.path))
+  const configExists = existingConfigPath(configPath(base.path)) !== null
   const config = configExists ? await readValidatedConfig(base.path) : null
   const apiProxy = await resolveApiProxy(base.path)
   return {mode, config, configExists, apiProxy}

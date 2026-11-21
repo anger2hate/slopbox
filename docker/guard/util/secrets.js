@@ -5,7 +5,7 @@
  * carries only real secret material: the master credentials (`credentials`) and the
  * resolved api_proxy table (`api_proxy`, whose per-service `key` fields are real
  * upstream API keys). The box CA is NOT secret — the guard reads it from a plaintext
- * read-only mount (see compose.yml). See docs/guard-services/README.md.
+ * read-only mount (see compose.yaml). See docs/guard-services/README.md.
  */
 
 import {createDecipheriv} from 'node:crypto'

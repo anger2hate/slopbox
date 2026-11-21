@@ -140,7 +140,7 @@ slopbox clear clone   # delete only the box's clone (repo/dir input under ~/.slo
 ```
 
 `clear docker` and `clear clone` leave the rest of the box — including
-`config.yml` — untouched, so you can clean up one part without losing
+`config.yaml` — untouched, so you can clean up one part without losing
 your configuration.
 
 ### One path → one agent
@@ -164,7 +164,7 @@ The path is normalized before it is used as the key, so `--path /data` and
     <projectName>/        # deterministic identity derived from the box path
       clone/              # repo mode: git clone; dir mode: read-only one-way synced copy
       workspace/          # writable output, mounted at /workspace (dir-mode agent writes here)
-      config.yml          # box config
+      config.yaml          # box config
       ca/                 # box-local CA (not secret)
       logs/               # guard logs
       .dsh/               # agent's dsh home
@@ -180,14 +180,14 @@ colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
 
 Two kinds of things live there, with two very different lifecycles:
 
-### 1. Configuration — `.slopbox/config.yml`
+### 1. Configuration — `.slopbox/config.yaml`
 
 This is the declarative, repo-committed way to configure a box. It is the
 `slopbox` equivalent of a Dockerfile: the CLI stays small, and the meaning
 lives in the file.
 
 ```yaml
-# .slopbox/config.yml
+# .slopbox/config.yaml
 mode: dir | repo          # optional — default: auto-detect from the path
 
 runtime: node:22          # optional — image/runtime hint for the agent
@@ -224,12 +224,12 @@ guard:
 > deterministically from its path, so boxes work side by side without
 > configuration. This is best-effort: in rare cases the derived subnet can
 > collide with another network on the host. A future `network.subnet` override
-> will let you pin an explicit subnet in `config.yml` to resolve such a conflict
+> will let you pin an explicit subnet in `config.yaml` to resolve such a conflict
 > yourself.
 
-**Defaults are safe and zero-config.** If there is no `config.yml`, the agent
+**Defaults are safe and zero-config.** If there is no `config.yaml`, the agent
 gets a read-only synced copy (dir mode) or a clone (repo mode), with sensible
-defaults. You only write a `config.yml` when you want to sharpen the behavior.
+defaults. You only write a `config.yaml` when you want to sharpen the behavior.
 
 ### 2. Session state — `.slopbox/clone` (and `.slopbox/workspace`)
 

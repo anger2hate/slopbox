@@ -8,7 +8,7 @@ const dirBox = {
     state_dir: '/store/projects/data-abc12345',
     mount: '/store/projects/data-abc12345/clone',
     workspace_path: '/store/projects/data-abc12345/workspace',
-    compose_volumes_file: '/store/projects/data-abc12345/compose.volumes.yml'
+    compose_volumes_file: '/store/projects/data-abc12345/compose.volumes.yaml'
   },
   agent: {workdir: '/data'}
 }
@@ -21,7 +21,7 @@ describe('agentVolumes', () => {
       '/store/projects/data-abc12345/clone:/data:ro',
       '/store/projects/data-abc12345/workspace:/workspace',
       '/store/projects/data-abc12345/fakes:/slopbox-fakes:ro',
-      '/store/projects/data-abc12345/agent.config.yml:/slopbox-agent-config.yml:ro'
+      '/store/projects/data-abc12345/agent.config.yaml:/slopbox-agent-config.yaml:ro'
     ])
   })
 

@@ -1,9 +1,9 @@
-import {existsSync, statSync} from 'node:fs'
+import {statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
 import {configPath} from '#runner/resolvers/host.js'
-import {readConfig} from '#runner/lib/config.js'
+import {existingConfigPath, readConfig} from '#runner/lib/config.js'
 
 export const MODES = ['dir', 'repo']
 
@@ -17,9 +17,10 @@ export function detectMode(box) {
   }
 }
 
-// Resolves the effective mode read-only: an explicit valid `mode` in config.yml wins, else auto-detect. It never writes — persisting the detected mode into a missing config.yml is `up`'s (mutating) job.
+// Resolves the effective mode read-only: an explicit valid `mode` in config.yaml wins, else auto-detect. It never writes — persisting the detected mode into a missing config.yaml is `up`'s (mutating) job.
 export async function resolveMode(box) {
-  const exists = existsSync(configPath(box))
+  const found = existingConfigPath(configPath(box))
+  const exists = found !== null
   const config = exists ? await readConfig(configPath(box)) : null
   const requested = config?.mode
 
@@ -28,7 +29,7 @@ export async function resolveMode(box) {
   }
 
   if (typeof requested === 'string' && exists) {
-    warn(`slopbox: unknown mode "${requested}" in ${configPath(box)}; auto-detecting instead`)
+    warn(`slopbox: unknown mode "${requested}" in ${found}; auto-detecting instead`)
   }
 
   return detectMode(box)

@@ -41,7 +41,7 @@ RUN mkdir -p ${DSH_HOME}/profiles/web \
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
-COPY slopbox.patch.yml /usr/local/etc/slopbox.patch.yml
+COPY slopbox.patch.yaml /usr/local/etc/slopbox.patch.yaml
 
 EXPOSE 3080
 

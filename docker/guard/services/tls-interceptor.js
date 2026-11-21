@@ -29,7 +29,7 @@ function log(fields) {
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
 
-/* Built once at startup from the allowlisted services (resolved from config.yml by the
+/* Built once at startup from the allowlisted services (resolved from config.yaml by the
    runner and shipped in the sealed payload); maps a service's upstream hostname to
    {name, key, proxySecret} so an intercepted flow can swap the fake key for the real one. */
 let hostLookup = new Map() // hostname (lowercased) -> {name, key, proxySecret}
@@ -270,7 +270,7 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs. egressMode 'off' refuses non-allowlisted hosts instead of raw-piping them.
+// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yaml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs. egressMode 'off' refuses non-allowlisted hosts instead of raw-piping them.
 export function startInterceptor({services, ca, egressMode: mode = 'on'}) {
   hostLookup = buildHostLookup(services)
   egressMode = mode === 'off' ? 'off' : 'on'

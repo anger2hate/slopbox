@@ -57,7 +57,7 @@ describe('resolveBox', () => {
       expect(box.host.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
       expect(box.config.mode).toBe('dir')
       expect(box.host.mount).toBe(clonePath(dir))
-      // Resolution is read-only — no config.yml materializes (that is `up`'s job).
+      // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
       expect(box.state.config_exists).toBe(false)
       expect(box.config.config).toBeNull()
       expect(existsSync(configPath(dir))).toBe(false)
@@ -99,7 +99,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('materializes config + api_proxy from config.yml', async () => {
+  it('materializes config + api_proxy from config.yaml', async () => {
     const dir = await tempDir()
     await writeConfig(
       dir,
@@ -134,12 +134,12 @@ describe('resolveBox', () => {
     }
   })
 
-  it('fails closed on an invalid config.yml', async () => {
+  it('fails closed on an invalid config.yaml', async () => {
     const dir = await tempDir()
     await writeConfig(dir, 'mode: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -150,7 +150,7 @@ describe('resolveBox', () => {
     await writeConfig(dir, 'network:\n  egress: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -168,7 +168,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('never writes state — resolution is read-only even with no config.yml', async () => {
+  it('never writes state — resolution is read-only even with no config.yaml', async () => {
     const dir = await tempDir()
 
     try {

@@ -41,7 +41,7 @@ The goal is threefold:
 - **`Object.freeze` stays** at each level (top and each sub-object) to keep the
   object read-only.
 - **snake_case keys** for all namespaced fields (`config_dir`, `ui_relay`, `host_ip`),
-  matching the issue's table, the `config.yml` convention (`api_proxy`, `read_only`),
+  matching the issue's table, the `config.yaml` convention (`api_proxy`, `read_only`),
   and SLO-15's schema direction.
 - **`host` is the machine**, not a network address. `host` is reserved as the
   *namespace* for machine/path-derived facts. The published UI address is *not* a
@@ -116,7 +116,7 @@ the path ownership rule has a third, symmetrical home.
 ### `box.ui_relay` — resolved by `resolvers/ui-relay.js`
 
 UI relay / publish facts. The published UI address is `127.0.0.1:<port>` — loopback
-is hardcoded in `docker/compose.yml` and `up.js` (`127.0.0.1:${SLOPBOX_UI_PORT}`), so
+is hardcoded in `docker/compose.yaml` and `up.js` (`127.0.0.1:${SLOPBOX_UI_PORT}`), so
 we surface **only the port** as a derived fact and keep the IP as an explicit constant.
 
 | Current flat field | New field | Notes |
@@ -131,7 +131,7 @@ Derived durable-state facts (booleans — *not* the config data).
 
 | Current flat field | New field | Notes |
 |--------------------|-----------|-------|
-| `configExists` | `state.config_exists` | Whether config.yml exists. |
+| `configExists` | `state.config_exists` | Whether config.yaml exists. |
 | `repoExists` | `state.repo_exists` | Whether the clone has been materialized. |
 
 ### `box.config` — resolved by `resolvers/config.js`
@@ -270,7 +270,7 @@ untouched *except* for the renamed field paths.
 
 1. **`host` = the actual machine.** `host` is the namespace for machine/path facts.
    The published UI address is *not* a host fact: loopback (`127.0.0.1`) is hardcoded
-   in `docker/compose.yml` and `up.js` (`127.0.0.1:${SLOPBOX_UI_PORT}`), so only the
+   in `docker/compose.yaml` and `up.js` (`127.0.0.1:${SLOPBOX_UI_PORT}`), so only the
    port is a derived fact. It lives at `ui_relay.host_port`, with `ui_relay.host_ip`
    (= `127.0.0.1`) as an explicit constant. If we later need a real host address, it
    stays in `ui_relay` (e.g. `ui_relay.host_ip`), never in a top-level `host`.

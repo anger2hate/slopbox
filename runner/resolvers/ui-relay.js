@@ -1,12 +1,12 @@
 /*
  * Assembles `box.ui_relay` — UI relay / publish facts. The published UI address is
- * `127.0.0.1:<port>`; loopback is hardcoded in docker/compose.yml and up.js, so we
+ * `127.0.0.1:<port>`; loopback is hardcoded in docker/compose.yaml and up.js, so we
  * surface only the port as a derived fact and keep the IP as an explicit constant
  * (docs/slo-18-box-refactor.md, decision 1).
  */
 import {uiHostPort} from '#runner/resolvers/network.js'
 
-// The loopback host the UI publishes on (constant — hardcoded in docker/compose.yml).
+// The loopback host the UI publishes on (constant — hardcoded in docker/compose.yaml).
 export const UI_HOST_IP = '127.0.0.1'
 
 // The service that publishes the agent UI port to the host: the guard (the agent sits on the internal sandbox_net, where Docker won't publish ports; the guard relays to it).

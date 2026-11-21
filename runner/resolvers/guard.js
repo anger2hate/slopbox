@@ -3,7 +3,7 @@ import {readConfig} from '#runner/lib/config.js'
 import {configPath} from '#runner/resolvers/host.js'
 
 /*
- * Resolves the box's `config.yml` `guard.api_proxy:` table into the normalized table the
+ * Resolves the box's `config.yaml` `guard.api_proxy:` table into the normalized table the
  * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)
  * by matching key. Each entry names its real upstream endpoint (hostname keys SNI
  * interception), its auth method, where its real credential lives (the `secrets:` `host`
@@ -28,7 +28,7 @@ export function apiKeyEnvFor(name) {
   return last ? last : null
 }
 
-// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches). `boxPath` is the box root, against which a relative `host.path` (e.g. `./config.yml`) resolves.
+// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches). `boxPath` is the box root, against which a relative `host.path` (e.g. `./config.yaml`) resolves.
 async function resolveService(name, raw, secret, boxPath) {
   const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint : null
   const auth = typeof raw?.auth === 'string' ? raw.auth : 'header'
@@ -76,9 +76,9 @@ export function resolveGuard() {
   return Object.freeze({})
 }
 
-/* Reads config.yml's `guard.api_proxy:` table from the box and resolves each entry to
+/* Reads config.yaml's `guard.api_proxy:` table from the box and resolves each entry to
    {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
-   entry by key. Returns [] when config.yml or `guard.api_proxy:` is absent. */
+   entry by key. Returns [] when config.yaml or `guard.api_proxy:` is absent. */
 export async function resolveApiProxy(box) {
   const config = await readConfig(configPath(box))
   const entries = config?.guard?.api_proxy

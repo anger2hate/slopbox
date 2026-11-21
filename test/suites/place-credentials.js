@@ -75,7 +75,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
         }
       }
       const fakesPath = join(dir, 'fakes')
-      const manifestPath = join(dir, 'agent.config.yml')
+      const manifestPath = join(dir, 'agent.config.yaml')
       await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 
@@ -102,7 +102,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
         secrets: {deepinfra: {agent: {type: 'json', path: jsonPath, name: 'refs.DEEPINFRA_API_KEY'}}}
       }
       const fakesPath = join(dir, 'fakes')
-      const manifestPath = join(dir, 'agent.config.yml')
+      const manifestPath = join(dir, 'agent.config.yaml')
       await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       // Pre-seed an unrelated JSON field that must survive.
@@ -133,7 +133,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
         }
       }
       const fakesPath = join(dir, 'fakes')
-      const manifestPath = join(dir, 'agent.config.yml')
+      const manifestPath = join(dir, 'agent.config.yaml')
       await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       await writeFile(envPath, '# keep me\nDEEPINFRA_API_KEY=old-value\nUNRELATED=keep-unrelated\n')
@@ -167,7 +167,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
         }
       }
       const fakesPath = join(dir, 'fakes')
-      const manifestPath = join(dir, 'agent.config.yml')
+      const manifestPath = join(dir, 'agent.config.yaml')
       await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 

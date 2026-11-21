@@ -10,8 +10,8 @@ import {parse, stringify} from 'yaml'
 /*
  * Agent-side fake-credential placement, run by entrypoint.sh before `exec dsh`.
  *
- * The source of truth is the generated `agent.config.yml` manifest (read-only mounted at
- * /slopbox-agent-config.yml via SLOPBOX_AGENT_CONFIG): for every `secrets.<service>.agent`
+ * The source of truth is the generated `agent.config.yaml` manifest (read-only mounted at
+ * /slopbox-agent-config.yaml via SLOPBOX_AGENT_CONFIG): for every `secrets.<service>.agent`
  * slot it names the `type`/`path`/`name` the fake must be written into. The fake *values*
  * ride in the plain, non-secret `/slopbox-fakes` doc (apiKeyEnv placement name -> token),
  * which the runner generated + sealed on the host. We are the actor that resolves container

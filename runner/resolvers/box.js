@@ -6,7 +6,7 @@
  * object).
  *
  * Mutation is deliberately absent here and belongs downstream in the verbs: `up` clones
- * the repo (when `state.repo_exists` is false) and writes a missing config.yml after it
+ * the repo (when `state.repo_exists` is false) and writes a missing config.yaml after it
  * receives this object.
  *
  * The segmentation (docs/slo-18-box-refactor.md) mirrors the resolver filenames: each

@@ -63,14 +63,14 @@ describe('status', () => {
       expect(out).toContain('Mount   <resolved on start>')
       expect(out).toContain('(not written yet)')
       expect(out).toContain('Status  stopped')
-      // status is read-only — no config.yml materializes.
+      // status is read-only — no config.yaml materializes.
       expect(existsSync(configPath(dir))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
-  it('reports mode, mount, and config from config.yml', async () => {
+  it('reports mode, mount, and config from config.yaml', async () => {
     const dir = await tempBox()
     await mkdir(join(configPath(dir), '..'), {recursive: true})
     await writeFile(configPath(dir), 'mode: repo\n')

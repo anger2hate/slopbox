@@ -1,5 +1,5 @@
 /*
- * Assembles `box.state` — derived durable-state booleans (whether config.yml exists
+ * Assembles `box.state` — derived durable-state booleans (config.yaml exists
  * and whether the clone has been materialized). These are *not* the config data; the
  * validated config object itself belongs under `box.config`.
  *

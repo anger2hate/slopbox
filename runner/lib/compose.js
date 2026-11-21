@@ -6,13 +6,13 @@ import {writeYaml} from '#runner/util/yaml.js'
  * multi-entry `volumes:` sequence. So the runner, which already resolves every concrete
  * host path (state dir, mount/clone, workdir, workspace) plus the mode→read-only decision,
  * assembles the agent's whole `volumes:` array here and renders it to a generated override
- * file (compose.volumes.yml). The checked-in compose.yml pulls that list in wholesale via
+ * file (compose.volumes.yaml). The checked-in compose.yaml pulls that list in wholesale via
  * a second `-f` file, instead of splicing "${MOUNT}:${WORKDIR}${MOUNT_RO}" across three
  * env vars.
  *
  * Scope note: only the *agent* service's mounts live here (they are the box-local paths
  * that change per box). The guard's mounts reference guard-internal container constants and
- * stay in compose.yml, keyed off SLOPBOX_STATE_DIR. */
+ * stay in compose.yaml, keyed off SLOPBOX_STATE_DIR. */
 
 // The agent's six bind mounts, as `src:target[:ro]` strings in compose short-syntax order.
 export function agentVolumes(box) {
@@ -23,7 +23,7 @@ export function agentVolumes(box) {
     `${box.host.mount}:${box.agent.workdir}${ro}`,
     `${box.host.workspace_path}:/workspace`,
     `${box.host.state_dir}/fakes:/slopbox-fakes:ro`,
-    `${box.host.state_dir}/agent.config.yml:/slopbox-agent-config.yml:ro`
+    `${box.host.state_dir}/agent.config.yaml:/slopbox-agent-config.yaml:ro`
   ]
 }
 

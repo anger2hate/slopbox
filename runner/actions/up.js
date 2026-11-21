@@ -74,7 +74,7 @@ export async function up({path = '.', logs = false} = {}) {
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
 
-  // The UI port is published on loopback at the deterministic project-hash port (compose.yml's `127.0.0.1:${SLOPBOX_UI_PORT}` + resolvers/network.js).
+  // The UI port is published on loopback at the deterministic project-hash port (compose.yaml's `127.0.0.1:${SLOPBOX_UI_PORT}` + resolvers/network.js).
   const host = `127.0.0.1:${box.ui_relay.host_port}`
 
   // DSH prints its URL line some time after boot — up to 90s on a cold start.
@@ -96,7 +96,7 @@ export async function up({path = '.', logs = false} = {}) {
 function outPreBuildInfo(box) {
   const underProxy = box.config.api_proxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `guard.api_proxy:` found in .slopbox/config.yml — the transparent interceptor')
+    out('  ! no `guard.api_proxy:` found in .slopbox/config.yaml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
     out('  ! under `guard.api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {

@@ -6,7 +6,7 @@
  */
 import {basename} from 'node:path'
 
-// The agent service in docker/compose.yml, and the agent port it serves.
+// The agent service in docker/compose.yaml, and the agent port it serves.
 export const SERVICE = 'agent'
 export const AGENT_PORT = 3080
 

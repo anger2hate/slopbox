@@ -59,7 +59,7 @@ export async function readCredentialFile(path, type) {
   return undefined
 }
 
-// Resolve a credential half's real key from its `path` + `name` (dotted into a yaml/json object, flat for a dotenv `.env`). Returns the string value, or null when it cannot be read (callers then treat it as "no credential"). `baseDir` (optional) is the box root: a `path` that is relative (e.g. `./config.yml`) resolves against it; `~`/absolute paths are used as-is, and without a `baseDir` a relative path falls back to `$HOME` (legacy behavior for unanchored paths).
+// Resolve a credential half's real key from its `path` + `name` (dotted into a yaml/json object, flat for a dotenv `.env`). Returns the string value, or null when it cannot be read (callers then treat it as "no credential"). `baseDir` (optional) is the box root: a `path` that is relative (e.g. `./config.yaml`) resolves against it; `~`/absolute paths are used as-is, and without a `baseDir` a relative path falls back to `$HOME` (legacy behavior for unanchored paths).
 export async function resolveCredential(half, baseDir) {
   const path = half?.path
   const name = half?.name

@@ -74,7 +74,7 @@ That CA is generated **per box** on first `slopbox up`, via
 [`ensureBoxCa`](../../runner/lib/ca.js), and reused across restarts:
 
 - The **CA key + cert** are plaintext on the host at `<box>/.slopbox/ca/` and
-  bind-mounted read-only into the guard (see `docker/compose.yml`); the guard reads
+  bind-mounted read-only into the guard (see `docker/compose.yaml`); the guard reads
   them at startup to mint a per-SNI leaf cert on demand
   ([`ca-signer.js`](../../docker/guard/ca-signer.js)). The CA is **not** part of the
   encrypted secrets payload — the certs have no intrinsic value and only the real
@@ -92,11 +92,11 @@ the trust boundary) rather than in the encrypted channel.
 
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
-1. The runner reads the box's `.slopbox/config.yml` `guard.api_proxy:` table
+1. The runner reads the box's `.slopbox/config.yaml` `guard.api_proxy:` table
    ([`guard.js`](../../runner/resolvers/guard.js)) and resolves each entry's real
    upstream key from its `credentials` (path + dotted name, `~` expanded). The
    agent side keeps the fed-in profile + credentials verbatim; the `proxy_secret`
-   value in `config.yml` is the literal the agent sends in place of the real key.
+   value in `config.yaml` is the literal the agent sends in place of the real key.
 2. The runner **AES-256-GCM-encrypts** `{credentials, api_proxy}` with a fresh
    key + IV ([`sealSecrets`](../../runner/lib/build.js)) into a single
    `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The

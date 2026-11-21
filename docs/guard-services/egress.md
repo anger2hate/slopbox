@@ -61,7 +61,7 @@ out, so it is pulled through the guard and logged as the agent's flows.
 
 ## Wiring
 
-### `docker/compose.yml`
+### `docker/compose.yaml`
 
 - `sandbox_net` is `internal`; the agent gets a static IP and its default route
   pinned to the guard (no per-service `gateway` key exists, so the route is set

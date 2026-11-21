@@ -3,7 +3,7 @@
 # Agent entrypoint: start the DinD daemon, then dsh.
 #
 # Egress note (see docs/guard-services/egress.md): the agent must reach the internet only
-# through the guard. The default route is pinned here rather than in compose.yml (compose has
+# through the guard. The default route is pinned here rather than in compose.yaml (compose has
 # no per-service `gateway` key); the guard's NAT router (docker/guard/egress.sh) then
 # forwards and logs every outbound flow, including inner DinD containers egressing through
 # this namespace.
@@ -33,14 +33,14 @@ dockerd --storage-driver=vfs &
 
 # Place the agent-side fake credentials into each service's container-resolved credential
 # store. The placement logic lives in place-credentials.js (installed alongside this script);
-# it reads the read-only-mounted manifest (/slopbox-agent-config.yml) and fakes
+# it reads the read-only-mounted manifest (/slopbox-agent-config.yaml) and fakes
 # (/slopbox-fakes), resolves each `agent.path` in-container, and overwrites the fake into its
 # `agent.name` slot (fresh fake every `up`). The real key never reaches us; the guard swaps
 # proxy_secret -> real key on the way out.
-if [ -f /slopbox-agent-config.yml ]; then
-  SLOPBOX_AGENT_CONFIG=/slopbox-agent-config.yml SLOPBOX_FAKES=/slopbox-fakes \
+if [ -f /slopbox-agent-config.yaml ]; then
+  SLOPBOX_AGENT_CONFIG=/slopbox-agent-config.yaml SLOPBOX_FAKES=/slopbox-fakes \
     node /usr/local/agent/place-credentials.js
 fi
 
-PATCH=/usr/local/etc/slopbox.patch.yml
+PATCH=/usr/local/etc/slopbox.patch.yaml
 exec dsh --profile web --patch "${PATCH}" --no-open "$@"
