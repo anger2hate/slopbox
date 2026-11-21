@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
-import {clonePath, configPath} from '#runner/resolvers/host.js'
+import {workdirPath, configPath} from '#runner/resolvers/host.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 // Stub the runtime docker + git seams so read-only resolution returns clean facts without touching the host.
@@ -56,7 +56,9 @@ describe('resolveBox', () => {
       expect(box.agent.workdir).toBe(`/${box.host.name}`)
       expect(box.host.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
       expect(box.config.mode).toBe('dir')
-      expect(box.host.mount).toBe(clonePath(dir))
+      expect(box.host.mount).toBe(workdirPath(dir))
+      expect(box.host.workdir_path).toBe(workdirPath(dir))
+      expect('workspace_path' in box.host).toBe(false)
       // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
       expect(box.state.config_exists).toBe(false)
       expect(box.config.raw).toBeNull()
@@ -103,14 +105,14 @@ describe('resolveBox', () => {
     const dir = await tempDir()
     await writeConfig(
       dir,
-      'mode: dir\nguard:\n  api_proxy:\n    deepinfra:\n      endpoint: https://api.deepinfra.com\n'
+      'workdir:\n  mode: dir\nguard:\n  api_proxy:\n    deepinfra:\n      endpoint: https://api.deepinfra.com\n'
     )
 
     try {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('dir')
-      expect(box.config.raw.mode).toBe('dir')
+      expect(box.config.raw.workdir.mode).toBe('dir')
       expect(box.state.config_exists).toBe(true)
       expect(box.config.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
@@ -118,7 +120,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('materializes a repo-mode box with a clone mount and repoExists fact (read-only, no clone)', async () => {
+  it('materializes a repo-mode box with a workdir mount and repoExists fact (read-only, no clone)', async () => {
     const dir = await tempDir()
     await mkdir(join(dir, '.git'))
 
@@ -126,9 +128,31 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('repo')
-      expect(box.host.mount).toBe(clonePath(dir))
-      // The resolver only REPORTS the clone fact; it never clones (up does).
+      expect(box.host.mount).toBe(workdirPath(dir))
+      // The resolver only REPORTS the workdir fact; it never provisions it (up does).
       expect(box.state.repo_exists).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a stale top-level mode with the migration error', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mode: dir\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('top-level "mode" moved to "workdir.mode"')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a stale top-level mount key', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mount:\n  read_only: false\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('top-level "mount" removed')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -136,7 +160,7 @@ describe('resolveBox', () => {
 
   it('fails closed on an invalid config.yaml', async () => {
     const dir = await tempDir()
-    await writeConfig(dir, 'mode: bogus\n')
+    await writeConfig(dir, 'workdir:\n  mode: bogus\n')
 
     try {
       await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
@@ -176,6 +200,69 @@ describe('resolveBox', () => {
 
       expect(box.config.mode).toBe('dir')
       expect(existsSync(configPath(dir))).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('accepts workdir.read_only and mounts (host + agent)', async () => {
+    const dir = await tempDir()
+    await writeConfig(
+      dir,
+      'workdir:\n  mode: dir\n  read_only: true\nmounts:\n  - host: ~/data\n    agent: /data\n'
+    )
+
+    try {
+      const box = await resolveBox({path: dir})
+
+      expect(box.config.mode).toBe('dir')
+      expect(box.config.raw.workdir.read_only).toBe(true)
+      expect(box.config.raw.mounts).toEqual([{host: '~/data', agent: '/data'}])
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('accepts a scratch mount (agent only)', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mounts:\n  - agent: /notes\n')
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.config.raw.mounts).toEqual([{agent: '/notes'}])
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a mount without an agent path', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mounts:\n  - host: ~/data\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a relative mount agent path', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'mounts:\n  - agent: data\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects an invalid workdir mode', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'workdir:\n  mode: bogus\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -5,9 +5,9 @@
  * every field is present and reach into `box` for anything (verbose mode just dumps the
  * object).
  *
- * Mutation is deliberately absent here and belongs downstream in the verbs: `up` clones
- * the repo (when `state.repo_exists` is false) and writes a missing config.yaml after it
- * receives this object.
+ * Mutation is deliberately absent here and belongs downstream in the verbs: `up`
+ * provisions the workdir (when `state.repo_exists` is false) and writes a missing
+ * config.yaml after it receives this object.
  *
  * The segmentation (docs/slo-18-box-refactor.md) mirrors the resolver filenames: each
  * sub-object is resolved by a same-named resolver (`box.host` → `host.js`,
@@ -25,7 +25,7 @@ import {resolveNetwork} from '#runner/resolvers/network.js'
 import {resolveGuard} from '#runner/resolvers/guard.js'
 import {resolveConfig} from '#runner/resolvers/config.js'
 
-// The path-derived core every verb needs: an absolute, directory-guarded box path plus its compose project name and basename. Mode/clone/config/api_proxy are added below.
+// The path-derived core every verb needs: an absolute, directory-guarded box path plus its compose project name and basename. Mode/workdir/config/api_proxy are added below.
 function resolveBase({path = '.'} = {}) {
   const absolute = resolvePath(path)
   if (!isDirectory(absolute)) {

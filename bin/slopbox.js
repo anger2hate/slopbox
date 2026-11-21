@@ -48,7 +48,7 @@ function buildProgram() {
   program
     .command('clear')
     .description('remove the agent and slopbox state for a box')
-    .argument('[scope]', 'what to clear: docker, clone, or omit for everything')
+    .argument('[scope]', 'what to clear: docker, workdir, or omit for everything')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .allowExcessArguments(false)
     .action(clear)

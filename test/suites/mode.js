@@ -9,12 +9,12 @@ import {
   detectMode,
   resolveMode
 } from '#runner/resolvers/mode.js'
-import {projectName, clonePath, mountPath, configPath} from '#runner/resolvers/host.js'
+import {projectName, workdirPath, mountPath, mountStorePath, configPath, stateDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
-import {ensureClone} from '#runner/lib/clone.js'
+import {ensureWorkdir} from '#runner/lib/workdir.js'
 import {setEnabled} from '#runner/util/logger.js'
 
-// Point the canonical store at a temp dir so clone/config never touch the real $HOME.
+// Point the canonical store at a temp dir so workdir/config never touch the real $HOME.
 let store
 beforeEach(async () => {
   store = await mkdtemp(join(tmpdir(), 'slopbox-mode-store-'))
@@ -112,24 +112,24 @@ describe('resolveMode', () => {
     }
   })
 
-  it('respects an explicit mode in an existing config.yaml', async () => {
+  it('respects an explicit workdir.mode in an existing config.yaml', async () => {
     const dir = await tempDir()
 
     try {
       await mkdir(join(configPath(dir), '..'), {recursive: true})
-      await writeFile(configPath(dir), 'mode: dir\n')
+      await writeFile(configPath(dir), 'workdir:\n  mode: dir\n')
       await mkdir(join(dir, '.git'))
 
       expect(await resolveMode(dir)).toBe('dir')
 
       // The existing config is left untouched.
-      expect(await readFile(configPath(dir), 'utf8')).toBe('mode: dir\n')
+      expect(await readFile(configPath(dir), 'utf8')).toBe('workdir:\n  mode: dir\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
-  it('falls back to auto-detection when the existing config has no mode', async () => {
+  it('falls back to auto-detection when the existing config has no workdir.mode', async () => {
     const dir = await tempDir()
 
     try {
@@ -146,13 +146,23 @@ describe('resolveMode', () => {
 })
 
 describe('mountPath', () => {
-  it('is the synced clone in dir mode', () => {
-    expect(mountPath('/data', 'dir')).toBe(clonePath('/data'))
+  it('is the synced workdir in dir mode', () => {
+    expect(mountPath('/data', 'dir')).toBe(workdirPath('/data'))
   })
 
-  it('is the agent clone in repo mode', () => {
-    expect(clonePath('/data/repo')).toBe(clonePath('/data/repo'))
-    expect(mountPath('/data/repo', 'repo')).toBe(clonePath('/data/repo'))
+  it('is the agent workdir in repo mode', () => {
+    expect(workdirPath('/data/repo')).toBe(workdirPath('/data/repo'))
+    expect(mountPath('/data/repo', 'repo')).toBe(workdirPath('/data/repo'))
+  })
+})
+
+describe('mountStorePath', () => {
+  it('is the state dir scope, keyed by the agent target basename', () => {
+    expect(mountStorePath('/data/repo', '/notes')).toBe(join(stateDir('/data/repo'), 'mounts', 'notes'))
+  })
+
+  it('derives the name from the full agent path basename', () => {
+    expect(mountStorePath('/data', '/a/b/data-src')).toBe(join(stateDir('/data'), 'mounts', 'data-src'))
   })
 })
 
@@ -172,8 +182,8 @@ describe('containerWorkdir', () => {
   })
 })
 
-describe('ensureClone', () => {
-  it('clones the box repo into clone/ and resumes it (repo mode)', async () => {
+describe('ensureWorkdir', () => {
+  it('clones the box repo into workdir/ and resumes it (repo mode)', async () => {
     const dir = await tempDir()
 
     try {
@@ -182,39 +192,39 @@ describe('ensureClone', () => {
       await git(['add', 'hello.txt'], dir)
       await git(['commit', '-m', 'init'], dir)
 
-      const clone = await ensureClone({config: {mode: 'repo'}, host: {path: dir, clone_path: clonePath(dir)}})
+      const workdir = await ensureWorkdir({config: {mode: 'repo'}, host: {path: dir, workdir_path: workdirPath(dir)}})
 
-      expect(clone).toBe(clonePath(dir))
-      expect(existsSync(join(clone, '.git'))).toBe(true)
-      expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi\n')
+      expect(workdir).toBe(workdirPath(dir))
+      expect(existsSync(join(workdir, '.git'))).toBe(true)
+      expect(await readFile(join(workdir, 'hello.txt'), 'utf8')).toBe('hi\n')
 
-      // The clone persists: a second call resumes it without re-cloning.
-      await writeFile(join(clone, 'hello.txt'), 'hi again\n')
-      await git(['add', 'hello.txt'], clone)
-      await git(['commit', '-m', 'wip'], clone)
+      // The workdir persists: a second call resumes it without re-cloning.
+      await writeFile(join(workdir, 'hello.txt'), 'hi again\n')
+      await git(['add', 'hello.txt'], workdir)
+      await git(['commit', '-m', 'wip'], workdir)
 
-      expect(await ensureClone({config: {mode: 'repo'}, host: {path: dir, clone_path: clonePath(dir)}})).toBe(clone)
-      expect(await readFile(join(clone, 'hello.txt'), 'utf8')).toBe('hi again\n')
+      expect(await ensureWorkdir({config: {mode: 'repo'}, host: {path: dir, workdir_path: workdirPath(dir)}})).toBe(workdir)
+      expect(await readFile(join(workdir, 'hello.txt'), 'utf8')).toBe('hi again\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
-  it('one-way syncs a dir-mode box into clone/ (no git, regenerates each up)', async () => {
+  it('one-way syncs a dir-mode box into workdir/ (no git, regenerates each up)', async () => {
     const dir = await tempDir()
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
 
-      const dest = await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: clonePath(dir)}})
-      expect(dest).toBe(clonePath(dir))
+      const dest = await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: workdirPath(dir)}})
+      expect(dest).toBe(workdirPath(dir))
       expect(existsSync(join(dest, '.git'))).toBe(false) // no git in dir mode
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v1\n')
 
       // A second sync replaces the copy entirely with the current source.
       await writeFile(join(dir, 'doc.txt'), 'v2\n')
       await writeFile(join(dir, 'extra.txt'), 'new\n')
-      await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: clonePath(dir)}})
+      await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: workdirPath(dir)}})
       expect(await readFile(join(dest, 'doc.txt'), 'utf8')).toBe('v2\n')
       expect(await readFile(join(dest, 'extra.txt'), 'utf8')).toBe('new\n')
     } finally {
@@ -222,22 +232,22 @@ describe('ensureClone', () => {
     }
   })
 
-  it('does not copy the box .slopbox symlink (or its target) into clone/', async () => {
+  it('does not copy the box .slopbox symlink (or its target) into workdir/', async () => {
     const dir = await tempDir()
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
-      // Simulate the symlink `up` creates: <box>/.slopbox -> the canonical state dir (whose clone/ is the dest).
-      const dest = clonePath(dir)
+      // Simulate the symlink `up` creates: <box>/.slopbox -> the canonical state dir (whose workdir/ is the dest).
+      const dest = workdirPath(dir)
       await mkdir(join(dest, '..'), {recursive: true})
       await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')
 
-      const clone = await ensureClone({config: {mode: 'dir'}, host: {path: dir, clone_path: dest}})
+      const workdir = await ensureWorkdir({config: {mode: 'dir'}, host: {path: dir, workdir_path: dest}})
 
-      expect(clone).toBe(dest)
+      expect(workdir).toBe(dest)
       expect(existsSync(join(dir, '.slopbox'))).toBe(true) // the source symlink stays
-      expect(existsSync(join(clone, '.slopbox'))).toBe(false) // not copied into clone/
-      expect(await readFile(join(clone, 'doc.txt'), 'utf8')).toBe('v1\n')
+      expect(existsSync(join(workdir, '.slopbox'))).toBe(false) // not copied into workdir/
+      expect(await readFile(join(workdir, 'doc.txt'), 'utf8')).toBe('v1\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

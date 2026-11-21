@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {clear} from '#runner/actions/clear.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
 import {setEnabled} from '#runner/util/logger.js'
-import {configPath, clonePath, stateDir} from '#runner/resolvers/host.js'
+import {configPath, workdirPath, stateDir} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -32,13 +32,13 @@ afterEach(async () => {
   await rm(store, {recursive: true, force: true})
 })
 
-// Builds a repo-mode box whose canonical state (config + clone) lives under the temp store.
+// Builds a repo-mode box whose canonical state (config + workdir) lives under the temp store.
 async function tempBox() {
   const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
-  await mkdir(clonePath(dir), {recursive: true})
+  await mkdir(workdirPath(dir), {recursive: true})
   await mkdir(join(configPath(dir), '..'), {recursive: true})
-  await writeFile(configPath(dir), 'mode: repo\n')
-  await writeFile(join(clonePath(dir), 'work.txt'), 'agent output\n')
+  await writeFile(configPath(dir), 'workdir:\n  mode: repo\n')
+  await writeFile(join(workdirPath(dir), 'work.txt'), 'agent output\n')
   return dir
 }
 
@@ -96,7 +96,7 @@ describe('clear', () => {
 
     expect(down).toHaveBeenCalledTimes(1)
     expect(existsSync(configPath(dir))).toBe(true)
-    expect(existsSync(clonePath(dir))).toBe(true)
+    expect(existsSync(workdirPath(dir))).toBe(true)
 
     await rm(dir, {recursive: true, force: true})
   })
@@ -113,25 +113,25 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear clone removes only the clone and keeps the rest of the state', async () => {
+  it('clear workdir removes only the workdir and keeps the rest of the state', async () => {
     const dir = await tempBox()
 
-    await clear('clone', {path: dir})
+    await clear('workdir', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
-    expect(existsSync(clonePath(dir))).toBe(false)
+    expect(existsSync(workdirPath(dir))).toBe(false)
     expect(existsSync(configPath(dir))).toBe(true)
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear clone is a no-op when the clone does not exist', async () => {
+  it('clear workdir is a no-op when the workdir does not exist', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
     await mkdir(join(configPath(dir), '..'), {recursive: true})
-    await writeFile(configPath(dir), 'mode: dir\n')
+    await writeFile(configPath(dir), 'workdir:\n  mode: dir\n')
 
     try {
-      await clear('clone', {path: dir})
+      await clear('workdir', {path: dir})
       expect(existsSync(configPath(dir))).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})

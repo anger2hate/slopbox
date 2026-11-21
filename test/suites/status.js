@@ -7,7 +7,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 import {status} from '#runner/actions/status.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
-import {configPath, clonePath} from '#runner/resolvers/host.js'
+import {configPath, workdirPath} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -73,14 +73,14 @@ describe('status', () => {
   it('reports mode, mount, and config from config.yaml', async () => {
     const dir = await tempBox()
     await mkdir(join(configPath(dir), '..'), {recursive: true})
-    await writeFile(configPath(dir), 'mode: repo\n')
+    await writeFile(configPath(dir), 'workdir:\n  mode: repo\n')
 
     try {
       await status({path: dir})
 
       const out = lines.join('\n')
       expect(out).toContain('Mode    repo')
-      expect(out).toContain(`Mount   ${clonePath(dir)}`)
+      expect(out).toContain(`Mount   ${workdirPath(dir)}`)
       expect(out).toContain(configPath(dir))
     } finally {
       await rm(dir, {recursive: true, force: true})

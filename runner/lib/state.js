@@ -3,15 +3,14 @@ import {mkdir, symlink} from 'node:fs/promises'
 import {join} from 'node:path'
 
 /*
- * Provisioning of the project-local symlink and the dir-mode workspace. Separate from
- * clone.js (input sync) and ca.js/secrets.js (runtime material) because it owns the
- * human-facing `<box>/.slopbox` view and the writable workspace mount.
+ * Provisioning of the project-local symlink. Separate from workdir.js (input sync) and
+ * ca.js/secrets.js (runtime material) because it owns the human-facing `<box>/.slopbox`
+ * view.
  *
  * Contract:
  *   - The canonical bytes live under `box.host.state_dir` (~/.slopbox/projects/<name>/).
  *   - `<box>/.slopbox` is a symlink pointing at `box.host.state_dir`, so the files appear
  *     "next to the project" where README documents them. Direction is project -> store.
- *   - `box.host.workspace_path` is the writable output (mounted at /workspace in the agent).
  */
 
 // Ensures `<box>/.slopbox` exists as a symlink to `box.host.state_dir`. Idempotent: a real directory already in place is left untouched (and treated as a pre-migration box).
@@ -35,9 +34,4 @@ export async function ensureSymlink(box) {
   }
 
   await symlink(target, link, 'dir')
-}
-
-// Ensures the writable workspace exists. Always present (mounted at /workspace in the agent); it is the dir-mode agent's primary output location, while repo mode works in the clone itself. Never cleared here — `clear` removes it with the rest of the box.
-export async function ensureWorkspace(box) {
-  await mkdir(box.host.workspace_path, {recursive: true, mode: 0o700})
 }

@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 
-import * as clone from '#runner/lib/clone.js'
+import * as workdir from '#runner/lib/workdir.js'
 import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as credentials from '#runner/agent/credentials.js'
@@ -22,10 +22,10 @@ export async function up({path = '.', logs = false} = {}) {
   fs.writeFileSync('./.slopbox/box.json', JSON.stringify(box, null, 2))
 
   // Runner configuration.
-  await config.ensureConfig(box.host.config_path, {mode: box.config.mode})
+  await config.ensureConfig(box.host.config_path, {workdir: {mode: box.config.mode}})
 
-  // Repo clone.
-  await clone.ensureClone(box)
+  // Provision the agent workdir (repo: clone; dir: one-way synced copy).
+  await workdir.ensureWorkdir(box)
 
   // Setup guard certificate authority.
   await ca.ensureBoxCa(box)
@@ -38,9 +38,6 @@ export async function up({path = '.', logs = false} = {}) {
 
   // Seed agents dsh home from host's dsh home.
   await dsh.seedDshHome(box)
-
-  // Hacky workaround for `dir` mode. Consider rethinking this.
-  await state.ensureWorkspace(box)
 
   // Render the agents volumes overrides compose file.
   await writeVolumesOverride(box)
@@ -117,7 +114,7 @@ function outPreBuildInfo(box) {
   if (box.config.mode === 'repo') {
     out(`  → repo mode — working on a clone at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   } else {
-    out(`  → dir mode — read-only synced copy at ${box.host.mount} (mounted at ${box.agent.workdir}); writable output at /workspace`)
+    out(`  → dir mode — read-only synced copy at ${box.host.mount} (mounted at ${box.agent.workdir})`)
   }
 }
 

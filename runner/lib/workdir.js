@@ -6,12 +6,12 @@ import {clone} from '#runner/wrappers/git.js'
 import {copyTree} from '#runner/util/fs.js'
 
 /*
- * Provisioning side effect for both modes: ensures the agent's `clone/` directory exists
+ * Provisioning side effect for both modes: ensures the agent's `workdir/` directory exists
  * and holds the right bytes. It lives in lib alongside the other runtime-fact resolvers
  * (mode.js, ca.js, resolvers/guard.js), not in actions — actions are the entrypoints from
  * bin, not helper functions.
  *
- * Both modes land under `box.host.clone_path` (repo mode: a `git clone`; dir mode: a one-way
+ * Both modes land under `box.host.workdir_path` (repo mode: a `git clone`; dir mode: a one-way
  * synced copy). The *source* and *contract* differ by mode:
  *
  *   - repo mode — a `git clone` of the repository. The agent edits in place; you review and
@@ -21,18 +21,18 @@ import {copyTree} from '#runner/util/fs.js'
  *     back into your originals.
  */
 
-// The clone lives at box.host.clone_path; `box` is the box-facts object carrying its source `box.host.path` and destination `box.host.clone_path`.
-function cloneTarget(box) {
-  return {src: box.host.path, dest: box.host.clone_path}
+// The workdir lives at box.host.workdir_path; `box` is the box-facts object carrying its source `box.host.path` and destination `box.host.workdir_path`.
+function workdirTarget(box) {
+  return {src: box.host.path, dest: box.host.workdir_path}
 }
 
-// Ensures the agent clone exists for a repo-mode box and returns its path; it persists across restart.
-async function ensureRepoClone(box) {
-  const {src, dest} = cloneTarget(box)
+// Ensures the agent workdir exists for a repo-mode box and returns its path; it persists across restart.
+async function ensureRepoWorkdir(box) {
+  const {src, dest} = workdirTarget(box)
   if (existsSync(join(dest, '.git'))) return dest
   if (existsSync(dest)) {
     throw new Error(
-      `${dest} exists but is not a git clone. Remove it and re-run slopbox up.`
+      `${dest} exists but is not a git repo. Remove it and re-run slopbox up.`
     )
   }
 
@@ -40,21 +40,21 @@ async function ensureRepoClone(box) {
   return dest
 }
 
-// One-way dir-mode sync: replace `clone/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
+// One-way dir-mode sync: replace `workdir/` with a fresh plain copy of the source directory. Full copy each `up` (delete + recopy) — correctness first; incremental/diff is a later concern. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
 async function ensureDirSync(box) {
-  const {src, dest} = cloneTarget(box)
+  const {src, dest} = workdirTarget(box)
   await rm(dest, {recursive: true, force: true})
   await copyTree(src, dest, {ignore: (entry) => entry === '.slopbox'})
   return dest
 }
 
-// Ensures the agent's clone exists for whichever mode and returns its path; repo persists across restart, dir regenerates each `up`.
-export async function ensureClone(box) {
+// Ensures the agent's workdir exists for whichever mode and returns its path; repo persists across restart, dir regenerates each `up`.
+export async function ensureWorkdir(box) {
   if (box.config.mode === 'dir') {
     return await ensureDirSync(box)
   }
   if (box.config.mode === 'repo') {
-    return await ensureRepoClone(box)
+    return await ensureRepoWorkdir(box)
   }
   return undefined
 }

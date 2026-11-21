@@ -17,12 +17,12 @@ export function detectMode(box) {
   }
 }
 
-// Resolves the effective mode read-only: an explicit valid `mode` in config.yaml wins, else auto-detect. It never writes — persisting the detected mode into a missing config.yaml is `up`'s (mutating) job.
+// Resolves the effective mode read-only: an explicit valid `workdir.mode` in config.yaml wins, else auto-detect. It never writes — persisting the detected mode into a missing config.yaml is `up`'s (mutating) job.
 export async function resolveMode(box) {
   const found = existingConfigPath(configPath(box))
   const exists = found !== null
   const config = exists ? await readConfig(configPath(box)) : null
-  const requested = config?.mode
+  const requested = config?.workdir?.mode
 
   if (typeof requested === 'string' && MODES.includes(requested)) {
     return requested

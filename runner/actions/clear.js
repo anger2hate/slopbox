@@ -5,12 +5,12 @@ import {out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
 // Valid `clear` scopes. A bare `clear` tears down Docker AND deletes the box state.
-const SCOPES = ['docker', 'clone']
+const SCOPES = ['docker', 'workdir']
 
 // Remove a materialized box and/or its state. Performs its own scope validation up front, then resolves read-only box facts.
 export async function clear(scope, {path = '.'} = {}) {
   if (scope !== undefined && !SCOPES.includes(scope)) {
-    throw new Error(`slopbox: unknown clear scope "${scope}" (expected "docker", "clone", or nothing)`)
+    throw new Error(`slopbox: unknown clear scope "${scope}" (expected "docker", "workdir", or nothing)`)
   }
 
   const box = await resolveBox({path})
@@ -31,8 +31,8 @@ export async function clear(scope, {path = '.'} = {}) {
     await rm(box.host.state_dir, {recursive: true, force: true})
     // Also drop the project-local symlink view if it is a symlink (a pre-migration real directory is left for the user to clean up by hand).
     await rm(`${box.host.path}/.slopbox`, {recursive: false, force: true})
-  } else if (scope === 'clone') {
-    out(`removing agent clone at ${box.host.clone_path}`)
-    await rm(box.host.clone_path, {recursive: true, force: true})
+  } else if (scope === 'workdir') {
+    out(`removing agent workdir at ${box.host.workdir_path}`)
+    await rm(box.host.workdir_path, {recursive: true, force: true})
   }
 }

@@ -1,33 +1,46 @@
-
 import types from './lib/index.js'
 
 const {set} = types.use('config')
+
+// A mount (extra) or the workdir (primary) mode enum — `dir` is an explicitly declared plain directory; `repo` carries a `.git`.
+const modeProperty = {
+  'type': 'string',
+  'enum': ['dir', 'repo']
+}
 
 set('config-file', {
   'type': 'object',
   'additionalProperties': false,
   'properties': {
-    'mode': {
-      'enum': ['dir', 'repo']
-    },
-    'runtime': {
-      'type': 'string'
-    },
-    'mount': {
+    // The workdir — the box path you ran `slopbox up` against. Policy only: no `host` (it IS the box path) and no `agent` (derived: /<basename>).
+    'workdir': {
       'type': 'object',
       'additionalProperties': false,
       'properties': {
+        'mode': modeProperty,
         'read_only': {
-          'type': 'boolean',
-          'default': false
-        },
-        'ignore': {
-          'description': 'Paths the agent cannot read.',
-          'type': 'array',
-          'items': {'type': 'string'},
-          'default': []
+          'type': 'boolean'
         }
       }
+    },
+    // Additional mounts. Presence of this key means you own the whole extras list.
+    'mounts': {
+      'type': 'array',
+      'items': {
+        'type': 'object',
+        'additionalProperties': false,
+        // `agent` is required, and must be an absolute container path — the mount's name.
+        'required': ['agent'],
+        'properties': {
+          'host': {'type': 'string'},
+          'agent': {'type': 'string', 'pattern': '^/'},
+          'mode': modeProperty,
+          'read_only': {'type': 'boolean'}
+        }
+      }
+    },
+    'runtime': {
+      'type': 'string'
     },
     'network': {
       'type': 'object',
@@ -125,3 +138,5 @@ set('config-file', {
     }
   }
 })
+
+// Note: top-level `mode`/`mount` are removed (clean pre-release break); stale files are rejected with a specific migration error before the schema check — see runner/resolvers/config.js.

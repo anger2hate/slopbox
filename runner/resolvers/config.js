@@ -12,6 +12,14 @@ export async function readValidatedConfig(box) {
   const config = await readConfig(configPath(box))
   if (config === null || config === undefined) return {}
 
+  // Clean pre-release break: reject the old top-level `mode`/`mount` keys with a specific migration error.
+  if ('mode' in config) {
+    throw new TypeError('top-level "mode" moved to "workdir.mode"')
+  }
+  if ('mount' in config) {
+    throw new TypeError('top-level "mount" removed — use "workdir.mode" and "mounts" instead')
+  }
+
   check('config-file', config, {message: 'invalid .slopbox/config.yaml'})
   return config
 }
