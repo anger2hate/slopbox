@@ -40,7 +40,7 @@ async function ensureRepoWorkdir(box) {
   return dest
 }
 
-// One-way dir-mode sync. Read-only (the default) replaces `workdir/` with a fresh plain copy of the source directory each `up` (delete + recopy). Writable (`workdir.read_only: false`) makes it a persistent, divergent copy whose edits survive `up`, so it is only created when missing and never clobbered. The box's own `.slopbox` symlink is skipped so the copy is the user's content only.
+// One-way dir-mode sync. Read-only (the default) replaces `workdir/` with a fresh plain copy of the source directory each `up` (delete + recopy). Writable (`workdir.read_only: false`) makes it a persistent, divergent copy whose edits survive `up`, so it is only created when missing and never clobbered. `.slopbox` is skipped by name so the copy is the user's content only: as the modern store-view symlink it is already dropped by copyTree's link policy, but a REAL `.slopbox` directory is box state material, not content — a pre-migration layout (ensureSymlink deliberately leaves real dirs in place, with the box CA inside) or a user pre-staging `.slopbox/config.yaml` before the first up.
 async function ensureDirSync(box) {
   const {src, dest} = workdirTarget(box)
   if (!box.config.read_only) {

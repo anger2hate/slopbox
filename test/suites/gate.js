@@ -1,7 +1,7 @@
 import {existsSync} from 'node:fs'
 import {mkdtemp, mkdir, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, relative} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {
@@ -71,20 +71,51 @@ describe('enumerate', () => {
     }
   })
 
-  it('skips the box .slopbox view (at any depth) without following symlinks', async () => {
+  it('skips .slopbox entries at any depth, mirroring the copy predicate', async () => {
     const dir = await tempDir()
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1')
-      // The runner's own symlink is never part of the copy.
-      await symlink('/some/where', join(dir, '.slopbox'))
+      // A REAL .slopbox dir at the root (pre-migration layout or pre-staged .slopbox/config.yaml — ensureSymlink leaves it) holds box state, not user content: the box CA key must never leak into even the count.
+      await mkdir(join(dir, '.slopbox', 'ca'), {recursive: true})
+      await writeFile(join(dir, '.slopbox', 'ca', 'ca.key'), 'PRIVATE')
+      // A user-owned .slopbox at depth is dropped by the copy (copyTree's ignore matches by name at any depth), so it must not be counted either.
+      await mkdir(join(dir, 'sub', '.slopbox'), {recursive: true})
+      await writeFile(join(dir, 'sub', '.slopbox', 'state.json'), '{}')
+      await writeFile(join(dir, 'sub', 'keep.txt'), 'keep')
 
       const stats = await enumerate(dir)
 
-      expect(stats.files).toBe(1)
+      expect(stats.files).toBe(2)
+      expect(stats.bytes).toBe('v1'.length + 'keep'.length)
       expect(stats.nestedGit).toBe(0)
     } finally {
       await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('counts only the symlinks the copy would carry (relative, in-tree), never chasing any', async () => {
+    const dir = await tempDir()
+    const outside = await tempDir()
+
+    try {
+      await writeFile(join(dir, 'doc.txt'), 'v1')
+      await symlink('doc.txt', join(dir, 'alias'))                  // carried: relative + resolves in-tree
+      // Everything else is dropped by the copy, so none of it counts — and a link to an outside directory is never walked, so the outside secret cannot leak into the count.
+      await symlink(outside, join(dir, 'out-abs'))                  // drops: absolute, outside
+      await symlink(relative(dir, outside), join(dir, 'out-rel'))   // drops: relative, escapes
+      await symlink(dir, join(dir, 'in-abs'))                       // drops: absolute (host-path leak), in-tree
+      await symlink('missing.txt', join(dir, 'dangling'))           // drops: dangling
+      await writeFile(join(outside, 'secret.txt'), 'hidden')
+
+      const stats = await enumerate(dir)
+
+      expect(stats.files).toBe(2)
+      expect(stats.bytes).toBe('v1'.length + 'doc.txt'.length)
+      expect(stats.nestedGit).toBe(0)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(outside, {recursive: true, force: true})
     }
   })
 

@@ -1,7 +1,8 @@
-import {lstat, readdir} from 'node:fs/promises'
+import {lstat, readdir, realpath} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {formatBytes} from '#runner/util/format.js'
+import {readCarriedLink} from '#runner/util/fs.js'
 
 /*
  * The dir-mode declaration gate.
@@ -27,45 +28,61 @@ import {formatBytes} from '#runner/util/format.js'
 export const FILE_CAP = 50_000
 export const BYTE_CAP = 10 * 1024 ** 3 // 10 GB
 
-// The box's own runner-managed view is never part of the copy, so it is excluded from the walk.
+/* Not redundant with the link policy: the modern `<box>/.slopbox` store-view symlink is
+   already dropped by readCarriedLink, but a REAL `.slopbox` directory is box state material,
+   not user content (pre-migration layout — ensureSymlink deliberately leaves real dirs in
+   place, with the box CA inside — or a user pre-staging `.slopbox/config.yaml` before the
+   first up). The dir-mode copy ignores such entries by name at ANY depth, so the walk skips
+   exactly those too — enumerating what the copy would drop would overstate it. */
 const SKIP_ENTRIES = new Set(['.slopbox'])
 
 /* Walks a directory tree and reports a lower-bound summary of what a dir-mode copy would
    carry: file count, total byte size, and the number of nested git repositories. Enumeration
-   is capped (files/size) and never follows symlinks — a symlink is neither counted nor
-   chased, so the walk cannot escape the tree. */
+   mirrors the copy (util/fs.js copyTree) through the same predicates: `.slopbox` entries are
+   skipped at any depth, and a symlink counts only when the copy would carry it (relative,
+   resolving inside the root — readCarriedLink); it is never chased, so the walk cannot
+   escape the tree. Enumeration is capped (files/size); past a cap it reports lower bounds. */
 export async function enumerate(root, {fileCap = FILE_CAP, byteCap = BYTE_CAP} = {}) {
   const stats = {files: 0, bytes: 0, nestedGit: 0, capped: false}
   let stopped = false
+  const treeRoot = await realpath(root)
 
-  async function walk(dir, depth) {
+  // Carries one entry (regular file or symlink) into the summary, stopping at a cap.
+  async function carry(full) {
+    stats.files += 1
+    const s = await lstat(full)
+    stats.bytes += s.size
+    if (stats.files >= fileCap || stats.bytes >= byteCap) {
+      stats.capped = true
+      stopped = true
+    }
+  }
+
+  async function walk(dir) {
     if (stopped) return
     const entries = await readdir(dir, {withFileTypes: true})
     for (const entry of entries) {
       if (stopped) return
-      if (entry.isSymbolicLink()) continue
-      if (depth === 0 && SKIP_ENTRIES.has(entry.name)) continue
+      if (SKIP_ENTRIES.has(entry.name)) continue
 
       const full = join(dir, entry.name)
+      // Counted exactly when the copy would carry it; never chased, never walked into.
+      if (entry.isSymbolicLink()) {
+        if (await readCarriedLink(treeRoot, full) !== null) await carry(full)
+        continue
+      }
       if (entry.isDirectory()) {
         // A nested repository — its untracked files would be copied too.
         if (entry.name === '.git') stats.nestedGit += 1
-        await walk(full, depth + 1)
+        await walk(full)
         continue
       }
 
-      stats.files += 1
-      const s = await lstat(full)
-      stats.bytes += s.size
-      if (stats.files >= fileCap || stats.bytes >= byteCap) {
-        stats.capped = true
-        stopped = true
-        return
-      }
+      await carry(full)
     }
   }
 
-  await walk(root, 0)
+  await walk(root)
   return stats
 }
 

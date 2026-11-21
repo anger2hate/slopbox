@@ -166,6 +166,12 @@ The `<box>/.slopbox` symlink view is unchanged.
 
 Mechanism follows mode; freshness follows `read_only`. Nothing else varies.
 
+The "plain copy" carries regular files and directories plus relative symlinks whose
+fully-resolved target stays inside the copied root (internal links — pnpm workspaces,
+`node_modules/.bin` shims — keep working); absolute links (the target string is a host
+path — it would leak into the container and dangle there), links escaping the root, and
+dangling links are dropped. Nothing is ever chased.
+
 ## The dir-mode declaration gate
 
 **Rule:** auto-detection may only produce `repo`. If the path has no `.git`
