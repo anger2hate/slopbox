@@ -139,10 +139,6 @@ export async function up({path = '.', mode, logs = false} = {}) {
   process.exitCode = code ?? 1
 }
 
-/* Returns a deep copy of `box` safe to serialize for the debug dump: the resolved api_proxy
-   `key`/`proxySecret` values (real/fake credentials) are replaced with a marker so the dump
-   never writes secret material to disk. Everything else is preserved verbatim. `box` is plain
-   JSON-shaped data (it is written with JSON.stringify), so a JSON round-trip is a safe clone. */
 function redactBoxForDump(box) {
   const copy = JSON.parse(JSON.stringify(box))
   for (const entry of copy.config?.api_proxy ?? []) {

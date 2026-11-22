@@ -1,9 +1,3 @@
-/*
- * Assembles `box.agent` — agent-container facts, including paths *inside the agent*
- * and the agent's identity. Per the path ownership rule, `workdir` is an
- * agent-container path (not a host path, even though it derives from the box
- * basename), so it lives here rather than under `box.host`.
- */
 import {basename} from 'node:path'
 
 // The agent service in docker/compose.yaml, and the agent port it serves.

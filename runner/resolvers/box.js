@@ -8,10 +8,6 @@
  * Mutation is deliberately absent here and belongs downstream in the verbs: `up`
  * provisions the workdir (when `state.workdir_exists` is false) and writes a missing
  * config.yaml after it receives this object.
- *
- * The segmentation (docs/slo-18-box-refactor.md) mirrors the resolver filenames: each
- * sub-object is resolved by a same-named resolver (`box.host` → `host.js`,
- * `box.network` → `network.js`, …) and this module only orchestrates them.
  */
 import {basename} from 'node:path'
 

@@ -12,16 +12,10 @@
  * ## Canonical store (~/.slopbox)
  *
  * All durable bytes live under a single host-level root — `~/.slopbox` — not inside
- * the box's own directory. This is what lets the colima/Docker-Desktop file-share be
- * shrunk to exactly `~/.slopbox` (see docs/colima.md): an escaped VM see only the
+ * the box's own directory. This is what allows the colima/Docker-Desktop file-share be
+ * shrunk to exactly `~/.slopbox`: an escaped VM sees only the
  * non-secret box state, never the rest of `$HOME` (notably `~/.ssh`, `~/.aws`, shell
  * history, and unrelated projects).
- *
- * Each box gets a deterministic subdirectory keyed by `projectName(box.path)` minus
- * its `slopbox_` prefix (see stateDirName below). A symlink at `<box>/.slopbox`
- * points at that directory so the files still appear "next to the project" exactly
- * where the README documents them — the bytes live under `~/.slopbox`, the view lives
- * under `<box>/.slopbox`. Direction is fixed: project -> store, NEVER store -> project.
  */
 import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
