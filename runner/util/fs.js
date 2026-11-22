@@ -1,15 +1,18 @@
 import {mkdir, lstat, readFile, readdir, readlink, realpath, symlink, writeFile} from 'node:fs/promises'
 import {dirname, isAbsolute, join, resolve, sep} from 'node:path'
 
-/* Recursively copies a file tree (Node ships no cross-version `cp` here). Preserves permission bits; drops mtime and never follows symlinks.
+/* Recursively copies a file tree (Node ships no cross-version `cp` here). Preserves
+   permission bits; drops mtime and never follows symlinks.
 
-   Symlink policy: a link is carried only when it is BOTH relative and resolves inside the copied root — internal links (pnpm workspaces, node_modules/.bin shims) are reproduced verbatim and keep working at the container's workdir coordinates. Everything else is dropped:
-     - absolute links — the target string is a host path (leaks host layout into the container) and it dangles there anyway (host coordinates ≠ container coordinates)
-     - relative links whose resolved target escapes the root (.. chains, possibly via symlinked intermediate dirs) — chasing them would pull in content the user never pointed at
+   Symlink policy: carry a link only when it is BOTH relative and resolves inside the
+   copied root — internal links (pnpm workspaces, node_modules/.bin shims) then keep
+   working at container workdir coordinates. Drop everything else:
+     - absolute links — target is a host path (leaks host layout) and dangles anyway
+     - escaping relative links (.. chains) — chasing them pulls in unpointed content
      - dangling links — dead weight for the agent
-   Dropped means dropped: nothing to leak, nothing for the agent to trip over. */
+   Dropped means dropped: nothing to leak, nothing to trip over. */
 
-/* Reads a symlink and returns the target string the copy should carry — i.e. the link is relative AND its fully-resolved target stays inside the already-realpath'd tree root — or null when the copy drops it (absolute, escaping, dangling, or unresolvable). `realpath` (not lexical path math) decides containment, so symlinked intermediate directories on the target path cannot smuggle the resolution outside. This is the single copy predicate shared by the copy itself and gate.js's enumeration, so the gate's count cannot diverge from what the copy carries. */
+// Link target when carried (relative AND realpaths inside root), else null; shared with gate.js.
 export async function readCarriedLink(root, linkPath) {
   const target = await readlink(linkPath)
   if (isAbsolute(target)) return null

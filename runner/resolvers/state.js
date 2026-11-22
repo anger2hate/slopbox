@@ -14,7 +14,7 @@ export function resolveState(host, {configExists}) {
     config_exists: configExists,
     // Whether the workdir has been materialized (a host path on disk).
     workdir_exists: existsSync(host.workdir_path),
-    // The runner-managed flag mode ('dir' | 'repo') recorded by a `--mode` flag, or null. Null does not mean undeclared — config.yaml's `workdir.mode` is a separate declaration channel.
+    // `--mode`-recorded mode or null; null ≠ undeclared (config workdir.mode is separate).
     flag_mode: readFlagMode(host.state_path)
   })
 }

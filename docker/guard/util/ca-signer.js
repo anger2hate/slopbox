@@ -26,7 +26,7 @@ export function createCaSigner(ca) {
     return params.replace(/\r+\n/g, '\n')
   }
 
-  // Serial number as derived from a timestamp + a counter so two mintings in the same ms never collide.
+  // Serial = timestamp + counter so two mintings in the same ms never collide.
   let nonce = 0
   function serial() {
     const buf = Buffer.alloc(20)

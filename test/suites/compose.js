@@ -3,8 +3,7 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 import {agentVolumes, assertStoreRoot, volumesOverride} from '#runner/lib/compose.js'
 import {storeRoot} from '#runner/resolvers/host.js'
 
-// The store root the fixtures reference: every bind source below must start with it, or the
-// store-mediation invariant assertion in agentVolumes throws.
+// Every bind source below must start with this store root or agentVolumes' invariant throws.
 let storeRootNow
 beforeEach(() => {
   process.env.SLOPBOX_STORE = '/store'

@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from 'vitest'
 
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
-// Stub the docker CLI at the process boundary: execFile reports a compose failure ("no such service") via its error callback — the "stack was never brought up" shape that previously crashed the idempotent down/status/clear read path.
+// Stub docker CLI: execFile fails "no such service" (the never-up stack shape that crashed reads).
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal()
   return {

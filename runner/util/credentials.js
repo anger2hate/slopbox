@@ -19,7 +19,7 @@ import {parse} from 'yaml'
  * is imported directly rather than via util/yaml.js.
  */
 
-// Detects the credential file format from an explicit `type` hint, falling back to the path's extension (`.json` → json, `.env` → env, anything else → yaml).
+// Detects credential format from a `type` hint, else the extension (.json, .env, else yaml).
 function detectType(type, path) {
   if (type === 'env' || type === 'json' || type === 'yaml' || type === 'yml') return type
   if (typeof path === 'string' && /\.(json|env)$/i.test(path)) {
@@ -28,7 +28,7 @@ function detectType(type, path) {
   return 'yaml'
 }
 
-// Resolve a dotted path against a plain object (refs.DEEPINFRA_API_KEY -> obj.refs.DEEPINFRA_API_KEY). Returns undefined when any step is missing. Backed by `dot-prop` so the traversal semantics are shared with the agent's `setPath` (see docker/agent/place-credentials.js) and cannot drift.
+// Resolves a dotted path against an object via dot-prop (shared with the agent's setPath).
 export function getPath(obj, name) {
   if (!obj || typeof name !== 'string') return undefined
   return getProperty(obj, name)
@@ -42,7 +42,7 @@ export function expandHome(path) {
   return path
 }
 
-// Credential files may be yaml, json, or dotenv `.env`; read whichever the path (or its .yml/.yaml/.json/.env sibling) resolves to, honoring an explicit `type` when the filename is ambiguous (e.g. an environment file with no `.env` extension). Returns the parsed object, or undefined when none resolve.
+// Reads a credential file (or .yml/.yaml/.json/.env sibling); undefined when none resolves.
 export async function readCredentialFile(path, type) {
   const candidates = [path]
   if (!extname(path)) {
@@ -59,7 +59,7 @@ export async function readCredentialFile(path, type) {
   return undefined
 }
 
-// Resolve a credential half's real key from its `path` + `name` (dotted into a yaml/json object, flat for a dotenv `.env`). Returns the string value, or null when it cannot be read (callers then treat it as "no credential"). `baseDir` (optional) is the box root: a `path` that is relative (e.g. `./config.yaml`) resolves against it; `~`/absolute paths are used as-is, and without a `baseDir` a relative path falls back to `$HOME` (legacy behavior for unanchored paths).
+// Resolves a half's key from path+name (dotted for yaml/json, flat for env); null when unreadable.
 export async function resolveCredential(half, baseDir) {
   const path = half?.path
   const name = half?.name

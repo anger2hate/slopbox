@@ -24,7 +24,7 @@ export function extractToken(rawLogs) {
   return match ? match[1] : null
 }
 
-// Polls the agent logs for dsh's URL token (up to ~90s). Returns the token, or null on deadline. Takes the resolved `box` facts object for the compose file/project/service, plus the compose `env` built downstream — dsh.js no longer re-imports the service name or compose path; it reads them off `box`.
+// Poll the agent logs for dsh's URL token (up to ~90s); returns the token or null on deadline.
 export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
   const {compose_file: composeFile, project} = box.host
   const {service} = box.agent
@@ -43,7 +43,7 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
   }
 }
 
-// The box's agent dsh home lives at <box>/.slopbox/.dsh (mounted at /root/.dsh). Takes the resolved box facts object; the state dir is read off `box.host.state_path`.
+// Return the box's agent dsh home, <box>/.slopbox/.dsh (in-container /root/.dsh).
 export function boxDshHome(box) {
   return join(box.host.state_path, '.dsh')
 }

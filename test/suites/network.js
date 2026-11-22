@@ -38,7 +38,7 @@ describe('proxySubnet', () => {
   })
 
   it('collisions stay rare for a modest box population', () => {
-    // b takes 255 values and c 256, so over 50 distinct paths a collision is vanishingly unlikely; this locks the intended sparsity (best-effort, not a hard guarantee).
+    // b spans 255 values, c 256 — 50 paths almost never collide; this locks the intended sparsity.
     const seen = new Set()
     for (let i = 0; i < 50; i++) {
       seen.add(proxySubnet(`/box-${i}`))

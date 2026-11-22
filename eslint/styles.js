@@ -5,6 +5,7 @@ import nodePlugin from 'eslint-plugin-n'
 
 import noMultilineLineComments from '#eslint/rules/no-multiline-line-comments.js'
 import noCycles from '#eslint/rules/no-cycles.js'
+import commentMaxLength from '#eslint/rules/comment-max-length.js'
 
 export default {
   files: ['**/*.js'],
@@ -15,7 +16,8 @@ export default {
     'slopbox': {
       rules: {
         'no-multiline-line-comments': noMultilineLineComments,
-        'no-cycles': noCycles
+        'no-cycles': noCycles,
+        'comment-max-length': commentMaxLength
       }
     }
   },
@@ -60,7 +62,10 @@ export default {
     '@stylistic/comma-dangle': ['error', 'never'],
 
     // Custom: multi-line `//` comments must be consolidated to one line
-    'slopbox/no-multiline-line-comments': 'warn',
+    'slopbox/no-multiline-line-comments': 'error',
+
+    // Custom: no comment may exceed 100 characters
+    'slopbox/comment-max-length': ['error', {max: 100}],
 
     // Custom: forbid import cycles between project files
     'slopbox/no-cycles': 'error',

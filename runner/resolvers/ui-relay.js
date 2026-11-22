@@ -6,7 +6,7 @@
  */
 import {uiHostPort} from '#runner/resolvers/network.js'
 
-// The service that publishes the agent UI port to the host: the guard (the agent sits on the internal sandbox_net, where Docker won't publish ports; the guard relays to it).
+// Service publishing the agent UI port: the guard (Docker won't publish from sandbox_net).
 export const UI_PUBLISH_SERVICE = 'guard'
 
 export function resolveUiRelay(host) {

@@ -247,7 +247,7 @@ describe('ensureWorkdir', () => {
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
-      // Simulate the symlink `up` creates: <box>/.slopbox -> the canonical state dir (whose workdir/ is the dest).
+      // Simulate up's symlink: <box>/.slopbox -> canonical state dir (its workdir/ is the dest).
       const dest = workdirPath(dir)
       await mkdir(join(dest, '..'), {recursive: true})
       await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')

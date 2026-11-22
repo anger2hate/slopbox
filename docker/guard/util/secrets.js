@@ -21,7 +21,7 @@ import {emit} from './logger.js'
 
 const KEY_RE = /^[0-9a-f]{64}$/
 
-// Logs a fatal secrets problem and returns the neutral "no credentials" shape so the guard still starts (and fails upstream) rather than crashing.
+// Log a fatal secrets problem; return the neutral no-credentials shape so the guard still starts.
 function fail(message) {
   try {
     emit('secrets', {error: message})
@@ -31,7 +31,7 @@ function fail(message) {
   return {credentials: {refs: {}}, api_proxy: []}
 }
 
-// Reads + deletes the key file, then returns a decryptor over SECRETS_ENCRYPTED. Returns {} when either input is absent so the guard starts but fails upstream.
+// Read + delete the key file, then decrypt SECRETS_ENCRYPTED; return {} when inputs are absent.
 export function decryptSecrets() {
   const blob = process.env.SECRETS_ENCRYPTED
   const keyFile = process.env.SECRETS_KEY_FILE
@@ -46,7 +46,7 @@ export function decryptSecrets() {
   } catch (err) {
     return fail(`failed to read the AES key file (${err.code ?? err.message}): ${keyFile}`)
   }
-  // Delete-on-use, FAIL CLOSED: if the unlink throws (EROFS on a read-only mount, EBUSY on a file bind mount, EACCES) the raw key is still on disk so "plaintext only in memory" is not enforceable — log an error and return the neutral no-credentials shape instead of carrying on with plaintext (a previous swallow-as-warning version silently left the raw key on the host).
+  // Delete-on-use is fail-closed: a failed unlink means the key stays on disk — return no creds.
   try {
     unlinkSync(keyFile)
   } catch (err) {

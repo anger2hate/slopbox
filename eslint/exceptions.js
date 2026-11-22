@@ -26,10 +26,10 @@ export default [
   }, {
     files: ['docker/guard/**/*.js'],
     rules: {
-      // The guard is a standalone package whose deps install into docker/guard/node_modules at build time, not the repo root.
+      // Guard deps install into docker/guard/node_modules at build time, not the repo root.
       'n/no-missing-import': 'off',
       'n/no-unpublished-import': 'off',
-      // The guard is a standalone package with its own package.json; its internal cross-folder imports (services/ → util/) legitimately use ../ (no `#guard/*` self-alias is available inside a nested package).
+      // Nested package: cross-folder imports legitimately use ../ (no #guard/* self-alias inside).
       'no-restricted-imports': 'off'
     }
   }]

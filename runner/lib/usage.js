@@ -1,7 +1,7 @@
 import {ps, inspect, stats} from '#runner/wrappers/docker.js'
 import {parseMemUsageBytes} from '#runner/util/format.js'
 
-// Per-box DISK (writable layers + distinct image sizes) and MEMORY; best-effort, resolving to 0 on failure.
+// Sum per-box disk (writable layers + image sizes) and memory; best-effort, 0 on failure.
 export async function projectDiskAndMemory(project, {env = process.env} = {}) {
   const empty = {diskBytes: 0, memoryBytes: 0}
   try {

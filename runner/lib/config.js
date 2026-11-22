@@ -20,14 +20,14 @@ function legacySibling(configFile) {
   return configFile.replace(/\.yaml$/, '.yml')
 }
 
-// The config path that actually exists on disk: the .yaml default, else the legacy .yml sibling, else null. This is the single `.yml` legacy-name fallback, scoped to the box config only — generated files (agent.config.yaml, compose.volumes.yaml) are never looked up with a fallback.
+// Return the config path that exists: .yaml default, else legacy .yml sibling, else null.
 export function existingConfigPath(configFile) {
   if (existsSync(configFile)) return configFile
   const legacy = legacySibling(configFile)
   return existsSync(legacy) ? legacy : null
 }
 
-// Reads a config.yaml by full path (falling back to the legacy config.yml). Returns null when absent, else an object ({ } when empty).
+// Read a config by full path; returns null when absent or unreadable, else an object.
 export async function readConfig(configFile) {
   const effective = existingConfigPath(configFile)
   if (effective === null) return null
@@ -44,7 +44,7 @@ export async function writeConfig(configFile, data) {
   await writeYaml(configFile, data)
 }
 
-// Writes a minimal `config.yaml` (with the resolved mode) only when none exists yet, so a first `up` persists the auto-detected mode without ever clobbering an existing config. A pre-existing legacy config.yml counts as "exists" and is left untouched.
+// Write a minimal config (resolved mode) only when none exists, so a first up never clobbers.
 export async function ensureConfig(configFile, data) {
   if (existingConfigPath(configFile) !== null) return
   await writeConfig(configFile, data)

@@ -3,11 +3,7 @@ import {describe, expect, it} from 'vitest'
 import {setPath} from '#agent/place-credentials.js'
 import {getPath} from '#runner/util/credentials.js'
 
-/*
- * The get/set pair must agree on traversal semantics so the agent (writer) and the resolver/guard
- * (reader) cannot drift on the credential store's dotted names. The setter is fail-loud (throws) on
- * anything that would let a fake be silently dropped; the reader is tolerant (undefined) on missing paths.
- */
+// get/set agree on dotted paths: setter throws (no silent drop); reader tolerates missing paths.
 describe('getPath/setPath parity', () => {
   it('round-trips a plain dotted name (refs.DEEPINFRA_API_KEY)', () => {
     const store = {}

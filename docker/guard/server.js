@@ -5,7 +5,7 @@ import {decryptSecrets} from './util/secrets.js'
 import {startInterceptor} from './services/tls-interceptor.js'
 import {startDnsServer} from './services/dns-server.js'
 
-/* The decrypted secret payload {credentials, api_proxy}: the master credentials (real refs, for the runner's bookkeeping) and the resolved api_proxy table (whose per-service key fields are real upstream keys). Decrypted on startup from SECRETS_ENCRYPTED + the mounted key file (deleted on use); held in memory only. */
+// Decrypted payload: master credentials + api_proxy table (real keys), held in memory only.
 const secrets = decryptSecrets()
 const apiProxy = secrets.api_proxy ?? []
 const egressMode = process.env.SLOPBOX_EGRESS === 'off' ? 'off' : 'on'

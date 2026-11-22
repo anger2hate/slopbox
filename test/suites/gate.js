@@ -77,10 +77,10 @@ describe('enumerate', () => {
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1')
-      // A REAL .slopbox dir at the root (pre-migration layout or pre-staged .slopbox/config.yaml — ensureSymlink leaves it) holds box state, not user content: the box CA key must never leak into even the count.
+      // Real root .slopbox dir (pre-migration/pre-staged) holds box state; the CA key must not count.
       await mkdir(join(dir, '.slopbox', 'ca'), {recursive: true})
       await writeFile(join(dir, '.slopbox', 'ca', 'ca.key'), 'PRIVATE')
-      // A user-owned .slopbox at depth is dropped by the copy (copyTree's ignore matches by name at any depth), so it must not be counted either.
+      // User-owned .slopbox at depth is dropped by copyTree's name-match ignore, so it must not count.
       await mkdir(join(dir, 'sub', '.slopbox'), {recursive: true})
       await writeFile(join(dir, 'sub', '.slopbox', 'state.json'), '{}')
       await writeFile(join(dir, 'sub', 'keep.txt'), 'keep')
@@ -102,7 +102,7 @@ describe('enumerate', () => {
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1')
       await symlink('doc.txt', join(dir, 'alias'))                  // carried: relative + resolves in-tree
-      // Everything else is dropped by the copy, so none of it counts — and a link to an outside directory is never walked, so the outside secret cannot leak into the count.
+      // The rest is dropped by the copy so it never counts; outside dirs are never walked, so no leak.
       await symlink(outside, join(dir, 'out-abs'))                  // drops: absolute, outside
       await symlink(relative(dir, outside), join(dir, 'out-rel'))   // drops: relative, escapes
       await symlink(dir, join(dir, 'in-abs'))                       // drops: absolute (host-path leak), in-tree

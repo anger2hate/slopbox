@@ -22,19 +22,12 @@ import {copyTree} from '#runner/util/fs.js'
  * `mounts/<basename(agent)>/` store dir (`mount.store_path`).
  */
 
-// The primary store-dir node name. `.slopbox` entries are skipped by name at ANY depth in a
-// dir-mode copy so the bytes are the user's content only: as the modern store-view symlink it
-// is already dropped by copyTree's link policy, but a REAL `.slopbox` directory is box state
-// material, not content — a pre-migration layout (ensureSymlink deliberately leaves real dirs
-// in place, with the box CA inside) or a user pre-staging `.slopbox/config.yaml` before the
-// first up.
+// Skip .slopbox entries at any depth in a dir-mode copy — box state, not user content.
 const SKIP_ENTRIES = new Set(['.slopbox'])
 
 const ignoreSlopbox = (entry) => SKIP_ENTRIES.has(entry)
 
-// Ensures a persistent repo-mode workdir (a clone the agent edits in place); it resumes an
-// existing clone. `readOnly` read-only repo mounts instead fall through to ensureContentFresh
-// (delete + re-clone each `up`).
+// Ensure a persistent repo clone (resumed if present); read-only repos regenerate instead.
 async function ensureRepoPersistent({src, dest}) {
   if (existsSync(join(dest, '.git'))) return dest
   if (existsSync(dest)) {
@@ -89,7 +82,7 @@ export async function ensureWorkdir(box) {
   return await ensureContent({src, dest, mode: box.config.mode, readOnly: box.config.read_only})
 }
 
-// The workdir lives at box.host.workdir_path; `box` is the box-facts object carrying its source `box.host.path` and destination `box.host.workdir_path`.
+// Return the workdir target: src box.host.path, dest box.host.workdir_path.
 function workdirTarget(box) {
   return {src: box.host.path, dest: box.host.workdir_path}
 }
@@ -104,7 +97,7 @@ export async function ensureMount(box, mount) {
   })
 }
 
-// Ensures EVERY declared extra mount materializes (in declaration order) and returns their store paths.
+// Ensure every declared extra mount materializes in order; returns the store paths.
 export async function ensureMounts(box) {
   const paths = []
   for (const mount of box.mounts) {

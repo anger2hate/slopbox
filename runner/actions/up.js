@@ -38,8 +38,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
     return
   }
 
-  // The same gate per declared extra mount: an undeclared dir-mode mount host errors before
-  // anything is created (design: auto-detection only yields `repo`; dir must be declared).
+  // Gate each extra mount the same way: undeclared dir-mode errors before anything is created.
   for (const mount of box.mounts) {
     const mountGate = await gateMount(mount)
     if (mountGate !== null) {
@@ -66,8 +65,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
   // Provision the agent workdir (repo: clone; dir: one-way synced copy).
   await workdir.ensureWorkdir(box)
 
-  // Provision every declared extra mount under mounts/<basename(agent)>/ (clone/copy/scratch
-  // per each mount's mode + read_only).
+  // Provision each declared extra mount under mounts/<basename(agent)>/ per its mode + read_only.
   await workdir.ensureMounts(box)
 
   // Setup guard certificate authority.
@@ -114,7 +112,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
   // Docker compose up sets up the entire stack.
   await docker.up(opts)
 
-  // The UI port is published on loopback at the deterministic project-hash port (compose.yaml's `127.0.0.1:${SLOPBOX_UI_PORT}` + resolvers/network.js).
+  // The UI port is loopback-published at the deterministic project-hash port (see network.js).
   const host = `127.0.0.1:${box.ui_relay.host_port}`
 
   // DSH prints its URL line some time after boot — up to 90s on a cold start.
@@ -126,7 +124,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
   outUrlSection(host, token, box)
   out()
 
-  // Runner-side backstop to the guard's delete-on-use: by the time dsh boots (or the 90s wait lapses) the guard has long run decryptSecrets (module load, before any listener binds), so its key is already deleted and this just harvests the empty secrets/ dir — a key STILL on disk was never consumed, so delete it and warn loudly, because the guard is running without credentials.
+  // Reap backstop to the guard's delete-on-use: a key STILL on disk was never consumed — warn.
   if (await reapSecretsKey(box)) {
     err('  ! the guard never consumed its secrets key — leftover key deleted, but this')
     err('  !   box is running WITHOUT credentials. Check the guard logs:')
@@ -187,7 +185,7 @@ function outPreBuildInfo(box) {
   }
 }
 
-// Reports one extra mount. Scratch mounts have a store-backed empty dir; others summarize their mode + read-only oneness.
+// Report one extra mount; scratch mounts get a store-backed empty dir, others mode + read-only.
 function outMountInfo(mount) {
   if (mount.scratch) {
     out(`  → scratch  — empty store dir at ${mount.store_path} (mounted at ${mount.agent}, writable, persists)`)
@@ -198,7 +196,7 @@ function outMountInfo(mount) {
   out(`  → mount    — ${ro} ${mode} at ${mount.store_path} (mounted at ${mount.agent})`)
 }
 
-// Full compose `-f base -f override -p <project>` prefix, so hints work when pasted from any directory.
+// Full compose -f/-p prefix, so the hints work when pasted from any directory.
 function composePrefix(box) {
   return `docker compose -f ${box.host.compose_file} -f ${box.host.compose_volumes_file} -p ${box.host.project}`
 }

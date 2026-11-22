@@ -8,7 +8,7 @@ import {isMode, readFlagMode} from '#runner/util/mode.js'
 
 export {MODES} from '#runner/util/mode.js'
 
-// The detection rule is literal: a `.git` entry directly in the path means repo mode; slopbox never walks up.
+// Detects mode literally: `.git` directly in the path → repo, else dir; never walks up.
 export function detectMode(box) {
   try {
     statSync(join(box, '.git'))

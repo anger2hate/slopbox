@@ -21,7 +21,7 @@ import {createProxyMiddleware} from 'http-proxy-middleware'
 import {createCaSigner} from '../util/ca-signer.js'
 import {emit} from '../util/logger.js'
 
-// One JSONL line per interceptor event, persisted to logs/tls.log and mirrored to stdout (see logger.js). Used for every swap/connection decision so a silent proxy failure is diagnosable.
+// Log one JSONL line per event (logs/tls.log + stdout) so swap/connection failures stay visible.
 function log(fields) {
   emit('tls', fields)
 }
@@ -49,12 +49,12 @@ function buildHostLookup(services) {
   return map
 }
 
-// Resolve the swap target for a hostname, or null when it is not allowlisted. Accepts an optional lookup map so the pure resolution is testable without mutating the module-level hostLookup.
+// Return the swap target for a hostname or null; injectable lookup keeps resolution pure/testable.
 function swapFor(hostname, lookup = hostLookup) {
   return lookup.get(String(hostname).toLowerCase()) ?? null
 }
 
-// Recover the original destination from a REDIRECT'd socket. Node exposes no SO_ORIGINAL_DST directly; this remains a stub so the pure-SNI path is the current recovery (sufficient for 443, and port 80 is 301-redirected onto TLS).
+// Stub for SO_ORIGINAL_DST recovery (Node lacks it); SNI suffices — port 80 301s onto TLS.
 function originalDst(_socket) {
   return {host: null, port: null}
 }
@@ -67,7 +67,7 @@ function findHeadEnd(buf) {
   return idx === -1 ? -1 : idx + 4
 }
 
-// Swap the fake proxy_secret for the real key inside a single header value (the agent's Authorization header). Returns {value, replaced}.
+// Swap proxy_secret for the real key in the Authorization header; return {value, replaced}.
 function swapSecret(value, service) {
   if (typeof value !== 'string' || !service.proxySecret || service.proxySecret === service.key) {
     return {value, replaced: false}
@@ -128,7 +128,7 @@ function buildAllowlistProxy() {
 function serveTls(tlsPort) {
   const server = tls.createServer({
     SNICallback: (servername, cb) => {
-      // Mint a per-SNI leaf cert signed by the box's CA so the agent's handshake succeeds; without CA material we refuse cleanly rather than present nothing.
+      // Mint a per-SNI leaf cert so the handshake succeeds; refuse cleanly with no CA material.
       if (!signer?.hasMaterial) {
         const err = new Error('no CA material configured')
         log({event: 'tls-sni-error', servername, error: err.message})
@@ -158,13 +158,13 @@ function serveTls(tlsPort) {
     })
 
     if (service != null) {
-      // Allowlisted: terminate the decrypted client socket into the HTTP server, which proxies via http-proxy-middleware (correct framing, credential swap).
+      // Allowlisted: feed the decrypted socket into the HTTP proxy server (framing, key swap).
       httpServer.emit('connection', client)
       return
     }
 
     if (egressMode === 'off') {
-      // egress off + not allowlisted: no raw pipe. In off mode the raw-pipe fallback would otherwise have the guard re-dial the origin out egress_net (not subject to FORWARD), leaking egress for hosts the agent must not reach. Refuse.
+      // Egress off + not allowlisted: refuse; a raw pipe would leak egress past FORWARD rules.
       log({event: 'tls-denied', host: upstreamHost, reason: 'egress off, not allowlisted'})
       client.destroy()
       return
@@ -190,7 +190,7 @@ function serveTls(tlsPort) {
       })
       client.destroy()
     })
-    /* Half-close propagation: a FIN in one direction forwards as a graceful end(), not a hard destroy(), so a slow/long-lived response (SSE token streams) is not severed when the client half-closes its request side after sending the body. */
+    // Forward FIN as graceful end(), not destroy(), so SSE streams survive client half-close.
     client.on('error', () => upstream.destroy())
     client.on('end', () => upstream.end())
     client.on('close', () => upstream.destroy())
@@ -222,7 +222,7 @@ httpServer.on('clientError', (err, socket) => {
   else socket.destroy()
 })
 
-// Port 80 (plain HTTP) — default: 301 redirect onto the TLS path so everything with a recoverable SNI lands there. Read only the Host header to build the Location.
+// Port 80: 301-redirect onto TLS so SNI-recoverable flows land there; read only the Host header.
 function servePlainHttp(httpPort) {
   const server = net.createServer((client) => {
     let buf = Buffer.alloc(0)
@@ -241,7 +241,7 @@ function servePlainHttp(httpPort) {
       const bare = host.replace(/:\d+$/, '')
 
       if (egressMode === 'off') {
-        // egress off: refuse plain HTTP outright (no 301 onto TLS, no reachability), matching the HTTPS path's refusal of non-allowlisted hosts. The 301 would otherwise let an agent keep talking HTTP through the guard where HTTPS is correctly blocked.
+        // Egress off: refuse plain HTTP outright — a 301 onto TLS would keep HTTP reachable.
         log({event: 'http-denied', host: bare, reason: 'egress off, plain HTTP refused'})
         client.destroy()
         return
@@ -270,12 +270,12 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Entry point called by server.js after it has decrypted the secrets. services is the resolved api_proxy table (array of {name, hostname, key, proxySecret}) the runner ships from config.yaml `guard.api_proxy:`; it keys SNI interception and the proxy_secret -> real-key swap. ca is the box CA ({key, cert} PEM) for minting leaf certs. egressMode 'off' refuses non-allowlisted hosts instead of raw-piping them.
+// Start interception: services key SNI + secret swap, ca mints leaves, egressMode gates raw pipes.
 export function startInterceptor({services, ca, egressMode: mode = 'on'}) {
   hostLookup = buildHostLookup(services)
   egressMode = mode === 'off' ? 'off' : 'on'
 
-  // Emit the resolved allowlist once at startup so a missing/malformed service is visible immediately (rather than a silent raw-pipe later).
+  // Log the resolved allowlist at startup so a missing/malformed service surfaces immediately.
   const entries = [...hostLookup.entries()].map(([hostname, s]) => ({hostname, name: s.name, hasKey: typeof s.key === 'string' && s.key.length > 0}))
   if (egressMode === 'off') {
     log({event: 'tls-egress-off', note: 'egress off — non-allowlisted 80/443 connections are refused (no raw pipe)'})

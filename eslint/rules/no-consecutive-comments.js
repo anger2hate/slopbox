@@ -1,4 +1,4 @@
-// Flags two or more consecutive YAML comment lines as a block that should be consolidated; mirrors eslint/rules/no-multiline-line-comments.js for YAML, where a comment is any `# ...` line.
+// YAML twin of no-multiline-line-comments: flag runs of consecutive `#` comment lines.
 export default {
   meta: {
     type: 'suggestion',

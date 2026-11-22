@@ -1,4 +1,4 @@
-// Central logging sink for slopbox. Actions import `out`, `err`, and `warn` instead of calling console.* directly, so the eslint no-console rule only needs to be disabled here.
+// Central logging sink — actions use these instead of console.* (no-console disabled only here).
 let enabled = true
 let writeOut = (...args) => console.log(...args)
 let writeErr = (...args) => console.error(...args)

@@ -13,7 +13,7 @@ import {join} from 'node:path'
  *     "next to the project" where README documents them. Direction is project -> store.
  */
 
-// Ensures `<box>/.slopbox` exists as a symlink to `box.host.state_path`. Idempotent: a real directory already in place is left untouched (and treated as a pre-migration box).
+// Ensure <box>/.slopbox symlinks to the state dir; a pre-existing real dir is left untouched.
 export async function ensureSymlink(box) {
   const link = join(box.host.path, '.slopbox')
   const target = box.host.state_path

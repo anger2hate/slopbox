@@ -27,7 +27,7 @@ async function writeConfig(box, config) {
   await writeFile(configPath(box), stringify(config))
 }
 
-// Writes the example deepinfra service — lifted to top-level `secrets:` and paired to `guard.api_proxy` by matching key — plus its credential file into a temp box.
+// Write the example deepinfra service (top-level secrets, guard-paired) + credential file.
 async function writeExample(box) {
   await writeConfig(box, {
     secrets: {

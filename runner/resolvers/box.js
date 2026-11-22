@@ -26,7 +26,7 @@ import {resolveGuard} from '#runner/resolvers/guard.js'
 import {resolveConfig} from '#runner/resolvers/config.js'
 import {resolveMounts} from '#runner/resolvers/mounts.js'
 
-// The path-derived core every verb needs: an absolute, directory-guarded box path plus its compose project name and basename. Mode/workdir/config/api_proxy are added below.
+// Returns the absolute, directory-guarded box path plus compose project name and basename.
 function resolveBase({path = '.'} = {}) {
   const absolute = resolvePath(path)
   if (!isDirectory(absolute)) {
@@ -57,13 +57,13 @@ export async function resolveBox({path = '.', mode} = {}) {
     guard: resolveGuard(),
     network,
     ui_relay: uiRelay,
-    // The resolved extra-mount records (empty when none declared); the workdir is the fixed point and not repeated here.
+    // Resolved extra-mount records (empty when none declared); the workdir is resolved elsewhere.
     mounts: resolveMounts(base.path, config),
     state,
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,
-      // The workdir's effective read-only flag: `workdir.read_only` if declared, else the mode default (`repo → false`, `dir → true`). Derived here so compose (`:ro`) and provisioning (`workdir.js`) share one fact without a lib→lib edge.
+      // Workdir read-only: declared value ?? mode default (dir → true); shared by compose + provisioning.
       read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir'),
       api_proxy: apiProxy
     }),

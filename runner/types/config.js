@@ -2,7 +2,7 @@ import types from './lib/index.js'
 
 const {set} = types.use('config')
 
-// A mount (extra) or the workdir (primary) mode enum — `dir` is an explicitly declared plain directory; `repo` carries a `.git`.
+// Define the workdir/mount mode enum: dir = declared plain dir, repo = carries a .git.
 const modeProperty = {
   'type': 'string',
   'enum': ['dir', 'repo']
@@ -12,7 +12,7 @@ set('config-file', {
   'type': 'object',
   'additionalProperties': false,
   'properties': {
-    // The workdir — the box path you ran `slopbox up` against. Policy only: no `host` (it IS the box path) and no `agent` (derived: /<basename>).
+    // The workdir (the box path): no host (it IS the path), no agent (derived /<basename>).
     'workdir': {
       'type': 'object',
       'additionalProperties': false,
@@ -139,4 +139,4 @@ set('config-file', {
   }
 })
 
-// Note: top-level `mode`/`mount` are removed (clean pre-release break); stale files are rejected with a specific migration error before the schema check — see runner/resolvers/config.js.
+// Note: top-level mode/mount are removed; stale files get a migration error (resolvers/config.js).

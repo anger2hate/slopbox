@@ -1,4 +1,4 @@
-// Flags import cycles across the project's own source files. It resolves both the package.json "imports" subpath aliases (`#runner/*`, `#guard/*`, `#eslint/*`, `#test/*`) and plain relative imports into absolute file paths, builds a directed dependency graph over those files, and reports the edge that closes each cycle. It exists because ESLint 10 has no supported cycle rule (eslint-plugin-import caps its peer range at ESLint 9), and a bespoke rule can additionally understand the repo's `#` aliases without extra resolver plumbing. External packages (`node:*`, bare specifiers) are ignored — only edges between project files matter.
+// Flag import cycles among repo files; resolves `#` aliases and relative paths; bare/node: ignored.
 
 import {readFileSync, readdirSync} from 'node:fs'
 import {dirname, isAbsolute, join, resolve} from 'node:path'
@@ -9,7 +9,7 @@ const REPO_ROOT = resolve(dirname(new URL(import.meta.url).pathname), '../..')
 const packageJson = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
 const IMPORTS = packageJson.imports ?? {}
 
-// Resolve a `#alias/sub/path` specifier against the "imports" map, e.g. `{ "#runner/*": "./runner/*" }` + `#runner/lib/mode.js` -> `<repo>/runner/lib/mode.js`.
+// Map `#alias/sub/path` through the "imports" table, expanding `*` with the matched subpath.
 function resolveAlias(source) {
   if (!source.startsWith('#')) return null
   for (const [alias, target] of Object.entries(IMPORTS)) {
@@ -24,7 +24,7 @@ function resolveAlias(source) {
   return null
 }
 
-// Turn one module specifier into an absolute project-file path, or null when it is external (bare specifier / node builtin) and therefore outside the graph.
+// Specifier → absolute project path, or null when external (bare/node:) and outside the graph.
 function resolveSpecifier(source, fromFile) {
   if (source.startsWith('#')) {
     const mapped = resolveAlias(source)
@@ -37,7 +37,7 @@ function resolveSpecifier(source, fromFile) {
 
 const IMPORT_RE = /\bfrom\s+(['"])(.*?)\1|\bimport\s*(?:[^'"]*?\s+from\s+)?(['"])(.*?)\3/g
 
-// All `import` statements, keyed by resolved target with their source line, so a reported cycle points at the exact `import ... from "..."` line.
+// Import edges (resolved target → line) so a reported cycle points at the exact import line.
 function importEdges(sourceText, file) {
   const edges = new Map() // specifier -> {line}
   for (const m of sourceText.matchAll(IMPORT_RE)) {
@@ -76,7 +76,7 @@ function listFiles() {
   return out
 }
 
-// Lazily computed whole-repo graph + cycle list; cached so the per-file rule doesn't rebuild it for every file eslint visits.
+// Whole-repo graph + cycle list, computed once and cached across linted files.
 let CACHE = null
 
 function analyze() {

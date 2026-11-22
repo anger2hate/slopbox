@@ -28,10 +28,10 @@ import {homedir} from 'node:os'
 import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-// Every box's compose project name starts with this prefix (`slopbox list` matches on it — see boxes.js).
+// Compose project name prefix (`slopbox list` matches on it — see boxes.js).
 const PROJECT_PREFIX = 'slopbox_'
 
-// One path → one agent: the project derives from the normalized box path, so same-named boxes stay distinct.
+// One path → one project: derives from the box path, so same-named boxes stay distinct.
 export function projectName(box) {
   const slug = basename(box)
     .toLowerCase()
@@ -48,21 +48,21 @@ export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yaml', i
 
 // The durable-state directory name, relative to the box path (the human-facing view).
 export const CONFIG_DIR = '.slopbox'
-// The box's config file name within the state dir (the `.yml` legacy fallback lives in lib/config.js, not here).
+// Config file name within the state dir (the `.yml` legacy fallback lives in lib/config.js).
 export const CONFIG_FILE = 'config.yaml'
-// The primary workdir directory name within the state dir (repo mode: git clone; dir mode: read-only one-way synced copy).
+// Workdir directory name within the state dir (repo: git clone; dir: read-only synced copy).
 export const WORKDIR_DIR = 'workdir'
-// The extra-mounts directory name within the state dir (created only when mounts are declared; per-mount <name> = basename(agent path)).
+// Extra-mounts dir name (only when mounts are declared; per-mount name = basename of agent path).
 export const MOUNTS_DIR = 'mounts'
-// The generated compose override that carries the agent's fully-assembled `volumes:` list (written once per `up`, so the checked-in compose.yaml never splices mount specs across env vars).
+// Generated compose override carrying the agent's assembled volumes list (written once per up).
 export const VOLUMES_FILE = 'compose.volumes.yaml'
 
-// The single host-level root all box state nests under. Defaults to `~/.slopbox` (the directory the colima/Docker-Desktop file-share must be shrunk to); `SLOPBOX_STORE` overrides it for tests and for users who want the store elsewhere. Evaluated lazily so callers/tests can set the env var after import.
+// Host-level box-state root: `~/.slopbox` or SLOPBOX_STORE; evaluated lazily for tests.
 export function storeRoot() {
   return process.env.SLOPBOX_STORE || join(homedir(), CONFIG_DIR)
 }
 
-// The directory name for a box's state within storeRoot(). This is `projectName`'s stable `<slug>-<digest8>` identity with the compose prefix stripped, so the on-disk name matches what README documents (`~/.slopbox/projects/<projectName>/`) while remaining deterministic and collision-resistant.
+// Box state dir name: projectName's `<slug>-<digest8>` minus the compose prefix.
 export function stateDirName(box) {
   const root = typeof box === 'string' ? box : box.path
   return projectName(root).slice(PROJECT_PREFIX.length)
@@ -84,12 +84,12 @@ export function workdirPath(box) {
   return join(stateDir(box), WORKDIR_DIR)
 }
 
-// <box>/.slopbox/compose.volumes.yaml — the generated override carrying the agent's assembled volumes (written by `up`).
+// <box>/.slopbox/compose.volumes.yaml — the generated override written by `up`.
 export function volumesFile(box) {
   return join(stateDir(box), VOLUMES_FILE)
 }
 
-// The store path for an extra mount, keyed by its agent target: mounts/<basename(agent)>/ under the state dir. The `agent` value is the mount's name — unique targets give unique, human-meaningful store paths.
+// Store path for an extra mount: mounts/<basename(agent)>/ under the state dir.
 export function mountStorePath(box, agentTarget) {
   return join(stateDir(box), MOUNTS_DIR, basename(agentTarget))
 }
@@ -106,11 +106,9 @@ export function resolveHost(base) {
     // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),
     compose_file: COMPOSE_FILE,
-    // Generated override carrying the assembled `volumes:` list (see lib/compose.js); passed as a second `-f` so Compose merges it into the base file.
+    // Generated volumes override (see lib/compose.js); passed as a second `-f` to Compose.
     compose_volumes_file: volumesFile(base.path),
-    // The canonical store root (~/.slopbox, or SLOPBOX_STORE). Every box's state nests under
-    // it; compose asserts each bind source stays beneath it (store-mediation invariant). A host
-    // path fact, so lib/compose.js reads it off `box` rather than importing a resolver.
+    // Store root: compose asserts every bind source stays beneath it (store-mediation invariant).
     store_root: storeRoot()
   })
 }

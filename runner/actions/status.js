@@ -20,8 +20,7 @@ function outBoxDetails(box) {
   out(`Config  ${box.state.config_exists ? box.host.config_path : '(not written yet)'}`)
 }
 
-// Lists every declared extra mount (agent → store path, with its resolved read-onlyness). A
-// scratch mount has no source dir, only a store path.
+// List declared extra mounts (agent → store, with read-onlyness); a scratch mount has no source.
 function outMounts(box) {
   if (box.mounts.length === 0) return
   for (const mount of box.mounts) {

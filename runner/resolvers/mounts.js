@@ -26,21 +26,19 @@ import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {detectMode} from '#runner/resolvers/mode.js'
 import {isDirectory} from '#runner/util/path.js'
 
-// Expands a leading `~` in a config `host:` path to the current user's home directory.
-// A relative (non-`~`) path fails the host-is-a-directory check below: it would resolve
-// against an arbitrary cwd at provision time, so it is rejected up front.
+// Expands a leading `~` to the home dir; relative paths fail the directory check below.
 export function expandHome(value) {
   if (value === '~') return homedir()
   if (value.startsWith('~/') || value.startsWith('~\\')) return join(homedir(), value.slice(2))
   return value
 }
 
-// Resolves one declared mount into its frozen record. `boxPath` is the box root (raw path string) used for store-path derivation.
+// Resolves one declared mount into its frozen record; boxPath anchors the store-path derivation.
 function resolveMount(boxPath, raw) {
   const agent = raw.agent
   const scratch = raw.host === undefined
 
-  // A scratch mount has no host/source/dir-mode semantics — just a store dir (empty, writable, persistent).
+  // A scratch mount has no host/mode semantics — just a store dir (empty, writable, persistent).
   if (scratch) {
     return Object.freeze({
       agent,
@@ -66,9 +64,7 @@ function resolveMount(boxPath, raw) {
     host,
     mode,
     read_only: readOnly,
-    // Whether `mode` was *declared* on the mount (vs auto-detected) — the dir-mode gate's
-    // declaration check keys off this, so an auto-detected `dir` mount still requires an
-    // explicit `mode: dir`.
+    // Whether `mode` was declared — the dir-mode gate keys off this for auto-detected `dir` mounts.
     mode_declared: raw.mode !== undefined,
     scratch: false,
     store_path: mountStorePath(boxPath, agent)

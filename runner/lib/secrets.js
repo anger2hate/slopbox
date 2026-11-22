@@ -36,7 +36,7 @@ import {getPath} from '#runner/util/credentials.js'
  * it (a leftover key at that point means the box is running without credentials).
  */
 
-// One combined, env-safe payload the guard reads as SECRETS_ENCRYPTED: `<iv hex>.<tag hex>.<ciphertext base64url>`; the AES key travels separately.
+// Seal as one env-safe blob, `<iv hex>.<tag hex>.<ct base64url>`; the AES key travels apart.
 export function sealSecrets(json) {
   const key = randomBytes(32) // AES-256
   const iv = randomBytes(12)  // GCM recommended IV length
@@ -47,7 +47,7 @@ export function sealSecrets(json) {
   return {blob, key: key.toString('hex')}
 }
 
-// Reads the whole master credentials object; the guard's encrypted SECRETS_ENCRYPTED is built from this. Returns {} when absent.
+// Read the whole master credentials object (the seal source); returns {} when absent.
 export async function readMasterCredentials(master) {
   const src = join(master, '.credentials.yaml')
   if (!existsSync(src)) return {}
@@ -59,7 +59,7 @@ export async function readMasterCredentials(master) {
   }
 }
 
-// Writes the AES key the guard mounts and deletes-on-use (owner-only; never in .dsh) to a dedicated `<state>/secrets/` subdir whose *directory* is bound into the guard, so the guard's delete-on-use unlinks a plain directory entry and actually removes the key from the host (a file bind mount would leave it behind — see the module header); the dir is 0700 and the key stays 0600. `box` is the resolved box-facts object; the state dir is read off `box.host.state_path`.
+// Write the delete-on-use AES key to <state>/secrets/ (dir 0700, key 0600; dir-mounted, not file).
 export async function writeSecretsKey(box, key) {
   const dir = join(box.host.state_path, 'secrets')
   const file = join(dir, 'secrets.key')
@@ -67,7 +67,7 @@ export async function writeSecretsKey(box, key) {
   await writeFile(file, `${key}\n`, {mode: 0o600})
 }
 
-// Runner-side backstop to the guard's delete-on-use, called at the end of `up` (after the agent has booted, i.e. long after the guard's startup decrypt): removes the whole `<state>/secrets/` dir host-side. Normally the guard has already deleted the key and this just harvests the empty dir; a key still on disk here was never consumed by the guard — it is deleted and `true` is returned so the caller can warn that the box is running without credentials. Host-side unlink is immune to the container mount-point semantics (EBUSY/EROFS) that motivated the directory mount, and removing the dir under the guard's now-unused mount is safe: nothing re-reads it after decryptSecrets. `box` is the resolved box-facts object (state dir at `box.host.state_path`).
+// Remove <state>/secrets/ host-side post-boot; returns true when a never-consumed key was deleted.
 export async function reapSecretsKey(box) {
   const dir = join(box.host.state_path, 'secrets')
   const leftover = existsSync(join(dir, 'secrets.key'))
@@ -75,7 +75,7 @@ export async function reapSecretsKey(box) {
   return leftover
 }
 
-// Seals (encrypts) the box's secrets for the guard: the master credentials plus the resolved api_proxy table, then persists the guard's AES key and returns the compose `SLOPBOX_SECRETS_*` env vars. `seeded` is the agent-config seeding result (fakes + services) from `credentials.seedAgentConfig`.
+// Seal master creds + resolved api_proxy table for the guard; returns the SLOPBOX_SECRETS_* env.
 export async function sealBoxSecrets(box, seeded) {
   const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
   const masterCreds = await readMasterCredentials(master)
@@ -83,7 +83,7 @@ export async function sealBoxSecrets(box, seeded) {
   const fakes = seeded?.fakes
   const services = seeded?.services ?? box.config.api_proxy ?? []
 
-  // Bind each service's proxy_secret to its generated fake (or a manual literal), and resolve the real key for auto-derived entries from the master store (host half). A service whose key still does not resolve ships null and gets no swap (warn-not-fail).
+  // Bind each proxy_secret to its fake; unresolvable keys ship null (warn-not-fail, no swap).
   const apiProxy = services.map((s) => {
     const fake = fakes?.get(s.name)
     const proxySecret = typeof fake === 'string' ? fake : (typeof s.proxySecret === 'string' ? s.proxySecret : null)

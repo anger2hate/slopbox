@@ -136,7 +136,7 @@ describe('list (table)', () => {
 
     await list({})
 
-    // The NAME column is padded to the widest name, so assert on column labels rather than exact spacing.
+    // NAME column is padded to the widest name, so assert on labels, not exact spacing.
     expect(lines[0]).toMatch(/^NAME\s+STATUS\s+DISK\s+MEMORY \(GB\)$/)
     expect(lines[1]).toContain('slopbox_one-11111111')
     expect(lines[1]).toContain('running(1)')

@@ -24,7 +24,7 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   }
 })
 
-// Sentinel segment that forces the guard's delete-on-use `unlinkSync` to fail under the fail-closed test (root bypasses directory-write permission checks, so a chmod'd dir cannot be relied on); all other node:fs calls still delegate to the real module.
+// Marker making unlinkSync fail (root ignores chmod'd-dir perms); other fs calls pass through.
 const FAIL_UNLINK_MARKER = '__block-unlink__'
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal()
@@ -64,7 +64,7 @@ async function writeMaster(master, {credentials} = {}) {
   }
 }
 
-// Resolves the test box through the real resolver so `api_proxy` are on the box facts, as they are in `up`.
+// Resolve through the real resolver so api_proxy lands on the box facts, as in up.
 async function resolveTestBox(path) {
   return await resolveBox({path})
 }
@@ -232,13 +232,13 @@ describe('sealBoxSecrets', () => {
 
       const {secretsBlob, secretsKey} = await sealBoxSecrets(await resolveTestBox(box))
 
-      // The payload is AES-256-GCM-encrypted (secretsBlob) with a separate key; the plaintext is recovered only on the guard side with that key.
+      // Payload is AES-256-GCM-encrypted with a separate key; plaintext is recovered guard-side only.
       const decoded = JSON.parse(unseal(secretsBlob, secretsKey))
       expect(decoded.credentials.version).toBe(1)
       expect(decoded.credentials.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
       expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
 
-      // The AES key is written to the box's dedicated secrets/ subdir (0700 dir, 0600 key) whose directory the guard mounts and deletes-on-use.
+      // AES key lands in the box's secrets/ subdir (0700 dir, 0600 key), guard deletes it on use.
       const secretsDir = join(stateDir(box), 'secrets')
       expect(statSync(secretsDir).mode & 0o777).toBe(0o700)
       expect(await readFile(join(secretsDir, 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
@@ -353,7 +353,7 @@ describe('sealBoxSecrets', () => {
 
       const {manifest, fakes} = await seedAgentConfig(resolved)
 
-      // The fakes document is a plain (non-secret) map keyed by the service name (secrets.<name>), written read-only-mountable (0644), NOT owner-only.
+      // fakes doc: plain non-secret map keyed by service name, mode 0644 (mountable), NOT owner-only.
       const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
       expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
       const fakesMode = statSync(fakesPath).mode & 0o777
@@ -403,7 +403,7 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
       const {fakes} = await seedAgentConfig(resolved)
 
-      // The runner always produces a fresh fake keyed by the service name (secrets.<name>); placement overwrites whatever was there.
+      // Runner always mints a fresh fake keyed by service name; placement overwrites whatever was there.
       expect(fakes.get('deepinfra')).toBeTruthy()
       const fakesDoc = JSON.parse(await readFile(join(stateDir(box), 'fakes'), 'utf8'))
       expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
@@ -448,9 +448,9 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(manifest.secrets).toHaveProperty('deepinfra')
       expect(manifest.secrets).toHaveProperty('modal')
 
-      // Auto-derived entries carry a host half defaulting to the master store (where to retrieve the real key), and an agent half naming the apiKeyEnv slot.
+      // Auto-derived: host half defaults to the master store; agent half names the apiKeyEnv slot.
       expect(manifest.secrets.deepinfra.agent.name).toBe('refs.DEEPINFRA_API_KEY')
-      // The agent half's `path` is a container-resolved path (NOT a host path) — the entrypoint's placement source of truth, defaulting to the container dsh credential store.
+      // agent.path is container-resolved (NOT a host path) — the entrypoint's placement source of truth.
       expect(manifest.secrets.deepinfra.agent.path).toBe('~/.dsh/.credentials.yaml')
       expect(manifest.secrets.deepinfra.host).toEqual({
         type: 'yaml',
@@ -459,13 +459,13 @@ describe('seedAgentConfig (fresh install)', () => {
       })
       expect(manifest.secrets.modal.agent.name).toBe('refs.MODAL_API_KEY')
 
-      // The reconciled services auto-derive endpoint/hostname from the patch's baseURL, so the guard can allowlist/swap without the human declaring guard.api_proxy.
+      // Services auto-derive endpoint/hostname from the patch's baseURL; no guard.api_proxy decl needed.
       const deepinfraService = services.find((s) => s.name === 'deepinfra')
       expect(deepinfraService.hostname).toBe('api.deepinfra.com')
       expect(deepinfraService.endpoint).toBe('https://api.deepinfra.com')
       expect(deepinfraService.host.name).toBe('refs.DEEPINFRA_API_KEY')
 
-      // The manifest carries the derived guard.api_proxy (allowlist/swap table), so the generated file is self-contained and interception is set up.
+      // Manifest carries derived guard.api_proxy (allowlist/swap table) — the file is self-contained.
       expect(manifest.guard.api_proxy).toMatchObject({
         deepinfra: {endpoint: 'https://api.deepinfra.com'},
         modal: {endpoint: 'https://api.modal.com'}
@@ -475,7 +475,7 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(fakes.get('deepinfra')).toBeTruthy()
       expect(fakes.get('modal')).toBeTruthy()
 
-      // The fakes document holds both fakes keyed by their service names (secrets.<name>); it is a plain (non-secret, 0644) read-only-mountable map, NOT the agent store.
+      // fakes doc: both fakes keyed by service name; plain non-secret 0644 map, NOT the agent store.
       const fakesPath = join(stateDir(box), 'fakes')
       const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
       expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
@@ -485,7 +485,7 @@ describe('seedAgentConfig (fresh install)', () => {
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
       expect(existsSync(join(stateDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
-      // Sealing resolves the real key from the master store and binds the fake, so the auto-derived entries actually proxy + swap.
+      // Sealing pulls the real key from the master store and binds the fake, proving proxy + swap works.
       const sealed = await sealBoxSecrets(resolved, seeded)
       const decoded = JSON.parse(unseal(sealed.secretsBlob, sealed.secretsKey))
       const deepinfraSealed = decoded.api_proxy.find((s) => s.name === 'deepinfra')
@@ -519,7 +519,7 @@ describe('seedAgentConfig (fresh install)', () => {
 })
 
 describe('guard decryptSecrets (fail-closed delete-on-use)', () => {
-  // The guard's logger captures GUARD_LOG_DIR at module load, so set it to a temp dir BEFORE importing the module (a dedicated emit sink keeps the test from writing into the real /usr/local/guard/logs).
+  // Logger captures GUARD_LOG_DIR at module load; set it to a temp dir before importing the module.
   let guardLogDir
   let decryptSecrets
 
@@ -539,7 +539,7 @@ describe('guard decryptSecrets (fail-closed delete-on-use)', () => {
     delete process.env.SECRETS_ENCRYPTED
   })
 
-  // A minimal mountable secrets layout: the key at `${dir}/secrets.key`. `blockUnlink` carries the FAIL_UNLINK_MARKER in the temp-dir name so the harness's mocked unlinkSync throws for it while every other node:fs call hits the real module.
+  // Minimal key layout; blockUnlink marks the temp dir so the mocked unlinkSync only throws for it.
   async function writeKeyFile(keyHex, {blockUnlink = false} = {}) {
     const suffix = blockUnlink ? `-${FAIL_UNLINK_MARKER}` : ''
     const keyDir = await mkdtemp(join(tmpdir(), `slopbox-secrets${suffix}-`))
@@ -569,7 +569,7 @@ describe('guard decryptSecrets (fail-closed delete-on-use)', () => {
 
   it('fails closed (no credentials) when the key cannot be deleted', async () => {
     const {blob, key: keyHex} = sealSecrets('{"should":"not-run-with-plaintext"}')
-    // The key file is readable, but the harness's mocked unlinkSync throws EPERM for it — the raw key is still on disk, so the guard must NOT carry on with credentials.
+    // Key readable, but mocked unlinkSync throws EPERM — raw key stays, so the guard must not use it.
     const {keyDir, keyFile} = await writeKeyFile(keyHex, {blockUnlink: true})
 
     try {

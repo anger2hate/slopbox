@@ -1,4 +1,4 @@
-// Reports duplicate mapping keys in YAML. This lives outside ESLint because `yaml-eslint-parser` throws a fatal error on the first duplicate key (before any rule runs), so we re-parse with `yaml`, which reports all duplicates via `Document.errors` entries with code `DUPLICATE_KEY`.
+// Report all duplicate YAML mapping keys via `yaml` Document.errors (code DUPLICATE_KEY).
 import {readFileSync} from 'node:fs'
 import {parseDocument} from 'yaml'
 

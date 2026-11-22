@@ -1,4 +1,4 @@
-// Standalone duplicate-key linter for YAML. ESLint's YAML parser throws a fatal error on the first duplicate key, so duplicate detection runs outside of ESLint.
+// Duplicate-key lint for YAML runs outside ESLint: its parser fatals on the first duplicate key.
 import {readdirSync, statSync} from 'node:fs'
 import {join, resolve, relative} from 'node:path'
 

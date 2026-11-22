@@ -7,12 +7,12 @@ import {resolveApiProxy} from '#runner/resolvers/guard.js'
 
 const {check} = types.use('config')
 
-// Reads <box>/.slopbox/config.yaml and schema-validates it: {} when absent/empty, else the defaults-filled config — or throws (fail closed) on an invalid config.yaml.
+// Reads and schema-validates config.yaml: {} when absent; throws (fail closed) on invalid yaml.
 export async function readValidatedConfig(box) {
   const config = await readConfig(configPath(box))
   if (config === null || config === undefined) return {}
 
-  // Clean pre-release break: reject the old top-level `mode`/`mount` keys with a specific migration error.
+  // Reject the old top-level `mode`/`mount` keys with a specific migration error.
   if ('mode' in config) {
     throw new TypeError('top-level "mode" moved to "workdir.mode"')
   }
@@ -20,7 +20,7 @@ export async function readValidatedConfig(box) {
     throw new TypeError('top-level "mount" removed — use "workdir.mode" and "mounts" instead')
   }
 
-  // A scratch mount (no `host`) sets `agent` only — `mode`/`read_only` are meaningless and a validation error (the JSON schema can't express this conditional, so it lives here next to the migration errors).
+  // Scratch mounts set `agent` only; `mode`/`read_only` are invalid — the schema can't express it.
   for (const mount of Array.isArray(config.mounts) ? config.mounts : []) {
     if (mount.host !== undefined) continue
     const invalid = ['mode', 'read_only'].filter((key) => key in mount)

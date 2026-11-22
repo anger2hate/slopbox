@@ -8,7 +8,7 @@ import {resolveBox} from '#runner/resolvers/box.js'
 import {workdirPath, mountStorePath, configPath} from '#runner/resolvers/host.js'
 import {setEnabled} from '#runner/util/logger.js'
 
-// Stub the runtime docker + git seams so read-only resolution returns clean facts without touching the host.
+// Stub docker + git seams so read-only resolution returns clean facts without touching the host.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -73,7 +73,7 @@ describe('resolveBox', () => {
     try {
       const box = await resolveBox({path: dir})
 
-      // Top-level segmentation mirrors the resolver files (host/agent/guard/network/ui_relay/mounts/state/config/runtime).
+      // Top-level segmentation mirrors the resolver files (host ... runtime).
       expect(Object.keys(box)).toEqual(
         ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'state', 'config', 'runtime']
       )

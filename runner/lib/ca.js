@@ -6,7 +6,7 @@ import {genCa} from '#runner/wrappers/openssl.js'
 
 const DAYS = 3650 // long-lived internal CA (agent trust stays valid across restarts)
 
-// A box-local CA lives at <box>/.slopbox/ca/ (ca.key + ca.crt). It is generated once and reused on subsequent starts so the agent's trust store remains valid. `box` is the resolved box-facts object; the state dir is read off `box.host.state_path`.
+// The box-local CA dir, <box>/.slopbox/ca/; generated once, reused to keep agent trust valid.
 export function caDir(box) {
   return join(box.host.state_path, 'ca')
 }

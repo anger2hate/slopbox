@@ -1,4 +1,4 @@
-// Resolves this repo's package.json "imports" subpath aliases (`#runner/*`, `#guard/*`, `#eslint/*`, `#test/*`) to real paths. The stock node resolver does not understand the "imports" field, so `#...` specifiers resolve to nothing and the boundaries plugin would see every dependency target as "unknown".
+// Resolves package.json "imports" aliases (#runner/*, ...) that the stock node resolver can't.
 import {readFileSync} from 'node:fs'
 import {dirname, isAbsolute, join, resolve as resolvePath} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -11,7 +11,7 @@ const REPO_ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), '..')
 const packageJson = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
 const imports = packageJson.imports ?? {}
 
-// Resolves a `#alias/sub/path` specifier against the "imports" map, e.g. `{ "#runner/*": "./runner/*" }` + `#runner/lib/mode.js` -> `./runner/lib/mode.js`.
+// Map `#alias/sub/path` through the "imports" table, expanding `*` with the matched subpath.
 function resolveAlias(source) {
   if (!source.startsWith('#')) return null
 

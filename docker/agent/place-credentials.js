@@ -31,7 +31,7 @@ import {parse, stringify} from 'yaml'
 const manifestFile = process.env.SLOPBOX_AGENT_CONFIG
 const fakesFile = process.env.SLOPBOX_FAKES
 
-// Detects a target file's format from an explicit `agent.type`, falling back to the resolved path's extension (`.json` → json, `.env` → env, else yaml).
+// Resolve a target file's format: explicit agent.type, else extension (.json/.env, default yaml).
 function detectType(type, path) {
   if (type === 'yaml' || type === 'yml' || type === 'json' || type === 'env') return type
   if (typeof path === 'string' && /\.(json|env)$/i.test(path)) {
@@ -65,8 +65,7 @@ export function setPath(obj, name, value) {
   return setProperty(obj, name, value)
 }
 
-// Resolve a manifest `agent.path` as the container sees it: expand a leading `~` to the
-// process home, keep absolute paths as-is, and treat other relative paths against the cwd.
+// Resolve agent.path: expand ~ to home, keep absolute paths, resolve the rest against cwd.
 export function resolveAgentPath(p) {
   if (typeof p !== 'string' || !p) return null
   if (p === '~') return homedir()
@@ -90,7 +89,7 @@ function readDoc(file, {required = false} = {}) {
   }
 }
 
-// Reads (or initializes) a yaml/json target file as the requested format. Returns the in-memory store to merge fakes into; a dotenv file parses with `dotenv` instead.
+// Read (or initialize) a yaml/json store for merging fakes; ensure the {version, refs} shape.
 function readStore(file, type) {
   const doc = readDoc(file, {required: true})
   let store = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc : {}
@@ -112,7 +111,7 @@ function readEnvStore(file) {
   }
 }
 
-// Serializes a flat object back to `KEY=value` lines (values are base64url fakes — no quoting needed).
+// Serialize a flat object as KEY=value lines (base64url fake values need no quoting).
 function stringifyEnv(obj) {
   return Object.entries(obj).map(([key, value]) => `${key}=${value}`).join('\n') + '\n'
 }
@@ -123,12 +122,12 @@ function main() {
   if (manifest == null) return 0
   const fakes = readDoc(fakesFile)
 
-  // Group placements by resolved target file so each store is merged + written once. The format is per-file, so a service may retrieve from a yaml file yet place into a .env file (and vice versa).
+  // Group placements by resolved file so each store is merged + written once (format per file).
   const byFile = new Map() // resolvedPath -> {type, placements: [{name, fake}]}
   for (const [serviceName, spec] of Object.entries(manifest?.secrets || {})) {
     const agent = spec && typeof spec === 'object' ? spec.agent : undefined
     if (!agent || typeof agent.name !== 'string') continue
-    // The fake is keyed by the service identity (secrets.<name>); agent.name is only the slot, not an identity (see docs/ideas/fakes-identity.md).
+    // Fake is keyed by service identity (secrets.<name>); agent.name is only the slot.
     const fake = fakes[serviceName]
     if (typeof fake !== 'string' || !fake) continue // no generated fake to place
     const file = resolveAgentPath(agent.path)
@@ -140,7 +139,7 @@ function main() {
 
   for (const [file, {type, placements}] of byFile) {
     if (type === 'env') {
-      // dotenv: parse the flat store, merge the fakes, rewrite wholesale (same replacement semantics as yaml/json — comments/formatting are not preserved).
+      // dotenv: parse flat store, merge fakes, rewrite wholesale (formatting not preserved).
       const store = readEnvStore(file)
       for (const {name, fake} of placements) {
         store[name] = fake
@@ -150,7 +149,7 @@ function main() {
       continue
     }
 
-    // Read any existing store (a prior boot's output, dsh's own store, or a human's); merge the fresh fakes over it and always rewrite. A store that exists but won't parse means it's not this tool's format — start fresh and overwrite so the fake lands.
+    // Merge fresh fakes over any existing store and rewrite; an unparseable store starts fresh.
     const store = readStore(file, type)
     for (const {name, fake} of placements) {
       setPath(store, name, fake)

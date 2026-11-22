@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 // All docker commands run from the repo root (the parent of runner/wrappers/).
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
-// Runs `docker <args>` from the repo root; with `capture` resolves stdout, else streams and resolves undefined.
+// Run docker <args> from the repo root; capture resolves stdout, else streams.
 function run(args, {capture = false, env = process.env} = {}) {
   const opts = {cwd: repoRoot, env, stdio: capture ? 'pipe' : 'inherit'}
 
@@ -39,7 +39,7 @@ function run(args, {capture = false, env = process.env} = {}) {
   })
 }
 
-// Expands an ordered compose-file list into `-f <file>` args (base → override). Empty means "let compose discover its default file".
+// Expand an ordered compose-file list into -f args (empty = let compose pick its default).
 function fileArgs(files) {
   return (files ?? []).flatMap((f) => ['-f', f])
 }
@@ -55,7 +55,7 @@ function compose(project, args, {capture = false, env = process.env, files} = {}
   return run(composeArgs(project, args, files), {capture, env})
 }
 
-// Builds + starts the stack; --force-recreate re-mounts the fresh secrets/ dir and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
+// Build + start the stack; --force-recreate re-mounts the fresh secrets/ dir each up.
 export function up({files, project, env} = {}) {
   return compose(project, ['up', '-d', '--build', '--force-recreate'], {env, files})
 }
@@ -65,7 +65,7 @@ export function down({files, project, env} = {}) {
   return compose(project, ['down'], {env, files})
 }
 
-// Returns true if `service` has a running container. A compose failure (e.g. "no such service" for a stack that was never brought up) means "not running", so it returns false rather than throwing — mirroring hostPort's null-on-failure.
+// Is a service running? Compose failures (never-up stack) return false, mirroring hostPort.
 export async function isRunning({files, project, service, env} = {}) {
   try {
     const out = await compose(project, ['ps', '-q', service], {capture: true, env, files})

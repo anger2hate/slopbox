@@ -29,7 +29,7 @@ export const FAKES_FILE = 'fakes'
 // The generated manifest name within the box state dir: <box>/.slopbox/agent.config.yaml.
 export const AGENT_CONFIG_FILE = 'agent.config.yaml'
 
-// The container-resolved default for the manifest `agent.path` (per-service `secrets.<name>.agent` slot): where `dsh` resolves `apiKeyEnv` by name. Written as the container-relative `~/.dsh/...` form; the entrypoint expands it against the container process home (`/root/.dsh` for root, matching `$DSH_HOME`). A human may override per service.
+// Default manifest agent.path: the container dsh credential store (~ expanded in-container).
 const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
 
 // The generated manifest path: <box>/.slopbox/agent.config.yaml.
@@ -107,7 +107,7 @@ export async function readAgentCredentialRefs(master = masterHome()) {
   return [...refs.values()]
 }
 
-// The default host-side retrieval spec: the master dsh home's credential store, keyed by the same `refs.<apiKeyEnv>` slot. This is the "where to retrieve the real key" default the design specifies — populated even when the human has not declared a `secrets:` entry.
+// Return the default host spec: the master dsh credential store, keyed by refs.<apiKeyEnv>.
 function defaultHostSpec(apiKeyEnv) {
   return {
     type: 'yaml',
@@ -126,7 +126,7 @@ function hostnameFor(baseURL) {
   }
 }
 
-// The origin of a `baseURL` (scheme://host), which is the guard's `endpoint` semantic — the guard swaps on hostname/SNI, so the path (`/openai/v1`) is irrelevant to interception.
+// Return the baseURL's origin (= the guard's endpoint; SNI matters, the path does not).
 function originFor(baseURL) {
   if (typeof baseURL !== 'string') return null
   try {
@@ -144,7 +144,7 @@ function originFor(baseURL) {
  * the master store and whose `endpoint`/`hostname` come from the patch's `baseURL` — so the
  * guard can allowlist/swap them without the human declaring `guard.api_proxy`.
  *
- * Returns a list of {name, endpoint, hostname, auth, apiKeyEnv, proxySecret, key, host, agent, secretTransform}.
+ * Returns the reconciled service list (name, endpoint, hostname, key, host, agent, etc.).
  */
 export function reconcileServices(apiProxy, refs) {
   const services = []
@@ -265,14 +265,14 @@ export async function writeAgentConfig(box, services) {
       secret_transform: service.secretTransform ?? 'default',
       host,
       agent: {
-        // The `agent` half is the placement slot: `path` names the container file the fake is written into, `name` the slot inside it. Defaults to the container dsh credential store; a human override flows through verbatim (the entrypoint resolves it).
+        // agent half: the placement slot for the fake; a human override flows through verbatim.
         type: service.agent.type ?? service.host?.type ?? 'yaml',
         path: service.agent.path ?? service.host?.path ?? DEFAULT_AGENT_CREDENTIAL_PATH,
         name: agentName
       }
     }
 
-    // The allowlist/swap table the guard intercepts on. Derived from each provider's baseURL origin (SNI hostname), so interception is set up without the human declaring guard.api_proxy. An entry with no endpoint (no baseURL, no config endpoint) is skipped — there is nothing to intercept.
+    // Guard allowlist/swap table; entries with no endpoint are skipped (nothing to intercept).
     if (typeof service.endpoint === 'string' && service.endpoint) {
       apiProxy[service.name] = {endpoint: service.endpoint}
     }

@@ -15,12 +15,7 @@ import {resolveAgentPath, setPath} from '#agent/place-credentials.js'
 const execFileP = promisify(execFile)
 const placeScript = fileURLToPath(new URL('../../docker/agent/place-credentials.js', import.meta.url))
 
-/*
- * The writer's whole job is to land a fake into a {version, refs} store and serialize it back as YAML. A fake
- * that "lands" in memory but vanishes on the stringify/parse round-trip is the exact silent-desync bug this
- * suite guards against (see docs/ideas/agent-config-credentials.md — the store must round-trip to `refs.<name>`
- * with the value intact).
- */
+// A fake that vanishes on the YAML round-trip is the silent-desync bug this suite guards here.
 describe('placement survives the YAML round-trip', () => {
   it('keeps a plain refs.<name> fake through stringify + parse', () => {
     const store = {version: 1, refs: {}}
@@ -155,7 +150,7 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
   it('retrieves from yaml while placing the fake into a .env file (host/agent independence)', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-mixed-'))
     try {
-      // The manifest is agent-side only; the host half is just carried through, so assert the agent half targets .env while the host half names yaml — both coexist.
+      // Host half is just carried through: agent half targets .env, host half names yaml; both coexist.
       const envPath = join(dir, '.dsh', '.env')
       const fakes = {deepinfra: 'fake-deepinfra-mixed'}
       const manifest = {

@@ -11,7 +11,7 @@ import {configPath} from '#runner/resolvers/host.js'
  * the agent holds in place of the real key.
  */
 
-// The real-key retrieval half of a `secrets:` entry, merged from the compact top-level `type`/`path`/`name` defaults and any per-side overrides. `host` overrides win for the host side, `agent` overrides win for the agent side.
+// Merges a secrets half: top-level type/path/name defaults under per-side overrides (side wins).
 function mergedHalf(entry, side) {
   const top = {}
   for (const field of ['type', 'path', 'name']) {
@@ -21,14 +21,14 @@ function mergedHalf(entry, side) {
   return {...top, ...override}
 }
 
-// One credential `name` may be a dotted path into the credential file (e.g. refs.DEEPINFRA_API_KEY); the *last* segment is the apiKeyEnv slot the agent's provider block references, while the full dotted path locates the real key inside the credential object.
+// Dotted credential name: last segment is the env slot; the full path locates the real key.
 export function apiKeyEnvFor(name) {
   if (typeof name !== 'string') return null
   const last = name.split('.').pop()
   return last ? last : null
 }
 
-// Normalize a single service entry; `name` here is the service key (e.g. "deepinfra"), and `secret` is the matched `secrets:` entry (or undefined when no key matches). `boxPath` is the box root, against which a relative `host.path` (e.g. `./config.yaml`) resolves.
+// Normalizes one api_proxy entry and its `secrets:` match; boxPath anchors relative host.path.
 async function resolveService(name, raw, secret, boxPath) {
   const endpoint = typeof raw?.endpoint === 'string' ? raw.endpoint : null
   const auth = typeof raw?.auth === 'string' ? raw.auth : 'header'
@@ -85,7 +85,7 @@ export async function resolveApiProxy(box) {
   const secrets = config?.secrets
   if (!entries || typeof entries !== 'object') return []
 
-  // box is the absolute box root path (from resolveBase), so relative `host.path` values resolve against it.
+  // box is the absolute box root, so relative `host.path` values resolve against it.
   const boxPath = typeof box === 'string' ? box : box?.path
   const out = []
   for (const [name, raw] of Object.entries(entries)) {

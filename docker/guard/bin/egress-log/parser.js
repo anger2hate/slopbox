@@ -13,7 +13,7 @@ import {emit} from '../../util/logger.js'
 
 const rl = readline.createInterface({input: process.stdin, crlfDelay: Infinity})
 
-// Accumulate here because a <flow> may span input lines; flush each complete </flow>-terminated element as it arrives.
+// Buffer here: a <flow> may span lines; flush each complete </flow>-terminated element.
 let buf = ''
 
 for await (const line of rl) {
@@ -34,7 +34,7 @@ for await (const line of rl) {
 function handleFlow(flow) {
   const kind = attr(flow, 'flow', 'type')
 
-  // Scope to the original-direction tuple so src/dst are the agent's address and the real (pre-NAT) destination, not the post-MASQUERADE reply shape.
+  // Scope to the original-direction tuple: src/dst = agent address + real pre-NAT destination.
   const origMeta = flow.match(/<meta direction="original">[\s\S]*?<\/meta>/)
   const meta = origMeta ? origMeta[0] : flow
 

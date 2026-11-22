@@ -51,7 +51,7 @@ export function agentIp(box) {
  * - 'off' -> the agent may reach only the guard and `guard.api_proxy` hosts.
  * - 'on'  (default, including when the key is absent) -> today's behavior.
  *
- * Pure: takes the already-validated config object, returns 'on' | 'off'; 'off' is the only value that tightens the boundary, everything else is 'on'.
+ * Pure: only 'off' tightens the boundary; absent or any other value is 'on'.
  */
 export function resolveEgress(config) {
   return config?.network?.egress === 'off' ? 'off' : 'on'

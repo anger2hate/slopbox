@@ -86,7 +86,7 @@ export async function enumerate(root, {fileCap = FILE_CAP, byteCap = BYTE_CAP} =
   return stats
 }
 
-// Renders the onboarding error message for an undeclared dir-mode `up` (matching the design doc's example).
+// Render the onboarding error for an undeclared dir-mode up (matches the design doc).
 export function renderGateMessage(path, workdirPath, stats) {
   const files = stats.files.toLocaleString('en-US')
   const size = formatBytes(stats.bytes)

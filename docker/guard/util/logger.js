@@ -8,7 +8,7 @@ import {join} from 'node:path'
 // Where the box's logs directory is mounted inside the guard (see compose.yaml).
 export const GUARD_LOG_DIR = process.env.GUARD_LOG_DIR || '/usr/local/guard/logs'
 
-// One writer per stream so we don't re-stat/re-open on every line; re-opening across process restarts is not needed (guard runs a single process per stream today).
+// Keep one open writer per stream; re-opening is unneeded (guard runs one process per stream).
 const writers = new Map()
 
 function sink(stream) {

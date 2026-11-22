@@ -8,7 +8,7 @@ import {Resolver} from 'node:dns/promises'
 
 import {emit} from '../util/logger.js'
 
-// Upstream resolver the guard forwards to. Defaults to 127.0.0.11 (Docker embedded DNS) so compose-service names (e.g. `guard`) keep resolving.
+// Forward upstream to Docker embedded DNS (127.0.0.11) so compose-service names keep resolving.
 const UPSTREAM = process.env.DNS_UPSTREAM || '127.0.0.11'
 const PORT = Number(process.env.DNS_PORT || 53)
 
@@ -149,7 +149,7 @@ export function startDnsServer({allowlist = [], egressMode = 'on'} = {}) {
       response.header.ra = 1
 
       if (egressMode === 'off' && !isAllowedDomain(domain, allowlist)) {
-        // egress off + not allowlisted: refuse the lookup instead of forwarding it to a public resolver. This closes the DNS channel for arbitrary resolution and exfiltration.
+        // Egress off + not allowlisted: REFUSE — closes the DNS channel for resolution/exfil.
         response.header.rcode = dns2.Packet.RCODE.REFUSED
         log({event: 'dns-refused', domain, qtype: qtypeName, client: rinfo.address, reason: 'egress off, not allowlisted'})
         return send(response)

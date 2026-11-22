@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process'
 
 import {out} from '#runner/util/logger.js'
 
-// Clones `src` into `dest` (a plain `git clone`); resolves on clean exit and reports the clone to the logger.
+// Clone src into dest via git clone; resolves on clean exit and logs the clone.
 export function clone(src, dest) {
   return new Promise((resolve, reject) => {
     const child = spawn('git', ['clone', src, dest])

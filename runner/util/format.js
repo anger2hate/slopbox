@@ -27,7 +27,7 @@ export function formatMemoryGB(bytes) {
   return (bytes / 1e9).toFixed(2)
 }
 
-// Parses the "used" side of a `docker stats` MemUsage value (e.g. "58.32MiB / 7.602GiB") into bytes; 0 when unparseable.
+// Parses the used side of a MemUsage value ("58.32MiB / 7.602GiB") into bytes; 0 if unparseable.
 export function parseMemUsageBytes(memUsage) {
   if (typeof memUsage !== 'string') return 0
   const used = memUsage.split('/')[0].trim()
