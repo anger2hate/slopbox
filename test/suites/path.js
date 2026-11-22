@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {setPath} from '#agent/services/place-credentials.js'
+import {setPath} from '#agent/services/credentials.js'
 import {getPath} from '#runner/util/credentials.js'
 
 // get/set agree on dotted paths: setter throws (no silent drop); reader tolerates missing paths.

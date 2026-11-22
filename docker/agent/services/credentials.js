@@ -71,7 +71,7 @@ function main() {
   return 0
 }
 
-// Run only when executed directly (`node place-credentials.js`), not when imported by tests.
+// Run only when executed directly (`node credentials.js`), not when imported by tests.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = main()
 }

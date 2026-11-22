@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
-  "main": "services/place-credentials.js",
+  "main": "services/credentials.js",
   "scripts": {
-    "start": "node services/place-credentials.js"
+    "start": "node services/credentials.js"
   },
   "dependencies": {
     "dot-prop": "^10.2.0",
