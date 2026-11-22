@@ -18,14 +18,14 @@ services:
         WORKDIR: ${SLOPBOX_WORKDIR}
 
     networks:
-      # A static IP lets entrypoint.sh pin the default route to the guard (see docker/agent/entrypoint.sh). sandbox_net is internal, so the bridge's own .1 default route is a dead end anyway.
+      # A static IP lets entrypoint.sh pin the default route to the guard (see docker/agent/bin/entrypoint.sh). sandbox_net is internal, so the bridge's own .1 default route is a dead end anyway.
       sandbox_net:
         ipv4_address: ${SLOPBOX_AGENT_IP}
 
     environment:
-      # the guard's sandbox_net address, the agent's enforced default gateway (see docker/agent/entrypoint.sh)
+      # the guard's sandbox_net address, the agent's enforced default gateway (see docker/agent/bin/entrypoint.sh)
       SLOPBOX_GUARD_IP: ${SLOPBOX_GUARD_IP}
-      # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/entrypoint.sh)
+      # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/bin/entrypoint.sh)
       SLOPBOX_CA_CERT: /root/.slopbox/ca/ca.crt
 
     dns:

@@ -24,7 +24,7 @@ agent ──────┐
 guard dns-server.js (forwarder)
 ```
 
-- The agent's default route is pinned to the guard (set in `agent/entrypoint.sh`);
+- The agent's default route is pinned to the guard (set in `agent/bin/entrypoint.sh`);
   `sandbox_net` is `internal`, so the agent has no direct route out.
 - The guard enables `ip_forward`, accepts transit traffic in FORWARD, and
   MASQUERADEs it out `egress_net` — like a home router NATing a LAN.
@@ -82,7 +82,7 @@ out, so it is pulled through the guard and logged as the agent's flows.
 - `dns-server.js`: the forwarder (real answers, logged); never loops to itself
   (`DNS_UPSTREAM` defaults to `127.0.0.11`, the embedded resolver).
 
-### `docker/agent/entrypoint.sh`
+### `docker/agent/bin/entrypoint.sh`
 
 Pins the default route to the guard; keeps `dockerd` + `dsh` startup intact.
 

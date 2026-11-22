@@ -10,10 +10,10 @@ import {describe, expect, it} from 'vitest'
 import {parse, stringify} from 'yaml'
 import dotenv from 'dotenv'
 
-import {resolveAgentPath, setPath} from '#agent/place-credentials.js'
+import {resolveAgentPath, setPath} from '#agent/services/place-credentials.js'
 
 const execFileP = promisify(execFile)
-const placeScript = fileURLToPath(new URL('../../docker/agent/place-credentials.js', import.meta.url))
+const placeScript = fileURLToPath(new URL('../../docker/agent/services/place-credentials.js', import.meta.url))
 
 // A fake that vanishes on the YAML round-trip is the silent-desync bug this suite guards here.
 describe('placement survives the YAML round-trip', () => {

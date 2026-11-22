@@ -20,12 +20,13 @@ RUN apt-get update \
 RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
  && npm cache clean --force
 
-# Install the entrypoint's own dependencies (the `yaml` parser the credential-placement
-# script uses; matches the runner's yaml version).
+# Install the entrypoint's own dependencies (the `yaml`/`dotenv` parsers the credential-placement
+# service uses; versions match the runner's).
 WORKDIR /usr/local/agent
 COPY package*.json ./
 RUN npm install --omit=dev
-COPY place-credentials.js ./place-credentials.js
+COPY services/ ./services/
+COPY util/ ./util/
 
 WORKDIR ${WORKDIR}
 
@@ -45,7 +46,7 @@ COPY slopbox.patch.yaml /usr/local/etc/slopbox.patch.yaml
 
 EXPOSE 3080
 
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY bin/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

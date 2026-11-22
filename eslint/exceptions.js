@@ -32,4 +32,13 @@ export default [
       // Nested package: cross-folder imports legitimately use ../ (no #guard/* self-alias inside).
       'no-restricted-imports': 'off'
     }
+  }, {
+    files: ['docker/agent/**/*.js'],
+    rules: {
+      // Agent deps install into docker/agent/node_modules at build time, not the repo root.
+      'n/no-missing-import': 'off',
+      'n/no-unpublished-import': 'off',
+      // Nested package: cross-folder imports legitimately use ../ (no #agent/* self-alias inside).
+      'no-restricted-imports': 'off'
+    }
   }]
