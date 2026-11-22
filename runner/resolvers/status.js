@@ -10,9 +10,11 @@
 import {existsSync, lstatSync} from 'node:fs'
 import {join} from 'node:path'
 
-export function resolveStatus(host, {configExists, modeOrigin}) {
+export function resolveStatus(host, {configExists, configLayers, modeOrigin}) {
   return Object.freeze({
     config_exists: configExists,
+    // Which human-authored layers exist, so status never shows a nonexistent config path.
+    config_layers: Object.freeze(configLayers),
     // Whether the workdir has been materialized (a host path on disk).
     workdir_exists: existsSync(host.workdir_path),
     // Consent-by-existence: provisioned when `.slopbox` is a store symlink (not a real dir).

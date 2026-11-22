@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util'
+
 import types from '#runner/types/index.js'
 
 import {readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
@@ -13,16 +15,11 @@ const ROOT_LABEL = ROOT_CONFIG_FILE
 const STORE_LABEL = `${CONFIG_DIR}/${CONFIG_FILE}`
 
 /*
- * Reads and schema-validates the two config layers and their root-wins merge. Each present
- * layer is validated individually (file-attributed messages so a bad `.slopbox/config.yaml`
- * is told apart from a bad `slopbox.yaml`), then the merged result is re-checked. Returns
- * the merged config object (`{}` when neither layer exists). Throws (fail closed) on invalid
- * content in any layer.
+ * Schema-validates the two config layers and their root-wins merge. Each present layer is
+ * validated individually (file-attributed messages so a bad `.slopbox/config.yaml` is told
+ * apart from a bad `slopbox.yaml`), then the merged result is re-checked. Fail closed on
+ * invalid content in any layer.
  */
-export async function readValidatedConfig(box) {
-  const {store, root} = await readConfigLayers(configPath(box), rootConfigPath(box))
-  return validateConfigLayers(store, root)
-}
 
 // Validate both layers (file-attributed) and the merged result; returns the merged config.
 function validateConfigLayers(store, root) {
@@ -85,25 +82,28 @@ function warnConflicts(store, root) {
  */
 export async function resolveConfig(base, {mode: flag} = {}) {
   const {store, root} = await readConfigLayers(configPath(base.path), rootConfigPath(base.path))
-  const configExists = store !== null || root !== null
+  const configLayers = {store: store !== null, root: root !== null}
+  const configExists = configLayers.store || configLayers.root
   const config = configExists ? validateConfigLayers(store, root) : null
   const mode = await resolveMode(base.path, {flag})
   const modeOriginLabel = modeOrigin({flag, store, root})
   const apiProxy = await resolveApiProxy(base.path)
-  return {mode, modeOrigin: modeOriginLabel, config, configExists, apiProxy}
+  return {mode, modeOrigin: modeOriginLabel, config, configExists, configLayers, apiProxy}
 }
 
-// The dot-path leaves where both layers define the path but disagree on the resolved value.
+/* The dot-path leaves where both layers define the path but disagree on the resolved value.
+   Keys present in only one layer are additions, not overrides; explicit nulls still count
+   when both layers define the key, since null clears the hidden layer's value. */
 function divergingPaths(store, root, path = '') {
-  if (store === null || root === null) return []
   if (isObject(store) && isObject(root)) {
     const out = []
-    for (const key of new Set([...Object.keys(store), ...Object.keys(root)])) {
+    for (const key of Object.keys(store)) {
+      if (!Object.prototype.hasOwnProperty.call(root, key)) continue
       out.push(...divergingPaths(store[key], root[key], path ? `${path}.${key}` : key))
     }
     return out
   }
-  return isDeepEqual(store, root) ? [] : [path || '<root>']
+  return isDeepStrictEqual(store, root) ? [] : [path || '<root>']
 }
 
 // The value at a dot path (undefined when absent).
@@ -119,8 +119,4 @@ function describeValue(value) {
 // Whether `value` is a plain object (deep-merge recursion target).
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isDeepEqual(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b)
 }

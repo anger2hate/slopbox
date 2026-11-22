@@ -28,7 +28,15 @@ function outBoxDetails(box) {
   out(`Mode    ${box.config.mode}  (${originLabel(box.status.mode_origin)})`)
   out(`Workdir ${box.status.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
   outMounts(box)
-  out(`Config  ${box.status.config_exists ? box.host.root_config_path : '(not written yet)'}`)
+  out(`Config  ${configPaths(box)}`)
+}
+
+// Only name files that exist: either layer may be the sole source, or both may coexist.
+function configPaths(box) {
+  const paths = []
+  if (box.status.config_layers.root) paths.push(box.host.root_config_path)
+  if (box.status.config_layers.store) paths.push(box.host.config_path)
+  return paths.length > 0 ? paths.join(' + ') : '(not written yet)'
 }
 
 // List declared extra mounts (agent → store, with read-onlyness); a scratch mount has no source.

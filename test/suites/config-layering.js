@@ -6,7 +6,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 import {readConfigLayers, readMergedConfig, mergeConfigs} from '#runner/lib/config.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled, setError} from '#runner/util/logger.js'
 
 // Stub docker so read-only resolution returns clean facts.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
@@ -107,7 +107,7 @@ describe('resolveBox layering', () => {
     try {
       const box = await resolveBox({path: dir})
       expect(box.config.mode).toBe('repo')
-      expect(box.config.mode_origin).toBe('slopbox.yaml')
+      expect(box.status.mode_origin).toBe('slopbox.yaml')
       expect(box.status.config_exists).toBe(true)
       expect(box.config.raw.workdir.mode).toBe('repo')
     } finally {
@@ -132,6 +132,49 @@ describe('resolveBox layering', () => {
 
     try {
       await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+})
+
+describe('config conflict warnings', () => {
+  let warnings
+  beforeEach(() => {
+    warnings = []
+    setEnabled(true)
+    setError((...args) => warnings.push(...args))
+  })
+  afterEach(() => {
+    setError(() => {})
+    setEnabled(false)
+  })
+
+  it('stays quiet for one-sided keys and matching shared values', async () => {
+    const dir = await tempDir()
+    await writeHidden(dir, 'workdir:\n  mode: repo\nnetwork:\n  egress: off\n')
+    await writeRoot(dir, 'workdir:\n  mode: repo\n  read_only: false\nruntime: node:22\n')
+
+    try {
+      await resolveBox({path: dir})
+      expect(warnings.join('\n')).toBe('')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('warns only for keys that actually diverge across layers', async () => {
+    const dir = await tempDir()
+    await writeHidden(dir, 'workdir:\n  mode: dir\n  read_only: true\n')
+    await writeRoot(dir, 'workdir:\n  mode: repo\n')
+
+    try {
+      await resolveBox({path: dir})
+      const output = warnings.join('\n')
+      expect(output).toContain('slopbox.yaml overrides .slopbox/config.yaml on 1 key(s)')
+      expect(output).toContain('workdir.mode: repo')
+      expect(output).not.toContain('read_only')
+      expect(output).not.toContain('undefined')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -148,7 +148,8 @@ elsewhere. Rules, applied on every `up`, **only for repo boxes** (`.git` directl
 the box path — the detectMode rule; never walking up):
 
 - `.gitignore` exists and lacks the entry → append the exact line `.slopbox` and log
-  it: `added '.slopbox' to .gitignore`. Idempotent; a no-op when already present.
+  it: `added '.slopbox' to .gitignore`. Start a new line if the existing file lacks a
+  trailing newline. Idempotent; a no-op when the bare entry is already present.
 - `.gitignore` absent → do **not** create files in the user's tree; print a note
   naming the line to add (and pointing at `.git/info/exclude` and a global
   `core.excludesFile` as equally valid homes).
@@ -156,8 +157,10 @@ the box path — the detectMode rule; never walking up):
 - The pattern is exactly `.slopbox`, **no trailing slash**: a slash-suffixed pattern
   matches directories only, the modern `.slopbox` is a symlink, and git ignores are
   not followed — so the README's current advice (`add .slopbox/ to .gitignore`) does
-  not actually ignore it. Matching is deliberately dumb (exact `.slopbox` /
-  `.slopbox/` line, comments ignored); users with fancier setups keep them.
+  not actually ignore it. Matching is deliberately dumb (an exact `.slopbox` line,
+  comments ignored). An existing `.slopbox/` line is preserved but does not satisfy
+  the check: the bare entry is appended too, covering both the symlink and legacy
+  real directories. Users with fancier setups keep them.
 
 `slopbox.yaml`, by contrast, is never ignored — it is the committed config.
 

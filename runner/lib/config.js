@@ -57,7 +57,7 @@ export async function readConfigLayers(storeFile, rootFile) {
 }
 
 /*
- * Root-wins ortho-merge per the layering contract: objects merge key-by-key; arrays and
+ * Root-wins deep merge per the layering contract: objects merge key-by-key; arrays and
  * scalars replace wholesale (mounts: from one file replaces, never concatenates); on any
  * conflict the `overlay` (root file) wins. An explicit `null` in the overlay clears the
  * base value. `base`/`overlay` may both be null: nulls merge as if they were absent.

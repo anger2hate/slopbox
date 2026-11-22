@@ -147,7 +147,7 @@ function redactBoxForDump(box) {
 function outPreBuildInfo(box) {
   const underProxy = box.api_proxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `api_proxy:` found in slopbox.yaml — the transparent interceptor')
+    out('  ! no `api_proxy:` found in slopbox.yaml or .slopbox/config.yaml — the interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
     out('  ! under `api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {

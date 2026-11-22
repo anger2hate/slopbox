@@ -83,7 +83,8 @@ describe('status', () => {
       const out = lines.join('\n')
       expect(out).toContain('Mode    repo  (.slopbox/config.yaml)')
       expect(out).toContain(`Workdir ${workdirPath(dir)} → /${dir.split('/').pop()}`)
-      expect(out).toContain(rootConfigPath(dir))
+      expect(out).toContain(`Config  ${configPath(dir)}`)
+      expect(out).not.toContain(rootConfigPath(dir))
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -120,6 +121,24 @@ describe('status', () => {
 
       const out = lines.join('\n')
       expect(out).toContain('Mode    repo  (slopbox.yaml)')
+      expect(out).toContain(`Config  ${rootConfigPath(dir)}`)
+      expect(out).not.toContain(configPath(dir))
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('lists both config paths when both layers exist', async () => {
+    const dir = await tempBox()
+    await mkdir(join(configPath(dir), '..'), {recursive: true})
+    await writeFile(configPath(dir), 'network:\n  egress: off\n')
+    await writeFile(rootConfigPath(dir), 'workdir:\n  mode: repo\n')
+
+    try {
+      await status({path: dir})
+
+      const out = lines.join('\n')
+      expect(out).toContain(`Config  ${rootConfigPath(dir)} + ${configPath(dir)}`)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

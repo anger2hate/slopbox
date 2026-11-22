@@ -42,18 +42,41 @@ describe('ensureStoreIgnored', () => {
     }
   })
 
-  it('is a no-op when .slopbox (or legacy .slopbox/) is already present', async () => {
-    for (const entry of ['.slopbox', '.slopbox/']) {
-      const dir = await tempRepo()
-      await writeFile(join(dir, '.gitignore'), `node_modules\n${entry}\n`)
+  it('is a no-op when the bare .slopbox entry is already present', async () => {
+    const dir = await tempRepo()
+    await writeFile(join(dir, '.gitignore'), 'node_modules\n.slopbox\n')
 
-      try {
-        ensureStoreIgnored(dir)
-        expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe(`node_modules\n${entry}\n`)
-        expect(lines.join('\n')).not.toContain('added \'.slopbox\'')
-      } finally {
-        await rm(dir, {recursive: true, force: true})
-      }
+    try {
+      ensureStoreIgnored(dir)
+      expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
+      expect(lines.join('\n')).not.toContain('added \'.slopbox\'')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('adds the bare entry when only the ineffective .slopbox/ entry exists', async () => {
+    const dir = await tempRepo()
+    await writeFile(join(dir, '.gitignore'), '.slopbox/\n')
+
+    try {
+      ensureStoreIgnored(dir)
+      expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('.slopbox/\n.slopbox\n')
+      expect(lines.join('\n')).toContain('added \'.slopbox\'')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('starts a new line when the existing file has no trailing newline', async () => {
+    const dir = await tempRepo()
+    await writeFile(join(dir, '.gitignore'), 'node_modules')
+
+    try {
+      ensureStoreIgnored(dir)
+      expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
     }
   })
 

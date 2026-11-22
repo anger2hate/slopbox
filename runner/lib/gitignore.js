@@ -34,19 +34,17 @@ export function ensureStoreIgnored(boxPath) {
     return
   }
 
-  const lines = readFileSync(gitignore, 'utf8').split(/\r?\n/)
+  const contents = readFileSync(gitignore, 'utf8')
+  const lines = contents.split(/\r?\n/)
 
   // A `!.slopbox` negation is explicit user intent — leave it alone, silently.
   if (lines.some((line) => line.trim() === `!${ENTRY}`)) return
 
-  // Idempotent: already ignored by the exact `.slopbox` (or legacy `.slopbox/`) line.
-  if (lines.some((line) => {
-    const t = line.trim()
-    return t === ENTRY || t === `${ENTRY}/`
-  })) {
-    return
-  }
+  // Only the bare entry matches a symlink; `.slopbox/` covers directories and is not enough.
+  if (lines.some((line) => line.trim() === ENTRY)) return
 
-  appendFileSync(gitignore, `${ENTRY}\n`)
+  // Do not corrupt a final unterminated line when appending a new one.
+  const separator = contents !== '' && !contents.endsWith('\n') ? '\n' : ''
+  appendFileSync(gitignore, `${separator}${ENTRY}\n`)
   out(`added '${ENTRY}' to .gitignore`)
 }

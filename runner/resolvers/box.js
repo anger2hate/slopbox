@@ -40,11 +40,11 @@ export async function resolveBox({path = '.', mode} = {}) {
   const base = resolveBase({path})
 
   const host = resolveHost(base)
-  const {mode: resolvedMode, modeOrigin, config, configExists, apiProxy} = await resolveConfig(base, {mode})
+  const {mode: resolvedMode, modeOrigin, config, configExists, configLayers, apiProxy} = await resolveConfig(base, {mode})
   const agent = resolveAgent(host)
   const network = resolveNetwork(host, config)
   const uiRelay = resolveUiRelay(host)
-  const status = resolveStatus(host, {configExists, modeOrigin})
+  const status = resolveStatus(host, {configExists, configLayers, modeOrigin})
   const runtime = await resolveRuntime(host, uiRelay, agent)
 
   return Object.freeze({
@@ -61,7 +61,6 @@ export async function resolveBox({path = '.', mode} = {}) {
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,
-      mode_origin: modeOrigin,
       // Workdir read-only: declared value ?? mode default (dir → true); shared by compose + provisioning.
       read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir')
     }),
