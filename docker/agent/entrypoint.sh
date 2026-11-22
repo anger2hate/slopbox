@@ -33,12 +33,12 @@ dockerd --storage-driver=vfs &
 
 # Place the agent-side fake credentials into each service's container-resolved credential
 # store. The placement logic lives in place-credentials.js (installed alongside this script);
-# it reads the read-only-mounted manifest (/slopbox-agent-config.yaml) and fakes
-# (/slopbox-fakes), resolves each `agent.path` in-container, and overwrites the fake into its
-# `agent.name` slot (fresh fake every `up`). The real key never reaches us; the guard swaps
-# proxy_secret -> real key on the way out.
-if [ -f /slopbox-agent-config.yaml ]; then
-  SLOPBOX_AGENT_CONFIG=/slopbox-agent-config.yaml SLOPBOX_FAKES=/slopbox-fakes \
+# it reads the read-only-mounted manifest (/root/.slopbox/agent.config.yaml), which carries each
+# service's generated fake inline, resolves each `agent.path` in-container, and overwrites the
+# fake into its `agent.name` slot (fresh fake every `up`). The real key never reaches us; the
+# guard swaps proxy_secret -> real key on the way out.
+if [ -f /root/.slopbox/agent.config.yaml ]; then
+  SLOPBOX_AGENT_CONFIG=/root/.slopbox/agent.config.yaml \
     node /usr/local/agent/place-credentials.js
 fi
 

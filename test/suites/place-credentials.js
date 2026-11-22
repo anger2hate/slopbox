@@ -54,28 +54,22 @@ describe('resolveAgentPath', () => {
 })
 
 describe('placement lookups the fake by service name (secrets.<name>)', () => {
-  it('writes each fake into agent.name using the service key as the fakes-doc lookup', async () => {
+  it('writes each fake into agent.name from the inline fake field', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-'))
     try {
       const storePath = join(dir, '.dsh', '.credentials.yaml')
-      // Fakes doc is keyed by the SERVICE name (deepinfra / slack), matching the guard's swap table.
-      const fakes = {
-        deepinfra: 'fake-deepinfra',
-        slack: 'fake-slack'
-      }
+      // The manifest carries each service's generated fake inline, keyed by service identity.
       const manifest = {
         secrets: {
-          deepinfra: {agent: {type: 'yaml', path: storePath, name: 'refs.DEEPINFRA_API_KEY'}},
-          slack: {agent: {type: 'yaml', path: join(dir, '.env.yaml'), name: 'SLACK_API_KEY'}}
+          deepinfra: {agent: {type: 'yaml', path: storePath, name: 'refs.DEEPINFRA_API_KEY'}, fake: 'fake-deepinfra'},
+          slack: {agent: {type: 'yaml', path: join(dir, '.env.yaml'), name: 'SLACK_API_KEY'}, fake: 'fake-slack'}
         }
       }
-      const fakesPath = join(dir, 'fakes')
       const manifestPath = join(dir, 'agent.config.yaml')
-      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
       })
 
       // Each fake landed in its agent.name slot, looked up by service name (not the agent.name tail).
@@ -92,20 +86,17 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-json-'))
     try {
       const jsonPath = join(dir, '.dsh', '.credentials.json')
-      const fakes = {deepinfra: 'fake-deepinfra-json'}
       const manifest = {
-        secrets: {deepinfra: {agent: {type: 'json', path: jsonPath, name: 'refs.DEEPINFRA_API_KEY'}}}
+        secrets: {deepinfra: {agent: {type: 'json', path: jsonPath, name: 'refs.DEEPINFRA_API_KEY'}, fake: 'fake-deepinfra-json'}}
       }
-      const fakesPath = join(dir, 'fakes')
       const manifestPath = join(dir, 'agent.config.yaml')
-      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       // Pre-seed an unrelated JSON field that must survive.
       await mkdir(join(dir, '.dsh'), {recursive: true})
       await writeFile(jsonPath, JSON.stringify({version: 1, refs: {UNRELATED: 'keep'}}) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
       })
 
       const json = JSON.parse(await readFile(jsonPath, 'utf8'))
@@ -120,21 +111,18 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-place-env-'))
     try {
       const envPath = join(dir, '.env')
-      const fakes = {deepinfra: 'fake-deepinfra-env', slack: 'fake-slack-env'}
       const manifest = {
         secrets: {
-          deepinfra: {agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'}},
-          slack: {agent: {type: 'env', path: envPath, name: 'SLACK_API_KEY'}}
+          deepinfra: {agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'}, fake: 'fake-deepinfra-env'},
+          slack: {agent: {type: 'env', path: envPath, name: 'SLACK_API_KEY'}, fake: 'fake-slack-env'}
         }
       }
-      const fakesPath = join(dir, 'fakes')
       const manifestPath = join(dir, 'agent.config.yaml')
-      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       await writeFile(envPath, '# keep me\nDEEPINFRA_API_KEY=old-value\nUNRELATED=keep-unrelated\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
       })
 
       // Wholesale rewrite (like yaml/json): parsed keys survive, comments do not.
@@ -152,22 +140,20 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
     try {
       // Host half is just carried through: agent half targets .env, host half names yaml; both coexist.
       const envPath = join(dir, '.dsh', '.env')
-      const fakes = {deepinfra: 'fake-deepinfra-mixed'}
       const manifest = {
         secrets: {
           deepinfra: {
             host: {type: 'yaml', path: '~/.dsh/.credentials.yaml', name: 'refs.DEEPINFRA_API_KEY'},
-            agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'}
+            agent: {type: 'env', path: envPath, name: 'DEEPINFRA_API_KEY'},
+            fake: 'fake-deepinfra-mixed'
           }
         }
       }
-      const fakesPath = join(dir, 'fakes')
       const manifestPath = join(dir, 'agent.config.yaml')
-      await writeFile(fakesPath, JSON.stringify(fakes) + '\n')
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath, SLOPBOX_FAKES: fakesPath}
+        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
       })
 
       const text = await readFile(envPath, 'utf8')

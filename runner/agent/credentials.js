@@ -6,13 +6,10 @@ import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
 
-export const FAKES_FILE = 'fakes'
-
 /*
  * Agent-side credential generation + manifest: producing the generated fake credential
- * value the agent holds in place of a real key, the plain fakes document the entrypoint
- * places into the container, and the `agent.config.yaml` manifest that ties each fake to its
- * host-side retrieval spec.
+ * value the agent holds in place of a real key and the `agent.config.yaml` manifest that ties
+ * each fake to its host-side retrieval spec and placement slot.
  *
  * This is the "agent" half of the credential-deployment design
  * (docs/ideas/agent-config-credentials.md). The host half (real-key retrieval + guard
@@ -21,9 +18,9 @@ export const FAKES_FILE = 'fakes'
  * holds in place of a real key.
  *
  * Placement of the fake is the ENTRYPOINT's job (inside the container, where the manifest's
- * container-resolved `agent.path` is unambiguous); this module only generates the fake, writes
- * the plain fakes document, and emits the `agent.config.yaml` manifest the entrypoint reads to
- * know where each fake goes — see docs/ideas/agent-entrypoint-credential-placement.md.
+ * container-resolved `agent.path` is unambiguous); this module only generates the fake and
+ * emits the `agent.config.yaml` manifest (fake folded into each `secrets.<name>` entry) the
+ * entrypoint reads to place each fake — see docs/ideas/agent-entrypoint-credential-placement.md.
  */
 
 // The generated manifest name within the box store dir: <box>/.slopbox/agent.config.yaml.
@@ -35,11 +32,6 @@ const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
 // The generated manifest path: <box>/.slopbox/agent.config.yaml.
 export function agentConfigPath(box) {
   return join(box.host.store_path, AGENT_CONFIG_FILE)
-}
-
-// The generated fakes-document path: <box>/.slopbox/fakes (mounted read-only at /slopbox-fakes).
-export function agentFakesPath(box) {
-  return join(box.host.store_path, FAKES_FILE)
 }
 
 // The shared master dsh home the profile tree copies from (same source seedDshHome uses).
@@ -176,35 +168,12 @@ export function reconcileServices(apiProxy, refs) {
 }
 
 /*
- * Materializes the plain "fakes" document (docs design: <box>/.slopbox/fakes): a map of
- * service name (`secrets.<name>`) -> generated fake token. This key is the single credential
- * identity shared with the guard swap table and the entrypoint's placement lookup; the
- * `agent.name` slot the fake is written into stays a pure pointer, not an identity (see
- * docs/ideas/fakes-identity.md). This is the placement-indirect seam: the runner only
- * *generates* the fake (host `fakeFor`) and writes this document; the agent's entrypoint
- * (container side) reads it over the read-only /slopbox-fakes mount and writes each value into
- * the resolved credential store.
- *
- * The document is written as JSON (a strict subset of YAML), `cat`-inspectable and parseable
- * by both dsh's YAML loader and the entrypoint's `yaml` parser. Fakes are re-generated fresh
- * on every `up` and always written here wholesale; the entrypoint likewise always rewrites each
- * `agent.name` slot with the current fake. See
- * docs/ideas/agent-entrypoint-credential-placement.md.
- */
-export async function writeAgentFakes(box, byName) {
-  const doc = {}
-  for (const [name, value] of byName) doc[name] = value
-  await mkdir(box.host.store_path, {recursive: true, mode: 0o700})
-  await writeFile(agentFakesPath(box), JSON.stringify(doc, null, 2) + '\n', {mode: 0o644})
-}
-
-/*
  * Generates a fresh agent-side fake for each credential on every `up`, keyed by the service
  * name (`secrets.<name>` — e.g. `deepinfra`, `slack`), which is the single credential identity
  * shared by the guard swap binding and the agent's placement lookup. Returns a Map of service
- * name -> fake value. This is GENERATION ONLY: the fake is recorded into the plain fakes
- * document by the caller, and the entrypoint owns placement into the container's resolved
- * credential store. The host runner no longer resolves or writes any container-internal path.
+ * name -> fake value. GENERATION ONLY: the fake is folded into the manifest by
+ * `writeAgentConfig` and consumed as `proxy_secret` by `sealBoxSecrets`; the entrypoint owns
+ * placement into the container's resolved credential store.
  */
 export function generateAgentFakes(services) {
   const byName = new Map()
@@ -215,14 +184,8 @@ export function generateAgentFakes(services) {
   return byName
 }
 
-/*
- * Writes the service-keyed fakes document AND returns that same service-keyed `fakes` Map
- * consumed by sealBoxSecrets' proxy_secret binding (service name -> fake). The fakes document
- * and the guard swap table now share one key (`secrets.<name>`), so there is no apiKeyEnv ->
- * service-name translation to bridge (see docs/ideas/fakes-identity.md).
- */
-export async function placeAgentFakes(box, byName, services) {
-  await writeAgentFakes(box, byName)
+// Service-keyed `fakes` Map for sealBoxSecrets' proxy_secret binding (only generated fakes).
+export function fakesForServices(byName, services) {
   const fakes = new Map()
   for (const service of services) {
     if (typeof service?.name !== 'string') continue
@@ -238,13 +201,15 @@ export async function placeAgentFakes(box, byName, services) {
  * an empty `host:` so the manifest shape stays uniform.
  *
  * The manifest is the agent-side source of truth the ENTRYPOINT reads: for each service's
- * `agent` half it carries the `{type, path, name}` slot the fake must be written into. The
- * `path` defaults to the container-resolved `~/.dsh/.credentials.yaml` (the file dsh resolves
- * `apiKeyEnv` against in-container); a human may override it per service. It is written as
- * JSON (a strict subset of YAML) so the dependency-free entrypoint can `JSON.parse` it with
- * node's stdlib. Returns the object written so callers/tests can inspect it.
+ * `agent` half it carries the `{type, path, name}` slot the fake must be written into, and
+ * the generated `fake` value rides alongside it in the same entry — one file, one loop, no
+ * separate fakes document to join on. The `path` defaults to the container-resolved
+ * `~/.dsh/.credentials.yaml` (the file dsh resolves `apiKeyEnv` against in-container); a
+ * human may override it per service. It is written as JSON (a strict subset of YAML) so the
+ * dependency-free entrypoint can `JSON.parse` it with node's stdlib. Returns the object
+ * written so callers/tests can inspect it.
  */
-export async function writeAgentConfig(box, services) {
+export async function writeAgentConfig(box, services, byName) {
   const secrets = {}
   const apiProxy = {}
   for (const service of services) {
@@ -269,7 +234,9 @@ export async function writeAgentConfig(box, services) {
         type: service.agent.type ?? service.host?.type ?? 'yaml',
         path: service.agent.path ?? service.host?.path ?? DEFAULT_AGENT_CREDENTIAL_PATH,
         name: agentName
-      }
+      },
+      // The generated fake for this service; the entrypoint writes it into `agent.name`.
+      fake: byName.get(service.name) ?? null
     }
 
     // Guard allowlist/swap table; entries with no endpoint are skipped (nothing to intercept).
@@ -285,20 +252,20 @@ export async function writeAgentConfig(box, services) {
 
 /*
  * One orchestrated pass: read the master patch refs, reconcile with the box's resolved
- * api_proxy, generate the agent fakes, write the plain fakes document, and emit the manifest.
- * Returns {manifest, fakes, services} where fakes maps service name -> fake value and services
- * is the reconciled list (config entries plus auto-derived patch entries). The manifest and the
- * fakes document are ALWAYS written, even on a fresh install with no config.yaml (agent-only
- * entries derived from cordis.patch.yml).
+ * api_proxy, generate the agent fakes, fold them into the manifest, and emit it. Returns
+ * {manifest, fakes, services} where fakes maps service name -> fake value (consumed by
+ * sealBoxSecrets) and services is the reconciled list (config entries plus auto-derived patch
+ * entries). The manifest is ALWAYS written, even on a fresh install with no config.yaml
+ * (agent-only entries derived from cordis.patch.yml).
  *
- * Placement is deliberately NOT here: the runner only generates + writes the fakes document;
- * the entrypoint materializes each fake into `dsh`'s resolved `$DSH_HOME/.credentials.yaml`.
+ * Placement is deliberately NOT here: the runner only generates the fake and folds it into the
+ * manifest; the entrypoint writes each fake into `dsh`'s resolved `$DSH_HOME/.credentials.yaml`.
  */
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()
   const services = reconcileServices(box.api_proxy ?? [], refs)
   const byName = generateAgentFakes(services)
-  const fakes = await placeAgentFakes(box, byName, services)
-  const manifest = await writeAgentConfig(box, services)
+  const fakes = fakesForServices(byName, services)
+  const manifest = await writeAgentConfig(box, services, byName)
   return {manifest, fakes, services}
 }

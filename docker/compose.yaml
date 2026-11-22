@@ -26,7 +26,7 @@ services:
       # the guard's sandbox_net address, the agent's enforced default gateway (see docker/agent/entrypoint.sh)
       SLOPBOX_GUARD_IP: ${SLOPBOX_GUARD_IP}
       # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/entrypoint.sh)
-      SLOPBOX_CA_CERT: /slopbox-ca.crt
+      SLOPBOX_CA_CERT: /root/.slopbox/ca/ca.crt
 
     dns:
       - ${SLOPBOX_GUARD_IP}

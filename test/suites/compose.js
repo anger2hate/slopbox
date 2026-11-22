@@ -28,13 +28,12 @@ const dirBox = {
 }
 
 describe('agentVolumes', () => {
-  it('lists the five agent mounts in compose short syntax', () => {
+  it('lists the four base agent mounts in compose short syntax', () => {
     expect(agentVolumes(dirBox)).toEqual([
       '/store/projects/data-abc12345/.dsh:/root/.dsh',
-      '/store/projects/data-abc12345/ca/ca.crt:/slopbox-ca.crt:ro',
+      '/store/projects/data-abc12345/ca/ca.crt:/root/.slopbox/ca/ca.crt:ro',
       '/store/projects/data-abc12345/workdir:/data:ro',
-      '/store/projects/data-abc12345/fakes:/slopbox-fakes:ro',
-      '/store/projects/data-abc12345/agent.config.yaml:/slopbox-agent-config.yaml:ro'
+      '/store/projects/data-abc12345/agent.config.yaml:/root/.slopbox/agent.config.yaml:ro'
     ])
   })
 
@@ -64,7 +63,7 @@ describe('agentVolumes', () => {
     }
 
     const volumes = agentVolumes(withMounts)
-    expect(volumes.slice(5)).toEqual([
+    expect(volumes.slice(4)).toEqual([
       '/store/projects/data-abc12345/mounts/data:/data:ro', // dir, read-only → :ro
       '/store/projects/data-abc12345/mounts/scratch:/scratch', // scratch → no :ro
       '/store/projects/data-abc12345/mounts/writable:/writable' // writable → no :ro

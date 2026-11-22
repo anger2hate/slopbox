@@ -11,14 +11,13 @@ import {parse, stringify} from 'yaml'
  * Agent-side fake-credential placement, run by entrypoint.sh before `exec dsh`.
  *
  * The source of truth is the generated `agent.config.yaml` manifest (read-only mounted at
- * /slopbox-agent-config.yaml via SLOPBOX_AGENT_CONFIG): for every `secrets.<service>.agent`
- * slot it names the `type`/`path`/`name` the fake must be written into. The fake *values*
- * ride in the plain, non-secret `/slopbox-fakes` doc (apiKeyEnv placement name -> token),
- * which the runner generated + sealed on the host. We are the actor that resolves container
- * paths, so we resolve each `agent.path` (expand `~`) and write the fake into the slot
- * `agent.name` (e.g. `refs.DEEPINFRA_API_KEY`) — overwriting whatever was there: fakes are
- * freshly generated on every `up` and always written. The real key never reaches us; the guard
- * swaps proxy_secret -> real key on the way out.
+ * /root/.slopbox/agent.config.yaml via SLOPBOX_AGENT_CONFIG): for every `secrets.<service>.agent`
+ * slot it names the `type`/`path`/`name` the fake must be written into, and the generated fake
+ * value rides inline in the same entry's `secrets.<service>.fake` field. We are the actor that
+ * resolves container paths, so we resolve each `agent.path` (expand `~`) and write the fake into
+ * the slot `agent.name` (e.g. `refs.DEEPINFRA_API_KEY`) — overwriting whatever was there: fakes
+ * are freshly generated on every `up` and always written. The real key never reaches us; the
+ * guard swaps proxy_secret -> real key on the way out.
  *
  * Each placement targets a file whose format is named by `agent.type` (or inferred from its
  * extension) and is independent of where the *real* credential was retrieved (`host.type`):
@@ -29,7 +28,6 @@ import {parse, stringify} from 'yaml'
  */
 
 const manifestFile = process.env.SLOPBOX_AGENT_CONFIG
-const fakesFile = process.env.SLOPBOX_FAKES
 
 // Resolve a target file's format: explicit agent.type, else extension (.json/.env, default yaml).
 function detectType(type, path) {
@@ -120,16 +118,15 @@ function main() {
   // Unreadable manifest: leave the transparent path off, don't block boot.
   const manifest = readDoc(manifestFile, {required: true})
   if (manifest == null) return 0
-  const fakes = readDoc(fakesFile)
 
   // Group placements by resolved file so each store is merged + written once (format per file).
   const byFile = new Map() // resolvedPath -> {type, placements: [{name, fake}]}
-  for (const [serviceName, spec] of Object.entries(manifest?.secrets || {})) {
+  for (const spec of Object.values(manifest?.secrets || {})) {
     const agent = spec && typeof spec === 'object' ? spec.agent : undefined
     if (!agent || typeof agent.name !== 'string') continue
-    // Fake is keyed by service identity (secrets.<name>); agent.name is only the slot.
-    const fake = fakes[serviceName]
-    if (typeof fake !== 'string' || !fake) continue // no generated fake to place
+    // The fake rides inline in the manifest entry, keyed by the same service identity.
+    const fake = spec && typeof spec === 'object' && typeof spec.fake === 'string' ? spec.fake : null
+    if (!fake) continue // no generated fake to place
     const file = resolveAgentPath(agent.path)
     if (!file) continue
     const type = detectType(agent.type, file)

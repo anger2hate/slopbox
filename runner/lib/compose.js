@@ -1,3 +1,4 @@
+import {AGENT_CA_CERT, AGENT_CONFIG} from '#runner/util/agent-paths.js'
 import {writeYaml} from '#runner/util/yaml.js'
 
 /* Assembly of the box's Docker bind mounts.
@@ -27,10 +28,9 @@ export function agentVolumes(box) {
 
   const binds = [
     `${box.host.store_path}/.dsh:/root/.dsh`,
-    `${box.host.store_path}/ca/ca.crt:/slopbox-ca.crt:ro`,
+    `${box.host.store_path}/ca/ca.crt:${AGENT_CA_CERT}:ro`,
     workdirBind,
-    `${box.host.store_path}/fakes:/slopbox-fakes:ro`,
-    `${box.host.store_path}/agent.config.yaml:/slopbox-agent-config.yaml:ro`,
+    `${box.host.store_path}/agent.config.yaml:${AGENT_CONFIG}:ro`,
     ...mountsBinds
   ]
 

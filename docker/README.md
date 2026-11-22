@@ -33,7 +33,7 @@ generated override).
 ### environment.SLOPBOX_CA_CERT (+ ca.crt mount)
 
 The guard's internal CA cert (public only), bind-mounted read-only at
-`/slopbox-ca.crt`; the agent's `entrypoint.sh` installs it into the OS trust store and
+`/root/.slopbox/ca/ca.crt`; the agent's `entrypoint.sh` installs it into the OS trust store and
 `NODE_EXTRA_CA_CERTS` so it accepts the per-SNI certs the interceptor mints. The CA
 *key* never reaches the agent (the guard reads it from a separate read-only mount of
 the box's `.slopbox/ca/` dir; the CA is not part of the encrypted secret channel).

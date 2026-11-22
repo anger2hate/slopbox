@@ -327,7 +327,7 @@ describe('sealBoxSecrets', () => {
     }
   })
 
-  it('generates fakes into a plain fakes document and a canonical manifest (no host-side store write)', async () => {
+  it('generates fakes into the canonical manifest (no host-side store write)', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -347,25 +347,22 @@ describe('sealBoxSecrets', () => {
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
       const resolved = await resolveTestBox(box)
-      const fakesPath = join(storeDir(box), 'fakes')
 
       const {manifest, fakes} = await seedAgentConfig(resolved)
 
-      // fakes doc: plain non-secret map keyed by service name, mode 0644 (mountable), NOT owner-only.
-      const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
-      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
-      const fakesMode = statSync(fakesPath).mode & 0o777
-      expect(fakesMode).toBe(0o644)
+      // Fake rides inline in each manifest entry, keyed by service name (mode 0644, mountable).
+      expect(manifest.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
 
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
       expect(existsSync(join(storeDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
-      // Manifest is canonical verbose two-sided.
+      // Manifest is canonical verbose two-sided, with the generated fake folded in.
       expect(manifest.secrets.deepinfra).toMatchObject({
         secret_transform: 'default',
         host: {path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
         agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
       })
+      expect(manifest.secrets.deepinfra.fake).toBeTruthy()
       const manifestOnDisk = parse(await readFile(join(storeDir(box), 'agent.config.yaml'), 'utf8'))
       expect(manifestOnDisk).toEqual(manifest)
 
@@ -399,12 +396,11 @@ describe('sealBoxSecrets', () => {
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
       const resolved = await resolveTestBox(box)
-      const {fakes} = await seedAgentConfig(resolved)
+      const {manifest, fakes} = await seedAgentConfig(resolved)
 
       // Runner always mints a fresh fake keyed by service name; placement overwrites whatever was there.
       expect(fakes.get('deepinfra')).toBeTruthy()
-      const fakesDoc = JSON.parse(await readFile(join(storeDir(box), 'fakes'), 'utf8'))
-      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
+      expect(manifest.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -423,7 +419,7 @@ describe('seedAgentConfig (fresh install)', () => {
     await rm(store, {recursive: true, force: true})
   })
 
-  it('generates agent.config.yaml + fakes from cordis.patch.yml even with no config.yaml', async () => {
+  it('generates agent.config.yaml (with fakes inline) from cordis.patch.yml even with no config.yaml', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
@@ -473,12 +469,12 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(fakes.get('deepinfra')).toBeTruthy()
       expect(fakes.get('modal')).toBeTruthy()
 
-      // fakes doc: both fakes keyed by service name; plain non-secret 0644 map, NOT the agent store.
-      const fakesPath = join(storeDir(box), 'fakes')
-      const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
-      expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
-      expect(fakesDoc.modal).toBe(fakes.get('modal'))
-      expect(statSync(fakesPath).mode & 0o777).toBe(0o644)
+      // Fakes ride inline in the manifest, keyed by service name (plain non-secret 0644 file).
+      expect(manifest.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
+      expect(manifest.secrets.modal.fake).toBe(fakes.get('modal'))
+      const manifestOnDisk = parse(await readFile(join(storeDir(box), 'agent.config.yaml'), 'utf8'))
+      expect(manifestOnDisk.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
+      expect(manifestOnDisk.secrets.modal.fake).toBe(fakes.get('modal'))
 
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
       expect(existsSync(join(storeDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
