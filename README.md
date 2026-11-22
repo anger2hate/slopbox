@@ -1,11 +1,13 @@
 # slopbox
 
-**On-demand, secure agent isolation. Point it at a folder, let the agent go destructive — your
-machine stays out of reach.**
+**Keep the slop in the box.**
+
+On-demand, secure agent isolation. Point it at a folder, let the agent go destructive — your
+machine stays out of reach.
 
 `slopbox` mounts any repo or directory into an isolated container and drops in a
-[dsh](https://github.com/techpines/dsh) agent that can read it, reason about it, and work on it —
-without giving that agent access to the rest of your machine, your credentials, or your API keys.
+dsh agent that can read it, reason about it, and work on it — without giving that agent
+access to the rest of your machine, your credentials, or your API keys.
 
 ```sh
 cd ~/repo
@@ -35,7 +37,7 @@ which means you're free to let it actually work:
 |---|---|---|
 | What the agent sees | your `$HOME`: SSH keys, `.aws`, shell history, every project | a read-only copy (dir mode) or a `git clone` (repo mode) of **one directory** |
 | Real API keys | handed to the agent directly | held by a **guard** container; swapped in out of band, never delivered |
-| Network | the host's full egress | an internal network whose **only** route out is the guard (DNS + egress logged and gated) |
+| Network | the host's full egress | an internal network whose outbound path runs through the **guard** (DNS + egress logged and gated) |
 | "Just let it go" | `--dangerously-skip-permissions` = hope | the default — because there's nothing reachable to destroy |
 | Safety mechanism | interrupts the agent | removes the attack surface |
 
@@ -60,7 +62,7 @@ npm i -g slopbox        # or: npm i -g slopbox@latest to make sure you're curren
 > it's a hard prerequisite — the one-shot colima/Docker-Desktop setup you'd do for anything
 > else. slopbox handles *everything* Docker-shaped from there, but you'll still see its
 > boxes show up in `docker ps` / `docker compose`, and if a container wedges you may need
-> a `docker` command to smoke it out (slopbox prints the exact compose/podman command to run).
+> a `docker` command to smoke it out (slopbox prints the exact `docker compose` command to run).
 
 ---
 
@@ -172,12 +174,14 @@ working directory; every verb that takes a path takes it as `--path`:
 ```sh
 slopbox up           # start the agent (resume if one already exists)
 slopbox down         # tear down the agent
-slopbox status          # show the session, mode, mounted scope, and config
-slopbox logs            # tail the agent's output
-slopbox clear  [scope]  # remove the agent and all of the slopbox store for the box
-                        #   scope: 'docker', 'workdir', or omit for everything
-slopbox list            # list all boxes on this machine
+slopbox status       # show the session, mode, mounted scope, and config
+slopbox clear [scope] # remove the agent and all of the slopbox store for the box
+                     #   scope: 'docker', 'workdir', or omit for everything
+slopbox list         # list all boxes on this machine
 ```
+
+To tail the agent's output, run `slopbox up --logs` (follows after the URL prints), or use
+the `docker compose logs -f ...` command that `slopbox up` prints for your box.
 
 ```sh
 slopbox up --path /data             # any verb: target a box outside the current directory
@@ -370,6 +374,11 @@ and on the roadmap — not something you should have to discover in a pinch:
 - **Cold-boot latency.** On a cold start the agent's UI URL can take up to ~90s to
   print while `dsh` boots. Subsequent `up`s resume fast.
 - **`runtime` is a hint only** — image/runtime selection is an early surface.
+- **Egress hardening (in progress).** The agent container is `privileged` (it runs a
+  Docker-in-Docker daemon), and the "all egress through the guard" boundary is the
+  designed invariant, not yet a fully verified one: inner-container flow attribution
+  and host-LAN reachability hardening are open items — see
+  [docs/guard-services/egress.md](docs/guard-services/egress.md).
 
 If one of these is a dealbreaker for you, open an issue rather than assuming the
 worst — several are deliberately small, and the design docs already spell out the
