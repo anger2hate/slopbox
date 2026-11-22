@@ -34,7 +34,7 @@ export function agentVolumes(box) {
     ...mountsBinds
   ]
 
-  assertStoreRoot(binds, box.host.store_root)
+  assertStoreRoot(binds, box.host.store_root_path)
   return binds
 }
 
@@ -60,7 +60,7 @@ export function volumesOverride(box) {
 
 /* Writes the generated override next to the box's other durable state (removed by `clear`).
  * `up` calls this after the state dir + workdir + mounts are provisioned, so every source
- * path exists and `box.host.compose_volumes_file`'s parent is present. */
+ * path exists and `box.host.compose_volumes_path`'s parent is present. */
 export async function writeVolumesOverride(box) {
-  await writeYaml(box.host.compose_volumes_file, volumesOverride(box))
+  await writeYaml(box.host.compose_volumes_path, volumesOverride(box))
 }

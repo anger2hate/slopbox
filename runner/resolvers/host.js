@@ -3,7 +3,7 @@
  * on-disk identity. `host` is the namespace for machine/path facts per the path
  * ownership rule (docs/slo-18-box-refactor.md): every host-filesystem path lands
  * here, even the ones the agent/guard consume via mounts (`workdir_path`,
- * `state_path`, `config_path`, the compose files).
+ * `state_path`, `config_path`, the compose paths).
  *
  * This module is also the single source of truth for a box's on-disk layout: the
  * identity (`projectName`) and path builders below are exactly what `resolveHost`
@@ -38,7 +38,7 @@ export function projectName(box) {
 }
 
 // The compose file for every box stack lives at <repo>/docker/compose.yaml.
-export const COMPOSE_FILE = fileURLToPath(new URL('../../docker/compose.yaml', import.meta.url))
+export const COMPOSE_PATH = fileURLToPath(new URL('../../docker/compose.yaml', import.meta.url))
 
 // The durable-state directory name, relative to the box path (the human-facing view).
 export const CONFIG_DIR = '.slopbox'
@@ -99,10 +99,10 @@ export function resolveHost(base) {
     state_path: stateDir(base.path),
     // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),
-    compose_file: COMPOSE_FILE,
+    compose_path: COMPOSE_PATH,
     // Generated volumes override (see lib/compose.js); passed as a second `-f` to Compose.
-    compose_volumes_file: volumesFile(base.path),
+    compose_volumes_path: volumesFile(base.path),
     // Store root: compose asserts every bind source stays beneath it (store-mediation invariant).
-    store_root: storeRoot()
+    store_root_path: storeRoot()
   })
 }

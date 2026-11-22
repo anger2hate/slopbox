@@ -5,11 +5,11 @@
  * address field was later renamed `runtime.host` → `runtime.address`.
  */
 import {hostPort, isRunning} from '#runner/wrappers/docker.js'
-import {COMPOSE_FILE} from '#runner/resolvers/host.js'
+import {COMPOSE_PATH} from '#runner/resolvers/host.js'
 
 export async function resolveRuntime(host, uiRelay, agent) {
   const opts = {
-    files: [COMPOSE_FILE],
+    files: [COMPOSE_PATH],
     project: host.project,
     env: {...process.env, SLOPBOX_UI_PORT: String(uiRelay.host_port)}
   }

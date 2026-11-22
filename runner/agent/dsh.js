@@ -26,9 +26,9 @@ export function extractToken(rawLogs) {
 
 // Poll the agent logs for dsh's URL token (up to ~90s); returns the token or null on deadline.
 export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
-  const {compose_file: composeFile, project} = box.host
+  const {compose_path: composePath, project} = box.host
   const {service} = box.agent
-  const poll = readLogs ?? (async () => logs({files: [composeFile], project, service, env}))
+  const poll = readLogs ?? (async () => logs({files: [composePath], project, service, env}))
   const deadline = Date.now() + timeoutMs
   for (;;) {
     let token = null

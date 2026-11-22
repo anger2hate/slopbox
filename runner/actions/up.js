@@ -104,7 +104,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
 
   // Docker options
   const opts = {
-    files: [box.host.compose_file, box.host.compose_volumes_file],
+    files: [box.host.compose_path, box.host.compose_volumes_path],
     env,
     project: box.host.project
   }
@@ -194,7 +194,7 @@ function outMountInfo(mount) {
 
 // Full compose -f/-p prefix, so the hints work when pasted from any directory.
 function composePrefix(box) {
-  return `docker compose -f ${box.host.compose_file} -f ${box.host.compose_volumes_file} -p ${box.host.project}`
+  return `docker compose -f ${box.host.compose_path} -f ${box.host.compose_volumes_path} -p ${box.host.project}`
 }
 
 // Print the agent UI URL and hints for tailing/stopping the stack.

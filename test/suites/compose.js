@@ -19,8 +19,8 @@ const dirBox = {
     state_path: '/store/projects/data-abc12345',
     mount: '/store/projects/data-abc12345/workdir',
     workdir_path: '/store/projects/data-abc12345/workdir',
-    compose_volumes_file: '/store/projects/data-abc12345/compose.volumes.yaml',
-    store_root: '/store'
+    compose_volumes_path: '/store/projects/data-abc12345/compose.volumes.yaml',
+    store_root_path: '/store'
   },
   agent: {workdir: '/data'},
   // No declared extra mounts — the default of one workdir bind.

@@ -102,7 +102,7 @@ describe('extractToken', () => {
 
 describe('waitForToken', () => {
   const boxStub = {
-    host: {compose_file: '/repo/docker/compose.yaml', project: 'slopbox_box-00000000'},
+    host: {compose_path: '/repo/docker/compose.yaml', project: 'slopbox_box-00000000'},
     agent: {service: 'agent'}
   }
 
