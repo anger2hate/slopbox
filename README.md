@@ -237,7 +237,7 @@ runtime: node:22          # optional — image/runtime hint for the agent
 network:
   egress: on              # on (default) | off — whether the agent may reach the
                           #   network; off blocks everything except the guard and
-                          #   guard.api_proxy hosts. See docs/network-egress.md.
+                          #   api_proxy hosts. See docs/network-egress.md.
 
 # network:                # optional — override the auto-derived subnet (planned)
 #   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict
@@ -251,17 +251,16 @@ mounts:                   # optional — additional paths exposed to the agent
 # Declare upstream LLM services whose real credentials the guard swaps in
 # transparently (the agent holds `proxy_secret`; the guard replaces it with the
 # real key). See docs/guard-services/README.md.
-guard:
-  api_proxy:
-    deepinfra:
-      endpoint: https://api.deepinfra.com
-      auth: header          # default (only `header` is honored today)
-      credentials:
-        type: yaml          # yaml | yml | json | env — explicit when the filename
-                            #   is ambiguous (e.g. an env file with no `.env` ext)
-        path: ~/.dsh/.credentials
-        name: refs.DEEPINFRA_API_KEY
-      proxy_secret: this-is-fake
+api_proxy:
+  deepinfra:
+    endpoint: https://api.deepinfra.com
+    auth: header          # default (only `header` is honored today)
+    credentials:
+      type: yaml          # yaml | yml | json | env — explicit when the filename
+                          #   is ambiguous (e.g. an env file with no `.env` ext)
+      path: ~/.dsh/.credentials
+      name: refs.DEEPINFRA_API_KEY
+    proxy_secret: this-is-fake
 ```
 
 > **Networking note (planned).** Each box's internal network is derived

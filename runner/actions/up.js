@@ -141,19 +141,19 @@ export async function up({path = '.', mode, logs = false} = {}) {
 
 function redactBoxForDump(box) {
   const copy = JSON.parse(JSON.stringify(box))
-  for (const entry of copy.config?.api_proxy ?? []) {
+  for (const entry of copy.api_proxy ?? []) {
     if (typeof entry.key === 'string') entry.key = '<REDACTED>'
-    if (typeof entry.proxySecret === 'string') entry.proxySecret = '<REDACTED>'
+    if (typeof entry.proxy_secret === 'string') entry.proxy_secret = '<REDACTED>'
   }
   return copy
 }
 
 function outPreBuildInfo(box) {
-  const underProxy = box.config.api_proxy ?? []
+  const underProxy = box.api_proxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `guard.api_proxy:` found in .slopbox/config.yaml — the transparent interceptor')
+    out('  ! no `api_proxy:` found in .slopbox/config.yaml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
-    out('  ! under `guard.api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
+    out('  ! under `api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {
     out('  ! some api_proxy entries resolve no real key (credentials.path/name unreadable); those')
     out('  ! hosts will not get a proxy_secret swap.')

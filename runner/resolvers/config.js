@@ -19,6 +19,9 @@ export async function readValidatedConfig(box) {
   if ('mount' in config) {
     throw new TypeError('top-level "mount" removed — use "workdir.mode" and "mounts" instead')
   }
+  if ('guard' in config) {
+    throw new TypeError('"guard.api_proxy" flattened to top-level "api_proxy" — drop the "guard" wrapper')
+  }
 
   // Scratch mounts set `agent` only; `mode`/`read_only` are invalid — the schema can't express it.
   for (const mount of Array.isArray(config.mounts) ? config.mounts : []) {

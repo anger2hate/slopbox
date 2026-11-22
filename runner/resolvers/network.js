@@ -48,7 +48,7 @@ export function agentIp(box) {
  * so it rides a plain env var to the guard rather than the sealed secret payload.
  * See docs/network-egress.md.
  *
- * - 'off' -> the agent may reach only the guard and `guard.api_proxy` hosts.
+ * - 'off' -> the agent may reach only the guard and `api_proxy` hosts.
  * - 'on'  (default, including when the key is absent) -> today's behavior.
  *
  * Pure: only 'off' tightens the boundary; absent or any other value is 'on'.

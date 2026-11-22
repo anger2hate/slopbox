@@ -92,7 +92,7 @@ the trust boundary) rather than in the encrypted channel.
 
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
-1. The runner reads the box's `.slopbox/config.yaml` `guard.api_proxy:` table
+1. The runner reads the box's `.slopbox/config.yaml` `api_proxy:` table
    ([`guard.js`](../../runner/resolvers/guard.js)) and resolves each entry's real
    upstream key from its `credentials` (path + dotted name, `~` expanded). The
    agent side keeps the fed-in profile + credentials verbatim; the `proxy_secret`
@@ -119,28 +119,27 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    the runner-side step is immune to container mount-point semantics and also warns
    loudly when it finds a leftover key — a key still on disk at that point means the
    guard is running **without credentials**.
-6. The interceptor builds a hostname → `{key, proxySecret}` lookup from the
+6. The interceptor builds a hostname → `{key, proxy_secret}` lookup from the
    resolved allowlist and performs the swap described above.
 
 The real keys never reach the agent or any shared filesystem.
 
-### Provider configuration (`guard.api_proxy:`)
+### Provider configuration (`api_proxy:`)
 
-The `guard.api_proxy:` table declares, per service, the real endpoint, the auth
+The `api_proxy:` table declares, per service, the real endpoint, the auth
 method (`header` by default; `sigv4` and others later), and where the credential
 lives:
 
 ```yaml
-guard:
-  api_proxy:
-    deepinfra:
-      endpoint: https://api.deepinfra.com/api/providers/deepinfra
-      auth: header          # default (only `header` is honored today)
-      credentials:
-        type: yaml          # yaml | yml | json | env
-        path: ~/.dsh/.credentials
-        name: refs.DEEPINFRA_API_KEY
-      proxy_secret: this-is-fake
+api_proxy:
+  deepinfra:
+    endpoint: https://api.deepinfra.com/api/providers/deepinfra
+    auth: header          # default (only `header` is honored today)
+    credentials:
+      type: yaml          # yaml | yml | json | env
+      path: ~/.dsh/.credentials
+      name: refs.DEEPINFRA_API_KEY
+    proxy_secret: this-is-fake
 ```
 
 The default `auth` mode substitutes by blindly replacing every `proxy_secret`

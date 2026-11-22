@@ -37,12 +37,10 @@ async function writeExample(box) {
         agent: {type: 'yaml', path: join(box, '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
       }
     },
-    guard: {
-      api_proxy: {
-        deepinfra: {
-          endpoint: 'https://api.deepinfra.com',
-          auth: 'header'
-        }
+    api_proxy: {
+      deepinfra: {
+        endpoint: 'https://api.deepinfra.com',
+        auth: 'header'
       }
     }
   })
@@ -50,7 +48,7 @@ async function writeExample(box) {
 }
 
 describe('resolveApiProxy', () => {
-  it('resolves the example deepinfra service, pairing guard.api_proxy with secrets: by key', async () => {
+  it('resolves the example deepinfra service, pairing api_proxy with secrets: by key', async () => {
     const box = await tempDir()
     try {
       await writeExample(box)
@@ -63,10 +61,10 @@ describe('resolveApiProxy', () => {
         endpoint: 'https://api.deepinfra.com',
         hostname: 'api.deepinfra.com',
         auth: 'header',
-        apiKeyEnv: 'DEEPINFRA_API_KEY',
-        proxySecret: null,
+        api_key_env: 'DEEPINFRA_API_KEY',
+        proxy_secret: null,
         key: 'real-deepinfra-key',
-        secretTransform: 'default',
+        secret_transform: 'default',
         host: {type: 'yaml', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
         agent: {type: 'yaml', path: join(box, '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
       })
@@ -93,7 +91,7 @@ describe('resolveApiProxy', () => {
         secrets: {
           broken: {host: {path: join(box, '.credentials'), name: 'refs.X'}}
         },
-        guard: {api_proxy: {broken: {endpoint: 'not-a-url'}}}
+        api_proxy: {broken: {endpoint: 'not-a-url'}}
       })
       expect(await resolveApiProxy(box)).toEqual([])
     } finally {
@@ -110,7 +108,7 @@ describe('resolveApiProxy', () => {
             host: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       const [service] = await resolveApiProxy(box)
       expect(service.key).toBeNull()
@@ -124,14 +122,14 @@ describe('resolveApiProxy', () => {
     const box = await tempDir()
     try {
       await writeConfig(box, {
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       const [service] = await resolveApiProxy(box)
       expect(service).toBeTruthy()
       expect(service.key).toBeNull()
       expect(service.host).toEqual({})
       expect(service.agent).toEqual({})
-      expect(service.apiKeyEnv).toBeNull()
+      expect(service.api_key_env).toBeNull()
     } finally {
       await rm(box, {recursive: true, force: true})
     }
@@ -147,11 +145,11 @@ describe('resolveApiProxy', () => {
             agent: {name: 'refs.DEEPINFRA_API_KEY', proxy_secret: 'literal-fake'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
       const [service] = await resolveApiProxy(box)
-      expect(service.proxySecret).toBe('literal-fake')
+      expect(service.proxy_secret).toBe('literal-fake')
       expect(service.key).toBe('real-deepinfra-key')
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -167,7 +165,7 @@ describe('resolveApiProxy', () => {
             host: {type: 'json', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       // No extension: resolveCredential probes .json sibling; `type: json` disambiguates.
       await writeFile(join(box, '.credentials.json'), JSON.stringify({refs: {DEEPINFRA_API_KEY: 'real-json-key'}}))
@@ -187,7 +185,7 @@ describe('resolveApiProxy', () => {
             host: {type: 'env', path: join(box, '.env'), name: 'DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       await writeFile(join(box, '.env'), '# comment\nDEEPINFRA_API_KEY=real-env-key\nOTHER=unrelated\n')
       const [service] = await resolveApiProxy(box)
@@ -206,7 +204,7 @@ describe('resolveApiProxy', () => {
             host: {type: 'env', path: './env', name: 'SLACK_API_KEY'}
           }
         },
-        guard: {api_proxy: {slack: {endpoint: 'https://slack.com'}}}
+        api_proxy: {slack: {endpoint: 'https://slack.com'}}
       })
       await writeFile(join(box, 'env'), 'SLACK_API_KEY=real-slack-key\n')
       const [service] = await resolveApiProxy(box)
@@ -227,7 +225,7 @@ describe('resolveApiProxy', () => {
             agent: {type: 'env', path: join(box, '.dsh', '.env'), name: 'DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
       const [service] = await resolveApiProxy(box)

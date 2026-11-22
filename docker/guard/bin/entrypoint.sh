@@ -63,7 +63,7 @@ log() {
 }
 
 # Egress policy: 'on' (default) = today's default-allow-through-the-guard router; 'off' =
-# the agent may reach only the guard and guard.api_proxy hosts (no internet, no LAN).
+# the agent may reach only the guard and api_proxy hosts (no internet, no LAN).
 # `off` is a hard boundary sealed in FORWARD — api_proxy hosts ride the TLS interceptor
 # (guard re-dials their origins out egress_net, so those flows are the guard's own, never
 # forwarded), and the guard's DNS/80/443/UI listeners are destinations on the guard itself

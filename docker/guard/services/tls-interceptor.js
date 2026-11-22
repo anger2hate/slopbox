@@ -43,7 +43,7 @@ function buildHostLookup(services) {
     map.set(service.hostname.toLowerCase(), {
       name: service.name,
       key: service.key,
-      proxySecret: typeof service.proxySecret === 'string' ? service.proxySecret : null
+      proxySecret: typeof service.proxy_secret === 'string' ? service.proxy_secret : null
     })
   }
   return map

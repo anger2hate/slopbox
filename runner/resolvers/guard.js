@@ -3,7 +3,7 @@ import {readConfig} from '#runner/lib/config.js'
 import {configPath} from '#runner/resolvers/host.js'
 
 /*
- * Resolves the box's `config.yaml` `guard.api_proxy:` table into the normalized table the
+ * Resolves the box's `config.yaml` `api_proxy:` table into the normalized table the
  * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)
  * by matching key. Each entry names its real upstream endpoint (hostname keys SNI
  * interception), its auth method, where its real credential lives (the `secrets:` `host`
@@ -56,32 +56,32 @@ async function resolveService(name, raw, secret, boxPath) {
     endpoint,
     hostname,
     auth,
-    apiKeyEnv,
-    proxySecret: manualProxySecret,
+    api_key_env: apiKeyEnv,
+    proxy_secret: manualProxySecret,
     key,
     host: hostHalf,
     agent: agentHalf,
-    secretTransform: secret?.secret_transform ?? 'default'
+    secret_transform: secret?.secret_transform ?? 'default'
   }
 }
 
 /*
  * `box.guard` — guard-container facts: paths/values *inside* the guard container.
- * Today this is an empty namespace (the only guard-owned facts are the resolved
- * `api_proxy` table, which stays under `box.config`), kept as documentation of intent
- * so the path ownership rule has a third, symmetrical home for future guard-container
+ * Today this is an empty namespace (the resolved `api_proxy` table is config-derived
+ * and lives at `box.api_proxy`), kept as documentation of intent so the path
+ * ownership rule has a third, symmetrical home for future guard-container
  * paths/ports.
  */
 export function resolveGuard() {
   return Object.freeze({})
 }
 
-/* Reads config.yaml's `guard.api_proxy:` table from the box and resolves each entry to
+/* Reads config.yaml's `api_proxy:` table from the box and resolves each entry to
    {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
-   entry by key. Returns [] when config.yaml or `guard.api_proxy:` is absent. */
+   entry by key. Returns [] when config.yaml or `api_proxy:` is absent. */
 export async function resolveApiProxy(box) {
   const config = await readConfig(configPath(box))
-  const entries = config?.guard?.api_proxy
+  const entries = config?.api_proxy
   const secrets = config?.secrets
   if (!entries || typeof entries !== 'object') return []
 

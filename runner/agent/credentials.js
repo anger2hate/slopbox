@@ -142,7 +142,7 @@ function originFor(baseURL) {
  * references). The result is the union: config entries keep their host/agent spec; patch
  * refs with no matching config entry become auto-derived entries whose `host` defaults to
  * the master store and whose `endpoint`/`hostname` come from the patch's `baseURL` — so the
- * guard can allowlist/swap them without the human declaring `guard.api_proxy`.
+ * guard can allowlist/swap them without the human declaring `api_proxy`.
  *
  * Returns the reconciled service list (name, endpoint, hostname, key, host, agent, etc.).
  */
@@ -163,12 +163,12 @@ export function reconcileServices(apiProxy, refs) {
       endpoint: originFor(ref.baseURL),
       hostname: hostnameFor(ref.baseURL),
       auth: 'header',
-      apiKeyEnv: ref.apiKeyEnv,
-      proxySecret: null,
+      api_key_env: ref.apiKeyEnv,
+      proxy_secret: null,
       key: null,
       host: defaultHostSpec(ref.apiKeyEnv),
       agent: {type: 'yaml', name: `refs.${ref.apiKeyEnv}`},
-      secretTransform: 'default'
+      secret_transform: 'default'
     })
   }
 
@@ -262,7 +262,7 @@ export async function writeAgentConfig(box, services) {
       : {}
 
     secrets[service.name] = {
-      secret_transform: service.secretTransform ?? 'default',
+      secret_transform: service.secret_transform ?? 'default',
       host,
       agent: {
         // agent half: the placement slot for the fake; a human override flows through verbatim.
@@ -277,7 +277,7 @@ export async function writeAgentConfig(box, services) {
       apiProxy[service.name] = {endpoint: service.endpoint}
     }
   }
-  const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
+  const manifest = {secrets, ...(Object.keys(apiProxy).length ? {api_proxy: apiProxy} : {})}
   await mkdir(box.host.store_path, {recursive: true, mode: 0o700})
   await writeFile(agentConfigPath(box), JSON.stringify(manifest, null, 2) + '\n', {mode: 0o644})
   return manifest
@@ -296,7 +296,7 @@ export async function writeAgentConfig(box, services) {
  */
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()
-  const services = reconcileServices(box.config.api_proxy ?? [], refs)
+  const services = reconcileServices(box.api_proxy ?? [], refs)
   const byName = generateAgentFakes(services)
   const fakes = await placeAgentFakes(box, byName, services)
   const manifest = await writeAgentConfig(box, services)

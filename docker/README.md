@@ -86,7 +86,7 @@ so it is not NATed or logged as egress.
 - `SECRETS_ENCRYPTED`: AES-256-GCM-encrypted payload `{credentials, services}`
   (`<iv hex>.<tag hex>.<ciphertext base64url>`), injected from the host (never written
   into the box as plaintext). The guard reads the resolved allowlist out of `services`
-  (each entry's `hostname`, real `key`, and `proxySecret`) to swap credentials.
+  (each entry's `hostname`, real `key`, and `proxy_secret`) to swap credentials.
   `credentials` carries the master refs for the runner's bookkeeping. The box's
   internal CA is **not** in this payload — the guard reads key/cert from a plaintext
   read-only mount (`CA_DIR`, `/usr/local/guard/ca`) to mint per-SNI leaf certs.

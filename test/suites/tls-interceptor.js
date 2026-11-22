@@ -5,7 +5,7 @@ import {buildHostLookup, swapFor, swapSecret} from '#guard/services/tls-intercep
 describe('tls-interceptor swap', () => {
   it('maps a service hostname to its swap target', () => {
     const lookup = buildHostLookup([
-      {name: 'deepinfra', hostname: 'api.deepinfra.com', key: 'real-key', proxySecret: 'this-is-fake'}
+      {name: 'deepinfra', hostname: 'api.deepinfra.com', key: 'real-key', proxy_secret: 'this-is-fake'}
     ])
     expect(lookup.get('api.deepinfra.com')).toEqual({
       name: 'deepinfra',
@@ -16,8 +16,8 @@ describe('tls-interceptor swap', () => {
 
   it('lowercases hostnames and skips entries without a key', () => {
     const lookup = buildHostLookup([
-      {name: 'a', hostname: 'UPPER.EXAMPLE', key: 'k', proxySecret: 'f'},
-      {name: 'b', hostname: 'no-key.example', key: null, proxySecret: 'f'}
+      {name: 'a', hostname: 'UPPER.EXAMPLE', key: 'k', proxy_secret: 'f'},
+      {name: 'b', hostname: 'no-key.example', key: null, proxy_secret: 'f'}
     ])
     expect(lookup.has('upper.example')).toBe(true)
     expect(lookup.has('no-key.example')).toBe(false)
@@ -45,7 +45,7 @@ describe('tls-interceptor swap', () => {
 
   it('swapFor resolves (case-insensitively) an allowlisted hostname', () => {
     const lookup = buildHostLookup([
-      {name: 'deepinfra', hostname: 'api.deepinfra.com', key: 'k', proxySecret: 'f'}
+      {name: 'deepinfra', hostname: 'api.deepinfra.com', key: 'k', proxy_secret: 'f'}
     ])
     expect(swapFor('api.deepinfra.com', lookup)).toBe(lookup.get('api.deepinfra.com'))
     expect(swapFor('API.DEEPINFRA.COM', lookup)).toBe(lookup.get('api.deepinfra.com'))

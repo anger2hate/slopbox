@@ -75,7 +75,7 @@ describe('resolveBox', () => {
 
       // Top-level segmentation mirrors the resolver files (host ... runtime).
       expect(Object.keys(box)).toEqual(
-        ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'status', 'config', 'runtime']
+        ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'status', 'api_proxy', 'config', 'runtime']
       )
       expect(Object.isFrozen(box)).toBe(true)
       for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'status', 'config', 'runtime']) {
@@ -103,7 +103,7 @@ describe('resolveBox', () => {
     const dir = await tempDir()
     await writeConfig(
       dir,
-      'workdir:\n  mode: dir\nguard:\n  api_proxy:\n    deepinfra:\n      endpoint: https://api.deepinfra.com\n'
+      'workdir:\n  mode: dir\napi_proxy:\n  deepinfra:\n    endpoint: https://api.deepinfra.com\n'
     )
 
     try {
@@ -112,7 +112,7 @@ describe('resolveBox', () => {
       expect(box.config.mode).toBe('dir')
       expect(box.config.raw.workdir.mode).toBe('dir')
       expect(box.status.config_exists).toBe(true)
-      expect(box.config.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
+      expect(box.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -151,6 +151,17 @@ describe('resolveBox', () => {
 
     try {
       await expect(resolveBox({path: dir})).rejects.toThrow('top-level "mount" removed')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects a stale guard.api_proxy table with the migration error', async () => {
+    const dir = await tempDir()
+    await writeConfig(dir, 'guard:\n  api_proxy:\n    deepinfra:\n      endpoint: https://api.deepinfra.com\n')
+
+    try {
+      await expect(resolveBox({path: dir})).rejects.toThrow('"guard.api_proxy" flattened to top-level "api_proxy"')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

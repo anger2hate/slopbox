@@ -50,7 +50,7 @@ set('config-file', {
           'type': 'string'
         },
         'egress': {
-          'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and guard.api_proxy hosts.',
+          'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and api_proxy hosts.',
           'type': 'string',
           'enum': ['on', 'off'],
           'default': 'on'
@@ -110,28 +110,22 @@ set('config-file', {
         }
       }
     },
-    'guard': {
+    'api_proxy': {
       'type': 'object',
-      'additionalProperties': false,
-      'properties': {
-        'api_proxy': {
-          'type': 'object',
-          'additionalProperties': {
-            'type': 'object',
-            'additionalProperties': false,
-            'required': ['endpoint'],
-            'properties': {
-              'endpoint': {
-                'description': 'Real upstream endpoint (hostname keys SNI interception).',
-                'type': 'string'
-              },
-              'auth': {
-                'description': 'Auth method for the credential swap.',
-                'type': 'string',
-                'enum': ['header'],
-                'default': 'header'
-              }
-            }
+      'additionalProperties': {
+        'type': 'object',
+        'additionalProperties': false,
+        'required': ['endpoint'],
+        'properties': {
+          'endpoint': {
+            'description': 'Real upstream endpoint (hostname keys SNI interception).',
+            'type': 'string'
+          },
+          'auth': {
+            'description': 'Auth method for the credential swap.',
+            'type': 'string',
+            'enum': ['header'],
+            'default': 'header'
           }
         }
       }

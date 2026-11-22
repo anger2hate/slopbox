@@ -281,7 +281,7 @@ describe('sealBoxSecrets', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      // config.yaml: secrets: lift-out + guard.api_proxy with only endpoint (keys pair by name).
+      // config.yaml: secrets: lift-out + api_proxy with only endpoint (keys pair by name).
       await mkdir(join(configPath(box), '..'), {recursive: true})
       await writeFile(configPath(box), stringify({
         secrets: {
@@ -291,11 +291,9 @@ describe('sealBoxSecrets', () => {
             agent: {type: 'yaml', path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
           }
         },
-        guard: {
-          api_proxy: {
-            deepinfra: {
-              endpoint: 'https://api.deepinfra.com'
-            }
+        api_proxy: {
+          deepinfra: {
+            endpoint: 'https://api.deepinfra.com'
           }
         }
       }))
@@ -304,16 +302,16 @@ describe('sealBoxSecrets', () => {
       const resolved = await resolveTestBox(box)
 
       // api_proxy pairs by key to the secrets: entry; real key resolved from the host half.
-      expect(resolved.config.api_proxy).toHaveLength(1)
-      const service = resolved.config.api_proxy[0]
+      expect(resolved.api_proxy).toHaveLength(1)
+      const service = resolved.api_proxy[0]
       expect(service.key).toBe('real-deepinfra-key')
       expect(service.hostname).toBe('api.deepinfra.com')
-      expect(service.apiKeyEnv).toBe('DEEPINFRA_API_KEY')
+      expect(service.api_key_env).toBe('DEEPINFRA_API_KEY')
       expect(service.host.name).toBe('refs.DEEPINFRA_API_KEY')
       expect(service.agent.name).toBe('refs.DEEPINFRA_API_KEY')
-      expect(service.secretTransform).toBe('default')
-      // No manual literal, so proxySecret starts null; the generated fake is bound at seal time.
-      expect(service.proxySecret).toBeNull()
+      expect(service.secret_transform).toBe('default')
+      // No manual literal, so proxy_secret starts null; the generated fake is bound at seal time.
+      expect(service.proxy_secret).toBeNull()
 
       // Seeding produces the fake store + manifest, and the same fake becomes proxy_secret.
       const seeded = await seedAgentConfig(resolved)
@@ -321,7 +319,7 @@ describe('sealBoxSecrets', () => {
 
       const result = await sealBoxSecrets(resolved, seeded)
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
-      expect(decoded.api_proxy[0].proxySecret).toBe(seeded.fakes.get('deepinfra'))
+      expect(decoded.api_proxy[0].proxy_secret).toBe(seeded.fakes.get('deepinfra'))
       expect(decoded.api_proxy[0].key).toBe('real-deepinfra-key')
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -344,7 +342,7 @@ describe('sealBoxSecrets', () => {
             agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       }))
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
@@ -396,7 +394,7 @@ describe('sealBoxSecrets', () => {
             agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
           }
         },
-        guard: {api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}}
+        api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       }))
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
@@ -438,7 +436,7 @@ describe('seedAgentConfig (fresh install)', () => {
       })
 
       const resolved = await resolveTestBox(box)
-      expect(resolved.config.api_proxy).toHaveLength(0)
+      expect(resolved.api_proxy).toHaveLength(0)
 
       const seeded = await seedAgentConfig(resolved)
       const {manifest, fakes, services} = seeded
@@ -459,14 +457,14 @@ describe('seedAgentConfig (fresh install)', () => {
       })
       expect(manifest.secrets.modal.agent.name).toBe('refs.MODAL_API_KEY')
 
-      // Services auto-derive endpoint/hostname from the patch's baseURL; no guard.api_proxy decl needed.
+      // Services auto-derive endpoint/hostname from the patch's baseURL; no api_proxy decl needed.
       const deepinfraService = services.find((s) => s.name === 'deepinfra')
       expect(deepinfraService.hostname).toBe('api.deepinfra.com')
       expect(deepinfraService.endpoint).toBe('https://api.deepinfra.com')
       expect(deepinfraService.host.name).toBe('refs.DEEPINFRA_API_KEY')
 
-      // Manifest carries derived guard.api_proxy (allowlist/swap table) — the file is self-contained.
-      expect(manifest.guard.api_proxy).toMatchObject({
+      // Manifest carries derived api_proxy (allowlist/swap table) — the file is self-contained.
+      expect(manifest.api_proxy).toMatchObject({
         deepinfra: {endpoint: 'https://api.deepinfra.com'},
         modal: {endpoint: 'https://api.modal.com'}
       })
@@ -491,7 +489,7 @@ describe('seedAgentConfig (fresh install)', () => {
       const deepinfraSealed = decoded.api_proxy.find((s) => s.name === 'deepinfra')
       expect(deepinfraSealed.hostname).toBe('api.deepinfra.com')
       expect(deepinfraSealed.key).toBe('real-deepinfra-key')
-      expect(deepinfraSealed.proxySecret).toBe(fakes.get('deepinfra'))
+      expect(deepinfraSealed.proxy_secret).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

@@ -56,12 +56,13 @@ export async function resolveBox({path = '.', mode} = {}) {
     // Resolved extra-mount records (empty when none declared); the workdir is resolved elsewhere.
     mounts: resolveMounts(base.path, config),
     status,
+    // Resolved api_proxy table (endpoint/hostname/keys per service); sealed for the guard on up.
+    api_proxy: apiProxy,
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,
       // Workdir read-only: declared value ?? mode default (dir → true); shared by compose + provisioning.
-      read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir'),
-      api_proxy: apiProxy
+      read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir')
     }),
     runtime
   })

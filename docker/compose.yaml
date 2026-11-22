@@ -71,7 +71,7 @@ services:
       GUARD_LOG_DIR: /usr/local/guard/logs
       # the guard's own sandbox_net IP, used by egress.sh to discover its internal interface
       GUARD_IP: ${SLOPBOX_GUARD_IP}
-      # network egress policy (on | off); off blocks all agent egress except the guard and guard.api_proxy hosts (see docs/network-egress.md)
+      # network egress policy (on | off); off blocks all agent egress except the guard and api_proxy hosts (see docs/network-egress.md)
       SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
 
     volumes:
