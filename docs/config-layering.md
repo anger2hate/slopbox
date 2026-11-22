@@ -1,6 +1,6 @@
 # Configuration layering: root `slopbox.yaml`, human-only config files, consent-by-existence
 
-This is a design/spec document, not the implementation. It defines three connected
+This is a design/spec document, not the implementation. It defines four connected
 changes to how a box's configuration is found, merged, persisted, and gated, so the
 work can proceed against a single agreed contract.
 
@@ -11,6 +11,9 @@ work can proceed against a single agreed contract.
    `config.yaml` are deleted.
 3. **The dir-mode gate consents by existence.** A box that has been up'd before (its
    `.slopbox` store symlink exists) needs no re-declaration on repeat `up`s.
+4. **`up` keeps the store symlink uncommittable.** Repos get `.slopbox` appended to an
+   existing `.gitignore` (exact pattern, idempotent); a missing file earns a printed
+   note instead of a created file.
 
 ## Motivation
 
@@ -82,7 +85,12 @@ Three problems converge here:
    origin* (`--mode` flag / `slopbox.yaml` / `.slopbox/config.yaml` / auto-detected
    from `.git`), plus which layers exist. Discoverability-by-inspection replaces the
    lost "stub file" discoverability of the deleted `ensureConfig` seed.
-6. **Config holds no real secrets — committed file included.** The root file is
+6. **The runner's only in-tree artifact must be uncommittable.** `up` writes exactly
+   one thing into the project tree — the `.slopbox` symlink — and it points at
+   host-private store. `up` therefore ensures repo boxes can't accidentally commit it
+   (see below). This is the runner finishing its own write, not touching user config;
+   principle 3 remains about config files exclusively.
+7. **Config holds no real secrets — committed file included.** The root file is
    synced/cloned into the agent's workdir like any user content (only `.slopbox/` is
    gated out — [gate.js:37](../runner/lib/gate.js#L37)). That is safe by design —
    `proxy_secret` fakes are *meant* for the agent; `credentials:` reference host paths
@@ -131,6 +139,28 @@ The **per-mount** gate ([gate.js:130](../runner/lib/gate.js#L130)) is unchanged:
 mounts arrive via config, so they can always declare `mode: dir` inline, and a
 later-edited config must not be grandfathered by old consent.
 
+## `up` keeps the store symlink uncommittable (git-ignore hygiene)
+
+The `.slopbox` symlink is the one artifact the runner *does* write into the project
+tree, and it must never be committed: it points into host-specific `~/.slopbox`
+store, so the committed blob leaks an absolute path and clones to nothing usable
+elsewhere. Rules, applied on every `up`, **only for repo boxes** (`.git` directly in
+the box path — the detectMode rule; never walking up):
+
+- `.gitignore` exists and lacks the entry → append the exact line `.slopbox` and log
+  it: `added '.slopbox' to .gitignore`. Idempotent; a no-op when already present.
+- `.gitignore` absent → do **not** create files in the user's tree; print a note
+  naming the line to add (and pointing at `.git/info/exclude` and a global
+  `core.excludesFile` as equally valid homes).
+- An `!.slopbox` negation → user intent; leave it alone, silently.
+- The pattern is exactly `.slopbox`, **no trailing slash**: a slash-suffixed pattern
+  matches directories only, the modern `.slopbox` is a symlink, and git ignores are
+  not followed — so the README's current advice (`add .slopbox/ to .gitignore`) does
+  not actually ignore it. Matching is deliberately dumb (exact `.slopbox` /
+  `.slopbox/` line, comments ignored); users with fancier setups keep them.
+
+`slopbox.yaml`, by contrast, is never ignored — it is the committed config.
+
 ## Devil's advocate
 
 - **Forging consent** requires creating a `.slopbox` symlink inside the project dir —
@@ -148,6 +178,15 @@ later-edited config must not be grandfathered by old consent.
   stuff you wanted out of sight," and principle 5's warning removes the silent-lossage
   failure that makes either direction dangerous. Flipping is a one-line merge-order
   change if practice disagrees.
+- **Why append to `.gitignore` instead of warn-only?** House precedent (the dir gate)
+  favors educate-instead-of-act, but there the human makes a trust decision; here
+  there is no decision — committing a host-path symlink is useful to no one — and
+  humans demonstrably get the pattern wrong (our own README recommends the
+  ineffective `.slopbox/`). Appending the correct line to an existing ignore file is
+  mechanical repair, visible and revertible in the user's own diff.
+- **Why not create `.gitignore` when it's absent?** Appending is repair; creating is
+  authorship — a brand-new committed file in the user's tree crosses the
+  runner-writes-nothing line. The printed note costs one paste.
 
 ## Concretely (files touched)
 
@@ -189,15 +228,29 @@ Gate:
   onboarding error message mentions `slopbox.yaml` `workdir.mode: dir` as an
   alternative to the flag.
 
+Git-ignore hygiene:
+
+- new `runner/lib/gitignore.js`: `ensureStoreIgnored(boxPath)` — repo boxes only
+  (`.git` directly in the path); appends the exact `.slopbox` line to an existing
+  `.gitignore` and logs it; prints the note (with `.git/info/exclude` /
+  `core.excludesFile` alternatives) when no `.gitignore` exists; respects a
+  `!.slopbox` negation; never walks up, never creates the file.
+- `runner/actions/up.js`: call it during host setup, after the gate.
+- `runner/lib/store.js` comment: the symlink's uncommittability is guaranteed by this
+  step; note the pointer.
+
 Docs & tests:
 
 - README §1 retitled to `slopbox.yaml` as canonical; layering rules; gitignore guidance
-  flips (`slopbox.yaml` committed, `.slopbox/` stays ignored); `defaults are safe and
-  zero-config` paragraph updated.
+  flips (`slopbox.yaml` committed, `.slopbox/` stays ignored) **and the pattern
+  corrected to bare `.slopbox`** (slash-suffixed patterns don't match the symlink);
+  `defaults are safe and zero-config` paragraph updated.
 - `docs/workdir-mounts.md`, `docs/guard-services/README.md`: example banners
   `# .slopbox/config.yaml` → `# slopbox.yaml`.
 - New layering tests (root-only, merge precedence, list replace, message attribution,
   `slopbox.yml` fallback); mode/gate suites drop record tests, gain
   consent-by-existence tests (symlink passes bare re-`up`; a real dir does not;
   `clear` re-gates); status suite asserts `provisioned` + mode origin; the existing
-  "no config.yaml materializes" read-only assertions now cover `up` too.
+  "no config.yaml materializes" read-only assertions now cover `up` too;
+  git-ignore tests (append-once idempotent, no-op when present, negation respected,
+  note-not-create when absent, dir boxes untouched).
