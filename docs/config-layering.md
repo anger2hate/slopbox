@@ -1,0 +1,203 @@
+# Configuration layering: root `slopbox.yaml`, human-only config files, consent-by-existence
+
+This is a design/spec document, not the implementation. It defines three connected
+changes to how a box's configuration is found, merged, persisted, and gated, so the
+work can proceed against a single agreed contract.
+
+1. **`<box>/slopbox.yaml` becomes the canonical config file**, layered over the hidden
+   `.slopbox/config.yaml`.
+2. **The runner never writes config.** Both yaml files are human-authored inputs; the
+   only machine-written mode record (`declared-mode`) and the auto-seeded hidden
+   `config.yaml` are deleted.
+3. **The dir-mode gate consents by existence.** A box that has been up'd before (its
+   `.slopbox` store symlink exists) needs no re-declaration on repeat `up`s.
+
+## Motivation
+
+Three problems converge here:
+
+1. **The canonical config is invisible.** The README calls `config.yaml` "the
+   declarative, repo-committed way to configure a box," but that is false: `<box>/.slopbox`
+   is a symlink into `~/.slopbox/projects/<name>/` ([store.js:16](../runner/lib/store.js#L16)),
+   users are told to gitignore it, and the store path is keyed to the box's absolute
+   path — copy the project and the config silently doesn't follow. It cannot be
+   committed, shared with a team, seen by CI, or discovered on the GitHub repo page.
+   Every comparable tool (`Dockerfile`, `compose.yaml`, `devcontainer.json`,
+   `.editorconfig`) puts its config at the root, committed, where it advertises the
+   tool and travels with the project.
+2. **The runner writes config it has no business writing — and the copy bugs.** `up`
+   auto-seeds `{workdir: {mode: …}}` into the hidden `config.yaml` when none exists
+   ([up.js:63](../runner/actions/up.js#L63)). That write is redundant with detection
+   (repo mode) and with the `declared-mode` record (dir mode) — a third copy of one
+   fact. Worse, declaration precedence is flag → config → record
+   ([mode.js:44](../runner/resolvers/mode.js#L44)), and the seeded config is written
+   once and never refreshed, so it *outranks your latest flag*:
+
+   ```
+   slopbox up --mode=dir    # writes record=dir AND config {mode: dir}
+   slopbox up --mode=repo   # overwrites record=repo; config untouched
+   slopbox up               # no flag → config says dir → dir mode. Silently.
+   ```
+
+   Machine litter outranking human intent is the whole "why isn't my config doing
+   anything" class of bug, and we generate the litter ourselves.
+3. **The `declared-mode` record is a fourth copy of the same fact.** An entire file
+   plus read/write/status machinery ([util/mode.js:18](../runner/util/mode.js#L18),
+   [status.js:19](../runner/resolvers/status.js#L19)) exists to remember that a prior
+   `up` was gated — which the box store's existence already proves. If `.slopbox/`
+   exists and is symlinked to the canonical store, the box was provisioned; that
+   *is* the memory.
+
+## Design principles (settled)
+
+1. **Canonical is visible.** `<box>/slopbox.yaml` is the primary config file:
+   committed, reviewable, CI-visible, and carried with the project. The hidden
+   `.slopbox/config.yaml` remains as the *optional* private layer for things you don't
+   want in the repo (personal mounts, private endpoint tables, credential paths).
+   Both files are optional; zero-config behavior is unchanged.
+2. **Deep merge, root wins.** The effective config is
+   `slopbox.yaml` deep-merged over `.slopbox/config.yaml`: tables merge key-by-key;
+   scalars and lists **replace wholesale** (`mounts:` from one file replaces, never
+   concatenates — concatenation would collide on duplicate `agent` paths); on any
+   conflict the root file wins. An explicit `null` in the root file clears a
+   store-layer key. Both the committed file and arbitrary hidden litter (present from
+   the era when the runner wrote config — moot pre-release) resolve in the root
+   file's favor.
+3. **Humans write config; the runner never does.** `ensureConfig`/`writeConfig` and
+   the `declared-mode` record machinery are deleted; resolution becomes strictly
+   read-only, and `up` stops persisting anything into either yaml. Every config file
+   that exists is then evidence of a human decision, which is what makes principle 5
+   cheap, and makes `status.config_exists` honest again (today it flips true after
+   any `up`, so it reports "a box ran once," not "someone configured this").
+4. **Flags are per-invocation; existence is the memory.** Mode truth lives in exactly
+   two places: human files (durable intent) and detection (the default). A `--mode`
+   flag applies to that invocation only and is never persisted. Repeat `up`s re-derive
+   mode from file + detection; the gate's consent is proven by the store symlink, not
+   by a record file. `clear` (bare) removes the store *and* the symlink
+   ([clear.js:29](../runner/actions/clear.js#L29)) — so `clear` is the consent reset,
+   and the next `up` re-gates.
+5. **Conflicts are loud; provenance is inspectable.** When both layers set the same
+   key path to different values, `up` prints a warning listing the diverging keys and
+   the winning (root) values. `slopbox status` reports the effective mode *and its
+   origin* (`--mode` flag / `slopbox.yaml` / `.slopbox/config.yaml` / auto-detected
+   from `.git`), plus which layers exist. Discoverability-by-inspection replaces the
+   lost "stub file" discoverability of the deleted `ensureConfig` seed.
+6. **Config holds no real secrets — committed file included.** The root file is
+   synced/cloned into the agent's workdir like any user content (only `.slopbox/` is
+   gated out — [gate.js:37](../runner/lib/gate.js#L37)). That is safe by design —
+   `proxy_secret` fakes are *meant* for the agent; `credentials:` reference host paths
+   and names, never inline keys — and it is a feature: the agent gets a
+   Dockerfile-style view of its own box. The docs keep the discipline explicit.
+
+## The layers
+
+| layer | file | status | purpose |
+|---|---|---|---|
+| root (wins) | `<box>/slopbox.yaml` (`.yml` legacy sibling accepted) | committed | shared, canonical intent |
+| hidden (base) | `<box>/.slopbox/config.yaml` → store `config.yaml` | gitignored | private/machine-local keys |
+
+Effective value for any key: `--mode`-style invocation flag (mode only) →
+`slopbox.yaml` → `.slopbox/config.yaml` → built-in default. Mode's full order:
+flag → root file → hidden file → `.git` detection.
+
+The hidden layer contributes only keys the root file doesn't set. Anything set in
+both must be deliberate (principle 3), and is surfaced (principle 5).
+
+## The gate: consent by existence
+
+Today the workdir gate requires a *declaration* — flag, `workdir.mode`, or the
+remembered record — because dir mode's one-way sync is an implicit allow-everything
+(untracked files, `.env`, keys; [gate.js:7](../runner/lib/gate.js#L7)) while repo
+mode is an accidental allowlist. That reasoning holds for the **first** `up`. A box
+that already provisioned was consent given; re-demanding declaration on every repeat
+is ceremony, and the record invented to skip that ceremony is the smell.
+
+New rule for `gateWorkdir` ([gate.js:114](../runner/lib/gate.js#L114)):
+
+- Repo detection passes, as today.
+- Any declaration passes, as today (flag, or `workdir.mode` in either layer).
+- Otherwise: if `<box>/.slopbox` **is a symlink** to the canonical store dir — the
+  modern provisioned layout — pass. The box ran before; consent exists.
+- A **real** `.slopbox` directory does not count: pre-migration or pre-staged store
+  material is not consent, matching how `ensureSymlink` already treats real dirs
+  ([store.js:33](../runner/lib/store.js#L33)).
+- The gate still runs **before** any store setup ([up.js:29](../runner/actions/up.js#L29)),
+  so a gated first `up` never grandfathers itself.
+
+`clear` (bare) deletes the store and the symlink → next `up` is a first `up` again.
+`clear workdir` keeps consent.
+
+The **per-mount** gate ([gate.js:130](../runner/lib/gate.js#L130)) is unchanged:
+mounts arrive via config, so they can always declare `mode: dir` inline, and a
+later-edited config must not be grandfathered by old consent.
+
+## Devil's advocate
+
+- **Forging consent** requires creating a `.slopbox` symlink inside the project dir —
+  but the gate protects the human from *accidentally* exposing that same tree to the
+  agent. A writer inside your project already has everything the dir sync would
+  expose.
+- **A failed first `up`** (compose error after the symlink is created) grandfathers
+  the box. Acceptable: reaching store setup required declaration, so consent still
+  preceded existence. The symlink is created only after the gate passes.
+- **Mode flipping** becomes boring: no record lingers, so the last flag is not a
+  latent config value. The motivation-2 trace is impossible after this change.
+- **Root-wins, not hidden-wins.** Ecosystem convention often prefers the
+  machine-local layer last (compose overrides, git config). We pick root-wins because
+  the committed file is the artifact teams review, the hidden layer is explicitly "the
+  stuff you wanted out of sight," and principle 5's warning removes the silent-lossage
+  failure that makes either direction dangerous. Flipping is a one-line merge-order
+  change if practice disagrees.
+
+## Concretely (files touched)
+
+Read path:
+
+- `runner/resolvers/host.js`: add `ROOT_CONFIG_FILE = 'slopbox.yaml'`,
+  `rootConfigPath(box)` (accepts raw path or box), and `box.host.root_config_path`.
+- `runner/lib/config.js`: add `readConfigLayers(storeFile, rootFile)` →
+  `{store, root}` (each `null` when absent/unreadable), `mergeConfigs(base, overlay)`
+  (deep merge per principle 2), `readMergedConfig(...)`; delete `writeConfig` and
+  `ensureConfig`. The `.yml` legacy sibling fallback gains parity on the root path
+  (`slopbox.yml`).
+- `runner/resolvers/config.js`: read both layers; validate each present layer
+  individually (schema + `mode`/`mount`/`guard` migration rejections) with
+  **file-attributed messages** (`invalid slopbox.yaml` / `invalid .slopbox/config.yaml`),
+  then re-check the merged result; `configExists` = either layer exists.
+- `runner/resolvers/mode.js`: declaration = merged `workdir.mode` (drop the record
+  branch); fix the mangled invalid-mode warn template (prints `[object Object]`
+  today — [mode.js:35](../runner/resolvers/mode.js#L35)) and attribute the file.
+- `runner/resolvers/guard.js` (`resolveApiProxy`) reads the merged config; network
+  egress already rides the validated object.
+
+Write-path deletion:
+
+- `runner/actions/up.js`: drop the `writeFlagMode` and `ensureConfig` calls; point the
+  no-`api_proxy` hint at `slopbox.yaml` (and drop the stale `guard.api_proxy:` wording).
+- `runner/util/mode.js`: delete `FLAG_MODE_FILE` / `flagModePath` / `readFlagMode` /
+  `writeFlagMode`; keep `MODES` / `isMode`.
+- `runner/resolvers/status.js`: replace `flag_mode` with `provisioned` (the store
+  symlink exists) plus mode-origin, per principle 5.
+- `runner/resolvers/config.js`: emit the principle-5 conflict warning (diverging key
+  paths, winning side) for `up` to print.
+
+Gate:
+
+- `runner/actions/up.js`: compute the symlink-existence consent signal and pass it to
+  `gateWorkdir`; `gateMount` unchanged.
+- `runner/lib/gate.js`: consent-by-existence branch + docs comment rewrite; the
+  onboarding error message mentions `slopbox.yaml` `workdir.mode: dir` as an
+  alternative to the flag.
+
+Docs & tests:
+
+- README §1 retitled to `slopbox.yaml` as canonical; layering rules; gitignore guidance
+  flips (`slopbox.yaml` committed, `.slopbox/` stays ignored); `defaults are safe and
+  zero-config` paragraph updated.
+- `docs/workdir-mounts.md`, `docs/guard-services/README.md`: example banners
+  `# .slopbox/config.yaml` → `# slopbox.yaml`.
+- New layering tests (root-only, merge precedence, list replace, message attribution,
+  `slopbox.yml` fallback); mode/gate suites drop record tests, gain
+  consent-by-existence tests (symlink passes bare re-`up`; a real dir does not;
+  `clear` re-gates); status suite asserts `provisioned` + mode origin; the existing
+  "no config.yaml materializes" read-only assertions now cover `up` too.
