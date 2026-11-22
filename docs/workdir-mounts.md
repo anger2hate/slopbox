@@ -25,7 +25,7 @@ Four problems converge here:
    directory users never asked for.
 4. **Dir mode crosses the trust boundary too quietly.** `git clone` is an
    accidental allowlist (only committed bytes reach the agent); the dir sync is
-   an implicit allow-everything — [clone.js:47](../runner/lib/clone.js#L47)
+   an implicit allow-everything — [workdir.js:26](../runner/lib/workdir.js#L26)
    skips only `.slopbox`, so untracked `.env` files, keys, and the full working
    trees of nested repos all cross. A directory of repos pointed at `~/projects`
    silently copies everything those repos never committed.
@@ -227,7 +227,7 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   (and `box.host.mount`) **removed** — `workdir_path` is the single source for the
   workdir bind; new `mountStorePath(agentTarget)` builder. `box.host.clone_path` →
   `box.host.workdir_path`; `workspace_path` deleted.
-- [`runner/lib/clone.js`](../runner/lib/clone.js) → `runner/lib/workdir.js`:
+- [`runner/lib/workdir.js`](../runner/lib/workdir.js) (formerly `runner/lib/clone.js`):
   unchanged mechanism (clone vs copy), renamed and generalized per mount;
   `ensureClone` → `ensureWorkdir` + `ensureMount`.
 - [`runner/types/config.js`](../runner/types/config.js): top-level `mode` and

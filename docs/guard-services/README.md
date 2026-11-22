@@ -45,7 +45,7 @@ agent's TLS as a server, re-dials the origin as a client, and — for allowliste
 hosts — blind-replaces the `fake` the agent sent with the real upstream
 key, keyed on the SNI/hostname. All other hosts are piped through raw.
 
-Source of truth: [`docker/guard/tls-interceptor.js`](../../docker/guard/tls-interceptor.js),
+Source of truth: [`docker/guard/services/tls-interceptor.js`](../../docker/guard/services/tls-interceptor.js),
 started by [`server.js`](../../docker/guard/server.js). The allowlisted path
 feeds the decrypted socket into a Node `http.Server` forwarded by
 `http-proxy-middleware`; Node's HTTP client re-frames the request correctly and
@@ -76,7 +76,7 @@ That CA is generated **per box** on first `slopbox up`, via
 - The **CA key + cert** are plaintext on the host at `<box>/.slopbox/ca/` and
   bind-mounted read-only into the guard (see `docker/compose.yaml`); the guard reads
   them at startup to mint a per-SNI leaf cert on demand
-  ([`ca-signer.js`](../../docker/guard/ca-signer.js)). The CA is **not** part of the
+  ([`ca-signer.js`](../../docker/guard/util/ca-signer.js)). The CA is **not** part of the
   encrypted secrets payload — the certs have no intrinsic value and only the real
   upstream credentials warrant encryption.
 - The **CA cert (public only)** is bind-mounted read-only into the agent and
@@ -99,7 +99,7 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    verbatim; the `fake` value in the config is the literal the agent sends
    in place of the real key.
 2. The runner **AES-256-GCM-encrypts** `{credentials, api_proxy}` with a fresh
-   key + IV ([`sealSecrets`](../../runner/lib/build.js)) into a single
+   key + IV ([`sealSecrets`](../../runner/lib/secrets.js)) into a single
    `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The
    box CA is **not** encrypted — it reaches the guard as plaintext via a read-only
    mount (see [CA trust](#ca-trust)).

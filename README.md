@@ -1,29 +1,66 @@
 # slopbox
 
-On demand, secure, agent containerization / isolation.
+**On-demand, secure agent isolation. Point it at a folder, let the agent go destructive — your
+machine stays out of reach.**
 
-`slopbox` mounts any repo or directory on your host machine into an isolated container and drops in an agent
-that can read it, reason about it, and work on it — without giving that agent
-access to the rest of your machine, your credentials, or your API keys.
+`slopbox` mounts any repo or directory into an isolated container and drops in a
+[dsh](https://github.com/techpines/dsh) agent that can read it, reason about it, and work on it —
+without giving that agent access to the rest of your machine, your credentials, or your API keys.
 
 ```sh
 cd ~/repo
 slopbox up
 ```
 
-That's it. No config, no flags, no Docker knowledge required. For the common
-cases, `slopbox` is a one-liner.
+That's it. No config, no flags, and no Docker *authoring* — slopbox generates every
+Dockerfile, compose file, network, and mount for you. You need Docker installed and
+running (see [Installation](#installation)), but you never write or maintain it yourself.
+
+---
+
+## Why this exists
+
+**Claude Code's default posture is: trust the agent, expose the whole machine, and hope the
+permission prompts catch the bad stuff.** It mounts your `$HOME`, reads your SSH keys and shell
+history, and ships a `--dangerously-skip-permissions` flag whose whole job is to roar past the
+one safety net it has. The safety is an *interruption* — placed exactly where you least want it,
+and turned off the instant it gets in the way.
+
+**slopbox inverts the assumption.** The agent is *assumed hostile*, sandboxed to a directory with
+a chokepointed network, and every real credential is held by a separate trusted broker that the
+agent never sees. So there's nothing to leak *even if* the agent is compromised or adversarial —
+which means you're free to let it actually work:
+
+| | Claude Code (default) | slopbox |
+|---|---|---|
+| What the agent sees | your `$HOME`: SSH keys, `.aws`, shell history, every project | a read-only copy (dir mode) or a `git clone` (repo mode) of **one directory** |
+| Real API keys | handed to the agent directly | held by a **guard** container; swapped in out of band, never delivered |
+| Network | the host's full egress | an internal network whose **only** route out is the guard (DNS + egress logged and gated) |
+| "Just let it go" | `--dangerously-skip-permissions` = hope | the default — because there's nothing reachable to destroy |
+| Safety mechanism | interrupts the agent | removes the attack surface |
+
+The point isn't "no permission prompts." It's that the *right* boundary — one folder, no secrets,
+guarded egress — is better security than most devs have with an all-access agent running wild on
+their laptop. Give the agent the folder, keep the keys, stop babysitting.
 
 ---
 
 ## Installation
 
-> Coming soon. `slopbox` will ship as a single binary:
+```sh
+npm i -g slopbox        # or: npm i -g slopbox@latest to make sure you're current
+```
+
+> A zero-dependency single binary (`brew install slopbox`,
+> `curl -fsSL https://install.slopbox.sh | sh`) is on the roadmap — see
+> [What's not done yet](#whats-not-done-yet). Until then, `npm i -g` installs the `slopbox`
+> command and its Node runtime automatically.
 >
-> ```sh
-> brew install slopbox            # macOS
-> curl -fsSL https://install.slopbox.sh | sh   # anywhere
-> ```
+> **You need Docker installed and running.** Docker is what *provides* the isolation, so
+> it's a hard prerequisite — the one-shot colima/Docker-Desktop setup you'd do for anything
+> else. slopbox handles *everything* Docker-shaped from there, but you'll still see its
+> boxes show up in `docker ps` / `docker compose`, and if a container wedges you may need
+> a `docker` command to smoke it out (slopbox prints the exact compose/podman command to run).
 
 ---
 
@@ -98,7 +135,7 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   secrets — into ~/.slopbox/projects/<name>/workdir, where the agent can read
   it. The copy is read-only to the agent and re-synced on each up.
 
-  what would be copied ....... 3,412 files, 214MiB
+  what would be copied ....... 3,412 files, 214 MiB
   nested git repositories .... 2 (their untracked files are included too)
 
   to proceed:
@@ -184,8 +221,8 @@ one part without losing your configuration.
 
 ### One path → one agent
 
-A box is keyed by the path you gave. Run `slopbox up --path /data` again and
-you get the *same* agent back, resumed — not a new one. `slopbox list` shows
+A box is keyed by the path you gave. Run `slopbox up --path /data` again and you
+get the *same* agent back, resumed — not a new one. `slopbox list` shows
 every box on the machine; `slopbox clear` removes one for good.
 
 The path is normalized before it is used as the key, so `--path /data` and
@@ -219,7 +256,7 @@ the files still appear "next to the project" exactly where you expect them, but
 the bytes live under `~/.slopbox`. This is a deliberate security property: on a
 colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
 `~/.slopbox` so a VM escape reaches only non-secret box store, never your
-`~/.ssh`, `~/.aws`, shell history, or other projects (see `docs/colima.md`).
+`~/.ssh`, `~/.aws`, shell history, or other projects.
 
 ### 1. Configuration — `slopbox.yaml`
 
@@ -243,7 +280,7 @@ runtime: node:22          # optional — image/runtime hint for the agent
 network:
   egress: on              # on (default) | off — whether the agent may reach the
                           #   network; off blocks everything except the guard and
-                          #   api_proxy hosts. See docs/network-egress.md.
+                          #   api_proxy hosts. See docs/guard-services/egress.md.
 
 # network:                # optional — override the auto-derived subnet (planned)
 #   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict
@@ -252,7 +289,7 @@ mounts:                   # optional — additional paths exposed to the agent
   - host: ~/data          #   host path (~ expanded); omit for a scratch mount
     agent: /data          #   container path within the agent (absolute; required)
                           #   mode & read_only default like the workdir's
-                          # a scratch mount (no host) sets `agent` only — mode/read_only are a validation error
+                          #   a scratch mount (no host) sets `agent` only — mode/read_only are a validation error
 
 # Declare upstream LLM services whose real credentials the guard swaps in
 # transparently (the agent holds `fake`; the guard replaces it with the
@@ -309,3 +346,48 @@ tree, git history, and credentials stay outside its reach. Everything the agent
 may do beyond reading that directory (calling a model, running whitelisted
 commands on your machine, using API keys) is expected to flow through a
 separate, trusted broker rather than being handed directly to the agent.
+
+How the broker keeps your keys out of the agent's hands — the guard's MITM
+credential swap, the DNS/egress chokepoint, and the fail-closed secret handling —
+is covered in [docs/guard-services/README.md](docs/guard-services/README.md).
+
+---
+
+## What's not done yet
+
+slopbox is young (`v0.1.0`), and being straight about its limits is easier than
+getting surprise issues filed against them. The things below are real, known,
+and on the roadmap — not something you should have to discover in a pinch:
+
+- **Installer.** A zero-dependency single binary (`brew install slopbox` /
+  `curl | sh`) is planned; today you install with `npm i -g slopbox`.
+- **Auth methods beyond `header`.** The credential swap rewrites the `Authorization`
+  header. `sigv4`, `Proxy-Authorization`, and body-carried credentials are not yet
+  swapped — see [docs/guard-services/README.md](docs/guard-services/README.md).
+- **Cert rotation.** Each box's CA is long-lived and not yet rotated.
+- **`network.subnet` override** — the per-box subnet is auto-derived; pinning an
+  explicit subnet is planned (see the networking note above).
+- **Cold-boot latency.** On a cold start the agent's UI URL can take up to ~90s to
+  print while `dsh` boots. Subsequent `up`s resume fast.
+- **`runtime` is a hint only** — image/runtime selection is an early surface.
+
+If one of these is a dealbreaker for you, open an issue rather than assuming the
+worst — several are deliberately small, and the design docs already spell out the
+intended shape ([docs/](docs/)).
+
+---
+
+## Development
+
+```sh
+npm i            # install deps
+npm test         # vitest
+npm run lint     # eslint --fix + duplicate-key/cycle checks
+npm start        # node bin/slopbox.js up
+```
+
+The codebase is layered with enforced boundaries (`eslint-plugin-boundaries`) and
+a no-import-cycles rule — see [eslint/boundaries.js](eslint/boundaries.js). Everything
+the guard does is covered under [docs/guard-services/](docs/guard-services/).
+
+MIT © 2026 [`Slop Carleton`](mailto:slopbox@techpines.com)

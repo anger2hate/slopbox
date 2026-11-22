@@ -77,7 +77,7 @@ The guard also **publishes the agent's dsh UI** to the host (`ports:
 box path — the same derivation style as the subnet, so a box always lands on a stable
 loopback port instead of a fresh random one each session). Docker will not publish ports
 through the internal `sandbox_net`, so the UI port lives on the guard's `egress_net` leg,
-and [`ui-relay.js`](guard/ui-relay.js) relays the bytes to the agent over `sandbox_net`.
+and [`ui-relay.js`](guard/services/ui-relay.js) relays the bytes to the agent over `sandbox_net`.
 This inbound (locally delivered) UI traffic is never matched by the FORWARD rules,
 so it is not NATed or logged as egress.
 
