@@ -1,6 +1,7 @@
 import {resolveCredential} from '#runner/util/credentials.js'
 import {readMergedConfig} from '#runner/lib/config.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
+import {warn} from '#runner/util/logger.js'
 
 /*
  * Resolves the box's `config.yaml` `api_proxy:` table into the normalized table the
@@ -35,6 +36,13 @@ async function resolveService(name, raw, secret, boxPath) {
 
   // A human-supplied literal fake (the "manual entry" case) wins over generation.
   const manualProxySecret = typeof secret?.agent?.proxy_secret === 'string' ? secret.agent.proxy_secret : null
+
+  // Short custom fakes risk swap-collision (schema floors 16; warn <32): tokens cannot collide.
+  if (manualProxySecret !== null && manualProxySecret.length < 32) {
+    warn(`slopbox: api_proxy.${name} proxy_secret is ${manualProxySecret.length} chars — ` +
+      'use >=32 chars (or omit it for a random 32-byte token) so the guard\'s ' +
+      'substring swap cannot collide with real keys or header content')
+  }
 
   const hostHalf = mergedHalf(secret, 'host')
   const agentHalf = mergedHalf(secret, 'agent')

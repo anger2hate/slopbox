@@ -170,7 +170,7 @@ function serveTls(tlsPort) {
       return
     }
 
-    // Non-allowlisted host: transparent byte pipe (no termination of the credential).
+    // Non-allowlisted = decrypt+reoriginate too (agent trusts CA): guard sees all 80/443 traffic.
     const upstream = tls.connect({
       host: upstreamHost,
       port: upstreamPort,

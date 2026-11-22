@@ -103,7 +103,8 @@ set('config-file', {
               'name': {'type': 'string'},
               'proxy_secret': {
                 'description': 'A human-supplied literal fake/proxy_secret for APIs that need a specific, non-random value.',
-                'type': 'string'
+                'type': 'string',
+                'minLength': 16
               }
             }
           }

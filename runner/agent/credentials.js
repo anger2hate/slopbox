@@ -45,6 +45,12 @@ function masterHome() {
  * guard to swap `proxy_secret` -> real key in the same run, so there is no persistence and
  * no reuse: a re-`up` rotates the fake and the guard binds the matching freshly generated
  * token in the same pass via SECRETS_ENCRYPTED.
+ *
+ * The 256-bit-random value is what makes the guard's naive `split(fake).join(realKey)` swap
+ * safe: a full-byte, 32-byte token can never collide with the real key or ordinary header
+ * content, so a global substring replace is a no-op except at the intended spot. This safety
+ * rides entirely on the value being RANDOM — the human `proxy_secret` override (see
+ * types/config.js) trades that guarantee away and must be validated separately.
  */
 export function fakeFor() {
   return randomBytes(32).toString('base64url')
