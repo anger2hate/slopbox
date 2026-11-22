@@ -26,7 +26,7 @@ export const FAKES_FILE = 'fakes'
  * know where each fake goes — see docs/ideas/agent-entrypoint-credential-placement.md.
  */
 
-// The generated manifest name within the box state dir: <box>/.slopbox/agent.config.yaml.
+// The generated manifest name within the box store dir: <box>/.slopbox/agent.config.yaml.
 export const AGENT_CONFIG_FILE = 'agent.config.yaml'
 
 // Default manifest agent.path: the container dsh credential store (~ expanded in-container).
@@ -34,12 +34,12 @@ const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
 
 // The generated manifest path: <box>/.slopbox/agent.config.yaml.
 export function agentConfigPath(box) {
-  return join(box.host.state_path, AGENT_CONFIG_FILE)
+  return join(box.host.store_path, AGENT_CONFIG_FILE)
 }
 
 // The generated fakes-document path: <box>/.slopbox/fakes (mounted read-only at /slopbox-fakes).
 export function agentFakesPath(box) {
-  return join(box.host.state_path, FAKES_FILE)
+  return join(box.host.store_path, FAKES_FILE)
 }
 
 // The shared master dsh home the profile tree copies from (same source seedDshHome uses).
@@ -194,7 +194,7 @@ export function reconcileServices(apiProxy, refs) {
 export async function writeAgentFakes(box, byName) {
   const doc = {}
   for (const [name, value] of byName) doc[name] = value
-  await mkdir(box.host.state_path, {recursive: true, mode: 0o700})
+  await mkdir(box.host.store_path, {recursive: true, mode: 0o700})
   await writeFile(agentFakesPath(box), JSON.stringify(doc, null, 2) + '\n', {mode: 0o644})
 }
 
@@ -234,7 +234,7 @@ export async function placeAgentFakes(box, byName, services) {
 /*
  * Emits the canonical (fully-verbose two-sided) `agent.config.yaml` manifest to
  * <box>/.slopbox/agent.config.yaml. Always regenerated wholesale (D2); it is derived
- * state, never merge-edit. Agent-only entries (no host real-key source) still emit with
+ * data, never merge-edit. Agent-only entries (no host real-key source) still emit with
  * an empty `host:` so the manifest shape stays uniform.
  *
  * The manifest is the agent-side source of truth the ENTRYPOINT reads: for each service's
@@ -278,7 +278,7 @@ export async function writeAgentConfig(box, services) {
     }
   }
   const manifest = {secrets, ...(Object.keys(apiProxy).length ? {guard: {api_proxy: apiProxy}} : {})}
-  await mkdir(box.host.state_path, {recursive: true, mode: 0o700})
+  await mkdir(box.host.store_path, {recursive: true, mode: 0o700})
   await writeFile(agentConfigPath(box), JSON.stringify(manifest, null, 2) + '\n', {mode: 0o644})
   return manifest
 }

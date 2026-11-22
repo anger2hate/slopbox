@@ -2,7 +2,7 @@ import {statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
-import {configPath, stateDir} from '#runner/resolvers/host.js'
+import {configPath, storeDir} from '#runner/resolvers/host.js'
 import {existingConfigPath, readConfig} from '#runner/lib/config.js'
 import {isMode, readFlagMode} from '#runner/util/mode.js'
 
@@ -19,7 +19,7 @@ export function detectMode(box) {
 }
 
 /* Resolves the effective mode read-only: an explicit valid declaration wins in precedence
-   order (flag → config `workdir.mode` → runner-managed state record), else detection (`.git`
+   order (flag → config `workdir.mode` → runner-managed mode record), else detection (`.git`
    directly inside → repo, otherwise dir). An auto-detected `dir` is not itself rejected here —
    the dir-mode gate (lib/gate.js) turns an *undeclared* dir into an error before provisioning.
    This resolver never writes — persisting the resolved mode is `up`'s (mutating) job. */
@@ -39,7 +39,7 @@ export async function resolveMode(box, {flag} = {}) {
 }
 
 /* Returns the explicitly-declared mode ('dir' | 'repo') in precedence order — flag, then
-   config `workdir.mode`, then the runner-managed state record — or null when none is set.
+   config `workdir.mode`, then the runner-managed mode record — or null when none is set.
    This is the gate's declaration check: null on a non-repo path means dir mode is undeclared. */
 export async function resolveDeclared(box, {flag} = {}) {
   if (isMode(flag)) return flag
@@ -48,7 +48,7 @@ export async function resolveDeclared(box, {flag} = {}) {
   const requested = config?.workdir?.mode
   if (isMode(requested)) return requested
 
-  const recorded = readFlagMode(stateDir(box))
+  const recorded = readFlagMode(storeDir(box))
   if (recorded !== null) return recorded
 
   return null

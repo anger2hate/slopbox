@@ -65,7 +65,7 @@ Four problems converge here:
 7. **Auto-detection can only produce `repo`.** Presence of `.git` directly inside
    a path is evidence of code; absence is ambiguity. Dir mode must be declared
    explicitly — see the gate below.
-8. **Fail before provision.** The gate walks, prints, and exits before any state
+8. **Fail before provision.** The gate walks, prints, and exits before any store
    dir, store bytes, or docker resources are created.
 
 ## Naming map
@@ -208,12 +208,12 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   act). Enumeration is **capped** (advisory: ~50k files / ~10 GB); past the cap
   it reports lower bounds and notes enumeration stopped. Fast and true, never
   exact-at-all-costs.
-- **Declared once, remembered.** A `--mode=dir` declaration is recorded in
-  runner-managed state under the state dir (exact file an implementation
+- **Declared once, remembered.** A `--mode=dir` declaration is recorded in a
+  runner-managed record under the store dir (exact file an implementation
   detail), so repeat ups are flag-free. `workdir.mode: dir` in config is the
   durable/committed path. `clear` resets the declaration; the next `up` re-gates.
 - **Ordering:** resolve path → detect no `.git` → check declaration (flag, then
-  config, then state) → undeclared: walk, print, exit non-zero. Nothing is
+  config, then record) → undeclared: walk, print, exit non-zero. Nothing is
   created. It is an error, not a prompt — scripts fail with instructions; no
   `-y`, no TTY behavior.
 - **Per-mount, later:** the same gate applies to extra mounts when the mount
@@ -244,8 +244,8 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
 - [`runner/actions/clear.js`](../runner/actions/clear.js),
   [`bin/slopbox.js`](../bin/slopbox.js): scope `clone` → `workdir`
   (`mounts` scope arrives with the mount pipeline).
-- [`runner/lib/state.js`](../runner/lib/state.js): `ensureWorkspace` deleted;
-  gains the declared-mode state record.
+- [`runner/lib/store.js`](../runner/lib/store.js): `ensureWorkspace` deleted;
+  gains the declared-mode record.
 
 ## Files touched (checklist)
 
@@ -254,12 +254,12 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
 | `runner/resolvers/host.js` | constants/builders renamed; workspace deleted; mounts builders added |
 | `runner/resolvers/agent.js` | unchanged (`containerWorkdir` already is the primary `agent` path) |
 | `runner/resolvers/config.js` | `workdir.mode ?? detect`; gate-relevant facts surfaced |
-| `runner/resolvers/state.js` | declared-mode fact added |
+| `runner/resolvers/status.js` | declared-mode fact added |
 | `runner/types/config.js` | schema rewritten (workdir/mounts; mode/mount removed; migration error) |
 | `runner/lib/clone.js` | renamed `workdir.js`; generalized per mount |
 | `runner/lib/gate.js` | new |
 | `runner/lib/compose.js` | workspace volume out; per-mount binds; store-root assertion |
-| `runner/lib/state.js` | workspace provisioning out; declared-mode record |
+| `runner/lib/store.js` | workspace provisioning out; declared-mode record |
 | `runner/actions/{up,status,clear}.js` | output strings; gate call; scope rename; `status` lists mounts |
 | `bin/slopbox.js` | `--mode` on `up`; `clear` scope help text |
 | `README.md` | rewritten: workdir vocabulary, mounts, gate, no workspace, mode-flag promise retired |
@@ -272,7 +272,7 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   deleted, not ported.
 - New coverage: schema validation for `workdir`/`mounts` (defaults, collisions,
   scratch mounts, the `mode` migration error); the gate (undeclared → exit with
-  message + nothing created; declared via flag/config/state → proceeds; capped
+  message + nothing created; declared via flag/config/record → proceeds; capped
   enumeration lower bounds; nested-repo count); store-root invariant on
   generated volumes.
 
@@ -294,7 +294,7 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
    migration message; no deprecation alias.
 8. **`ignore` dropped from the schema** until implemented; a config file must
    not lie.
-9. **Dir mode requires declaration** (flag, config, or remembered state);
+9. **Dir mode requires declaration** (flag, config, or remembered record);
    auto-detection yields `repo` only; undeclared dir mode errors with how-to +
    consequences + measured size/nested-repo count, before anything is created.
 10. **Store mediation invariant:** compose binds only under `storeRoot()`,
@@ -317,7 +317,7 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
 2. **Schema:** `workdir:` + `mounts:` in `types/config.js`; mode resolution via
    config; `mount`/`mode` removal with migration error; workspace deletion
    (resolver, lib, compose, README, tests).
-3. **Gate:** `--mode` flag, `lib/gate.js`, declared-mode state, gate tests,
+3. **Gate:** `--mode` flag, `lib/gate.js`, declared-mode record, gate tests,
    README/dir-mode docs.
 4. **Mount pipeline:** per-mount records, materialization under `mounts/<name>/`,
    per-mount binds + store-root assertion, `status` mount listing, multi-mount

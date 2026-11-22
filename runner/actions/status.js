@@ -14,10 +14,10 @@ export async function status({path = '.'} = {}) {
 
 function outBoxDetails(box) {
   out(`Box     ${box.host.path}`)
-  out(`Mode    ${box.state.config_exists ? box.config.mode : 'auto (detected on start)'}`)
-  out(`Workdir ${box.state.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
+  out(`Mode    ${box.status.config_exists ? box.config.mode : 'auto (detected on start)'}`)
+  out(`Workdir ${box.status.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
   outMounts(box)
-  out(`Config  ${box.state.config_exists ? box.host.config_path : '(not written yet)'}`)
+  out(`Config  ${box.status.config_exists ? box.host.config_path : '(not written yet)'}`)
 }
 
 // List declared extra mounts (agent → store, with read-onlyness); a scratch mount has no source.

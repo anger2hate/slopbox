@@ -9,7 +9,7 @@ import {readYaml, writeYaml} from '#runner/util/yaml.js'
  *
  * Callers pass the config file's full path (already computed as a box fact: `box.host.config_path`
  * from an action, or `configPath(box)` from a resolver), so this surface knows nothing about
- * where the box's state lives on disk — that knowledge belongs to the box-facts object.
+ * where the box's store lives on disk — that knowledge belongs to the box-facts object.
  *
  * Read is `.yaml`-first with a `.yml` fallback (legacy files still load); write always emits
  * the `.yaml` default so a first `up` persists under the current name.

@@ -19,12 +19,12 @@ import {getPath} from '#runner/util/credentials.js'
  * Everything the runner needs to read, seal, and persist those secrets lives here.
  *
  * The AES key is written to a dedicated `<box>/.slopbox/secrets/secrets.key` subdir
- * (0700) rather than the state-dir root and that *directory* is what the guard mounts
+ * (0700) rather than the store-dir root and that *directory* is what the guard mounts
  * (rw), so its delete-on-use is an ordinary `unlink` on a directory entry and actually
  * removes the key from the host. A file bind mount would make the container path a
  * mount point and `unlink` it with `EBUSY`, silently keeping the raw key on disk (see
  * docs/guard-services/secret-key-mount.md). The guard mounts only this subdir, never
- * the whole state dir, so it gains no writable handle on ca/ logs/ or .dsh/.
+ * the whole store dir, so it gains no writable handle on ca/ logs/ or .dsh/.
  *
  * The guard-side delete is the PRIMARY scrub: it is synchronous with key consumption
  * (decryptSecrets runs before any guard listener binds), so the raw key's on-disk
@@ -59,17 +59,17 @@ export async function readMasterCredentials(master) {
   }
 }
 
-// Write the delete-on-use AES key to <state>/secrets/ (dir 0700, key 0600; dir-mounted, not file).
+// Write the delete-on-use AES key to <store>/secrets/ (dir 0700, key 0600; dir-mounted, not file).
 export async function writeSecretsKey(box, key) {
-  const dir = join(box.host.state_path, 'secrets')
+  const dir = join(box.host.store_path, 'secrets')
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true, mode: 0o700})
   await writeFile(file, `${key}\n`, {mode: 0o600})
 }
 
-// Remove <state>/secrets/ host-side post-boot; returns true when a never-consumed key was deleted.
+// Remove <store>/secrets/ host-side post-boot; returns true when a never-consumed key was deleted.
 export async function reapSecretsKey(box) {
-  const dir = join(box.host.state_path, 'secrets')
+  const dir = join(box.host.store_path, 'secrets')
   const leftover = existsSync(join(dir, 'secrets.key'))
   await rm(dir, {recursive: true, force: true})
   return leftover

@@ -3,7 +3,7 @@
  * on-disk identity. `host` is the namespace for machine/path facts per the path
  * ownership rule (docs/slo-18-box-refactor.md): every host-filesystem path lands
  * here, even the ones the agent/guard consume via mounts (`workdir_path`,
- * `state_path`, `config_path`, the compose paths).
+ * `store_path`, `config_path`, the compose paths).
  *
  * This module is also the single source of truth for a box's on-disk layout: the
  * identity (`projectName`) and path builders below are exactly what `resolveHost`
@@ -14,7 +14,7 @@
  * All durable bytes live under a single host-level root — `~/.slopbox` — not inside
  * the box's own directory. This is what allows the colima/Docker-Desktop file-share be
  * shrunk to exactly `~/.slopbox`: an escaped VM sees only the
- * non-secret box state, never the rest of `$HOME` (notably `~/.ssh`, `~/.aws`, shell
+ * non-secret box store, never the rest of `$HOME` (notably `~/.ssh`, `~/.aws`, shell
  * history, and unrelated projects).
  */
 import {createHash} from 'node:crypto'
@@ -40,52 +40,52 @@ export function projectName(box) {
 // The compose file for every box stack lives at <repo>/docker/compose.yaml.
 export const COMPOSE_PATH = fileURLToPath(new URL('../../docker/compose.yaml', import.meta.url))
 
-// The durable-state directory name, relative to the box path (the human-facing view).
+// The durable store directory name, relative to the box path (the human-facing view).
 export const CONFIG_DIR = '.slopbox'
-// Config file name within the state dir (the `.yml` legacy fallback lives in lib/config.js).
+// Config file name within the store dir (the `.yml` legacy fallback lives in lib/config.js).
 export const CONFIG_FILE = 'config.yaml'
-// Workdir directory name within the state dir (repo: git clone; dir: read-only synced copy).
+// Workdir directory name within the store dir (repo: git clone; dir: read-only synced copy).
 export const WORKDIR_DIR = 'workdir'
 // Extra-mounts dir name (only when mounts are declared; per-mount name = basename of agent path).
 export const MOUNTS_DIR = 'mounts'
 // Generated compose override carrying the agent's assembled volumes list (written once per up).
 export const VOLUMES_FILE = 'compose.volumes.yaml'
 
-// Host-level box-state root: `~/.slopbox` or SLOPBOX_STORE; evaluated lazily for tests.
+// Host-level store root: `~/.slopbox` or SLOPBOX_STORE; evaluated lazily for tests.
 export function storeRoot() {
   return process.env.SLOPBOX_STORE || join(homedir(), CONFIG_DIR)
 }
 
-// Box state dir name: projectName's `<slug>-<digest8>` minus the compose prefix.
-export function stateDirName(box) {
+// Box store dir name: projectName's `<slug>-<digest8>` minus the compose prefix.
+export function storeDirName(box) {
   const root = typeof box === 'string' ? box : box.path
   return projectName(root).slice(PROJECT_PREFIX.length)
 }
 
 // ~/.slopbox/projects/<projectName> — the canonical directory for a box's bytes.
-export function stateDir(box) {
+export function storeDir(box) {
   const root = typeof box === 'string' ? box : box.path
-  return join(storeRoot(), 'projects', stateDirName(root))
+  return join(storeRoot(), 'projects', storeDirName(root))
 }
 
 // <box>/.slopbox/config.yaml — accepts a raw path string (the box root path).
 export function configPath(box) {
-  return join(stateDir(box), CONFIG_FILE)
+  return join(storeDir(box), CONFIG_FILE)
 }
 
 // <box>/.slopbox/workdir — accepts a raw path string (the box root path).
 export function workdirPath(box) {
-  return join(stateDir(box), WORKDIR_DIR)
+  return join(storeDir(box), WORKDIR_DIR)
 }
 
 // <box>/.slopbox/compose.volumes.yaml — the generated override written by `up`.
 export function volumesFile(box) {
-  return join(stateDir(box), VOLUMES_FILE)
+  return join(storeDir(box), VOLUMES_FILE)
 }
 
-// Store path for an extra mount: mounts/<basename(agent)>/ under the state dir.
+// Store path for an extra mount: mounts/<basename(agent)>/ under the store dir.
 export function mountStorePath(box, agentTarget) {
-  return join(stateDir(box), MOUNTS_DIR, basename(agentTarget))
+  return join(storeDir(box), MOUNTS_DIR, basename(agentTarget))
 }
 
 export function resolveHost(base) {
@@ -96,7 +96,7 @@ export function resolveHost(base) {
     project: base.project,
     // Every host-filesystem path lands here (path ownership rule).
     config_path: configPath(base.path),
-    state_path: stateDir(base.path),
+    store_path: storeDir(base.path),
     // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),
     compose_path: COMPOSE_PATH,

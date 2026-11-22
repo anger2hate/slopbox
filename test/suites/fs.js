@@ -108,9 +108,9 @@ describe('copyTree symlinks', () => {
     }
   })
 
-  it('never copies a real .slopbox directory (box state material), at the root or any depth', async () => {
+  it('never copies a real .slopbox directory (box store material), at the root or any depth', async () => {
     await writeFile(join(dir, 'run.sh'), '#!/bin/sh\n', {mode: 0o755})
-    // Pre-migration layout: a real .slopbox dir at root holding the box CA; state, not user content.
+    // Pre-migration layout: a real .slopbox dir holding the box CA; store bytes, not user content.
     await mkdir(join(dir, '.slopbox', 'ca'), {recursive: true})
     await writeFile(join(dir, '.slopbox', 'ca', 'ca.key'), 'PRIVATE')
     await mkdir(join(dir, 'sub', '.slopbox'), {recursive: true})

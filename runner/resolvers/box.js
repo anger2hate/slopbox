@@ -6,7 +6,7 @@
  * object).
  *
  * Mutation is deliberately absent here and belongs downstream in the verbs: `up`
- * provisions the workdir (when `state.workdir_exists` is false) and writes a missing
+ * provisions the workdir (when `status.workdir_exists` is false) and writes a missing
  * config.yaml after it receives this object.
  */
 import {basename} from 'node:path'
@@ -14,7 +14,7 @@ import {basename} from 'node:path'
 import {resolvePath, isDirectory} from '#runner/util/path.js'
 import {resolveHost, projectName} from '#runner/resolvers/host.js'
 import {resolveAgent} from '#runner/resolvers/agent.js'
-import {resolveState} from '#runner/resolvers/state.js'
+import {resolveStatus} from '#runner/resolvers/status.js'
 import {resolveUiRelay} from '#runner/resolvers/ui-relay.js'
 import {resolveRuntime} from '#runner/resolvers/runtime.js'
 import {resolveNetwork} from '#runner/resolvers/network.js'
@@ -44,7 +44,7 @@ export async function resolveBox({path = '.', mode} = {}) {
   const agent = resolveAgent(host)
   const network = resolveNetwork(host, config)
   const uiRelay = resolveUiRelay(host)
-  const state = resolveState(host, {configExists})
+  const status = resolveStatus(host, {configExists})
   const runtime = await resolveRuntime(host, uiRelay, agent)
 
   return Object.freeze({
@@ -55,7 +55,7 @@ export async function resolveBox({path = '.', mode} = {}) {
     ui_relay: uiRelay,
     // Resolved extra-mount records (empty when none declared); the workdir is resolved elsewhere.
     mounts: resolveMounts(base.path, config),
-    state,
+    status,
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,

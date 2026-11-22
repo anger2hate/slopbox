@@ -37,9 +37,9 @@ export async function readValidatedConfig(box) {
 
 /*
  * Assembles `box.config` — the validated config object (surfaced as `box.config.raw`)
- * and facts derived *from* it (the config data, not path or state facts). `configExists`
+ * and facts derived *from* it (the config data, not path or status facts). `configExists`
  * is surfaced here so the
- * orchestrator can pass it to the `state` resolver without the two crossing concerns.
+ * orchestrator can pass it to the `status` resolver without the two crossing concerns.
  */
 export async function resolveConfig(base, {mode: flag} = {}) {
   const mode = await resolveMode(base.path, {flag})

@@ -136,7 +136,7 @@ slopbox up           # start the agent (resume if one already exists)
 slopbox down         # tear down the agent
 slopbox status          # show the session, mode, mounted scope, and config
 slopbox logs            # tail the agent's output
-slopbox clear  [scope]  # remove the agent and all slopbox state for the box
+slopbox clear  [scope]  # remove the agent and all of the slopbox store for the box
                         #   scope: 'docker', 'workdir', or omit for everything
 slopbox list            # list all boxes on this machine
 ```
@@ -166,7 +166,7 @@ directory, or `--path <path>` — including the `.slopbox` directory: Docker
 stack, agent workdir, and config alike:
 
 ```sh
-slopbox clear                # remove the box and all of its slopbox state
+slopbox clear                # remove the box and all of its slopbox store
 slopbox clear --path /data   # target a box other than the current directory
 ```
 
@@ -217,7 +217,7 @@ A symlink at `<box>/.slopbox` points at `<store>/projects/<projectName>/`, so
 the files still appear "next to the project" exactly where you expect them, but
 the bytes live under `~/.slopbox`. This is a deliberate security property: on a
 colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
-`~/.slopbox` so a VM escape reaches only non-secret box state, never your
+`~/.slopbox` so a VM escape reaches only non-secret box store, never your
 `~/.ssh`, `~/.aws`, shell history, or other projects (see `docs/colima.md`).
 
 ### 1. Configuration — `.slopbox/config.yaml`

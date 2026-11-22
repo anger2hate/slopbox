@@ -4,7 +4,7 @@ import {writeYaml} from '#runner/util/yaml.js'
  *
  * Compose's `${VAR}` interpolation is scalar-only — a single env var cannot expand into a
  * multi-entry `volumes:` sequence. So the runner, which already resolves every concrete
- * host path (state dir, mount/workdir, mounts) plus the mode→read-only decision, assembles
+ * host path (store dir, mount/workdir, mounts) plus the mode→read-only decision, assembles
  * the agent's whole `volumes:` array here and renders it to a generated override file
  * (compose.volumes.yaml). The checked-in compose.yaml pulls that list in wholesale via a
  * second `-f` file, instead of splicing "${MOUNT}:${WORKDIR}${MOUNT_RO}" across three
@@ -12,7 +12,7 @@ import {writeYaml} from '#runner/util/yaml.js'
  *
  * Scope note: only the *agent* service's mounts live here (they are the box-local paths
  * that change per box). The guard's mounts reference guard-internal container constants and
- * stay in compose.yaml, keyed off SLOPBOX_STATE_DIR.
+ * stay in compose.yaml, keyed off SLOPBOX_STORE_DIR.
  */
 
 // Build the agent's bind list; every source must sit under the store root (see assertStoreRoot).
@@ -26,11 +26,11 @@ export function agentVolumes(box) {
   })
 
   const binds = [
-    `${box.host.state_path}/.dsh:/root/.dsh`,
-    `${box.host.state_path}/ca/ca.crt:/slopbox-ca.crt:ro`,
+    `${box.host.store_path}/.dsh:/root/.dsh`,
+    `${box.host.store_path}/ca/ca.crt:/slopbox-ca.crt:ro`,
     workdirBind,
-    `${box.host.state_path}/fakes:/slopbox-fakes:ro`,
-    `${box.host.state_path}/agent.config.yaml:/slopbox-agent-config.yaml:ro`,
+    `${box.host.store_path}/fakes:/slopbox-fakes:ro`,
+    `${box.host.store_path}/agent.config.yaml:/slopbox-agent-config.yaml:ro`,
     ...mountsBinds
   ]
 
@@ -58,8 +58,8 @@ export function volumesOverride(box) {
   return {services: {agent: {volumes: agentVolumes(box)}}}
 }
 
-/* Writes the generated override next to the box's other durable state (removed by `clear`).
- * `up` calls this after the state dir + workdir + mounts are provisioned, so every source
+/* Writes the generated override next to the box's other durable store bytes (removed by `clear`).
+ * `up` calls this after the store dir + workdir + mounts are provisioned, so every source
  * path exists and `box.host.compose_volumes_path`'s parent is present. */
 export async function writeVolumesOverride(box) {
   await writeYaml(box.host.compose_volumes_path, volumesOverride(box))

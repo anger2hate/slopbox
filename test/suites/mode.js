@@ -9,7 +9,7 @@ import {
   detectMode,
   resolveMode
 } from '#runner/resolvers/mode.js'
-import {projectName, workdirPath, mountStorePath, configPath, stateDir} from '#runner/resolvers/host.js'
+import {projectName, workdirPath, mountStorePath, configPath, storeDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {ensureWorkdir, ensureMount, ensureMounts, ensureContent} from '#runner/lib/workdir.js'
 import {setEnabled} from '#runner/util/logger.js'
@@ -146,12 +146,12 @@ describe('resolveMode', () => {
 })
 
 describe('mountStorePath', () => {
-  it('is the state dir scope, keyed by the agent target basename', () => {
-    expect(mountStorePath('/data/repo', '/notes')).toBe(join(stateDir('/data/repo'), 'mounts', 'notes'))
+  it('is the store dir scope, keyed by the agent target basename', () => {
+    expect(mountStorePath('/data/repo', '/notes')).toBe(join(storeDir('/data/repo'), 'mounts', 'notes'))
   })
 
   it('derives the name from the full agent path basename', () => {
-    expect(mountStorePath('/data', '/a/b/data-src')).toBe(join(stateDir('/data'), 'mounts', 'data-src'))
+    expect(mountStorePath('/data', '/a/b/data-src')).toBe(join(storeDir('/data'), 'mounts', 'data-src'))
   })
 })
 
@@ -247,7 +247,7 @@ describe('ensureWorkdir', () => {
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1\n')
-      // Simulate up's symlink: <box>/.slopbox -> canonical state dir (its workdir/ is the dest).
+      // Simulate up's symlink: <box>/.slopbox -> canonical store dir (its workdir/ is the dest).
       const dest = workdirPath(dir)
       await mkdir(join(dest, '..'), {recursive: true})
       await symlink(join(dest, '..'), join(dir, '.slopbox'), 'dir')

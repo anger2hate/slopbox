@@ -59,7 +59,7 @@ describe('resolveBox', () => {
       expect(box.host.workdir_path).toBe(workdirPath(dir))
       expect('workspace_path' in box.host).toBe(false)
       // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
-      expect(box.state.config_exists).toBe(false)
+      expect(box.status.config_exists).toBe(false)
       expect(box.config.raw).toBeNull()
       expect(existsSync(configPath(dir))).toBe(false)
     } finally {
@@ -75,10 +75,10 @@ describe('resolveBox', () => {
 
       // Top-level segmentation mirrors the resolver files (host ... runtime).
       expect(Object.keys(box)).toEqual(
-        ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'state', 'config', 'runtime']
+        ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'status', 'config', 'runtime']
       )
       expect(Object.isFrozen(box)).toBe(true)
-      for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'state', 'config', 'runtime']) {
+      for (const ns of ['host', 'agent', 'guard', 'network', 'ui_relay', 'mounts', 'status', 'config', 'runtime']) {
         expect(Object.isFrozen(box[ns])).toBe(true)
       }
 
@@ -93,7 +93,7 @@ describe('resolveBox', () => {
       expect(box.runtime.running).toBe(false)
       expect(box.runtime.address).toBeNull()
       expect(box.config.raw).toBeNull()
-      expect(box.state.workdir_exists).toBe(false)
+      expect(box.status.workdir_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -111,7 +111,7 @@ describe('resolveBox', () => {
 
       expect(box.config.mode).toBe('dir')
       expect(box.config.raw.workdir.mode).toBe('dir')
-      expect(box.state.config_exists).toBe(true)
+      expect(box.status.config_exists).toBe(true)
       expect(box.config.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -128,7 +128,7 @@ describe('resolveBox', () => {
       expect(box.config.mode).toBe('repo')
       expect(box.host.workdir_path).toBe(workdirPath(dir))
       // The resolver only REPORTS the workdir fact; it never provisions it (up does).
-      expect(box.state.workdir_exists).toBe(false)
+      expect(box.status.workdir_exists).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -190,7 +190,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('never writes state — resolution is read-only even with no config.yaml', async () => {
+  it('never writes to the store — resolution is read-only even with no config.yaml', async () => {
     const dir = await tempDir()
 
     try {

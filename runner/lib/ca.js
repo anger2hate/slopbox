@@ -8,7 +8,7 @@ const DAYS = 3650 // long-lived internal CA (agent trust stays valid across rest
 
 // The box-local CA dir, <box>/.slopbox/ca/; generated once, reused to keep agent trust valid.
 export function caDir(box) {
-  return join(box.host.state_path, 'ca')
+  return join(box.host.store_path, 'ca')
 }
 
 /*

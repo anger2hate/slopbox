@@ -8,17 +8,17 @@ import {join} from 'node:path'
  * view.
  *
  * Contract:
- *   - The canonical bytes live under `box.host.state_path` (~/.slopbox/projects/<name>/).
- *   - `<box>/.slopbox` is a symlink pointing at `box.host.state_path`, so the files appear
+ *   - The canonical bytes live under `box.host.store_path` (~/.slopbox/projects/<name>/).
+ *   - `<box>/.slopbox` is a symlink pointing at `box.host.store_path`, so the files appear
  *     "next to the project" where README documents them. Direction is project -> store.
  */
 
-// Ensure <box>/.slopbox symlinks to the state dir; a pre-existing real dir is left untouched.
+// Ensure <box>/.slopbox symlinks to the store dir; a pre-existing real dir is left untouched.
 export async function ensureSymlink(box) {
   const link = join(box.host.path, '.slopbox')
-  const target = box.host.state_path
+  const target = box.host.store_path
 
-  // Create the canonical state dir (and its `projects/` parent) so the symlink resolves.
+  // Create the canonical store dir (and its `projects/` parent) so the symlink resolves.
   await mkdir(target, {recursive: true, mode: 0o700})
 
   let current = null
@@ -30,7 +30,7 @@ export async function ensureSymlink(box) {
 
   if (current !== null) {
     if (current.isSymbolicLink()) return // already the view we want
-    return // a real .slopbox directory (pre-migration); up writes into stateDir instead
+    return // a real .slopbox directory (pre-migration); up writes into storeDir instead
   }
 
   await symlink(target, link, 'dir')

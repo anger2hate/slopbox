@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {clear} from '#runner/actions/clear.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
 import {setEnabled} from '#runner/util/logger.js'
-import {configPath, workdirPath, stateDir} from '#runner/resolvers/host.js'
+import {configPath, workdirPath, storeDir} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -32,7 +32,7 @@ afterEach(async () => {
   await rm(store, {recursive: true, force: true})
 })
 
-// Builds a repo-mode box whose canonical state (config + workdir) lives under the temp store.
+// Builds a repo-mode box whose canonical store bytes (config + workdir) lives under the temp store.
 async function tempBox() {
   const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
   await mkdir(workdirPath(dir), {recursive: true})
@@ -65,31 +65,31 @@ describe('clear', () => {
     await expect(clear(undefined, {path: '/definitely/not/here'})).rejects.toThrow('no directory at')
   })
 
-  it('bare clear stops the stack and removes the box state (and its symlink view)', async () => {
+  it('bare clear stops the stack and removes the box store (and its symlink view)', async () => {
     const dir = await tempBox()
 
     await clear(undefined, {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
-    expect(existsSync(stateDir(dir))).toBe(false)
+    expect(existsSync(storeDir(dir))).toBe(false)
     expect(existsSync(dir)).toBe(true) // the box directory itself stays
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('bare clear removes state even when nothing is running', async () => {
+  it('bare clear removes the store even when nothing is running', async () => {
     const dir = await tempBox()
     isRunning.mockResolvedValue(false)
 
     await clear(undefined, {path: dir})
 
     expect(down).not.toHaveBeenCalled()
-    expect(existsSync(stateDir(dir))).toBe(false)
+    expect(existsSync(storeDir(dir))).toBe(false)
 
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear docker only stops the stack and keeps the box state intact', async () => {
+  it('clear docker only stops the stack and keeps the box store intact', async () => {
     const dir = await tempBox()
 
     await clear('docker', {path: dir})
@@ -113,7 +113,7 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear workdir removes only the workdir and keeps the rest of the state', async () => {
+  it('clear workdir removes only the workdir and keeps the rest of the store', async () => {
     const dir = await tempBox()
 
     await clear('workdir', {path: dir})

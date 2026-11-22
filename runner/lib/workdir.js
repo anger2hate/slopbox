@@ -22,7 +22,7 @@ import {copyTree} from '#runner/util/fs.js'
  * `mounts/<basename(agent)>/` store dir (`mount.store_path`).
  */
 
-// Skip .slopbox entries at any depth in a dir-mode copy — box state, not user content.
+// Skip .slopbox entries at any depth in a dir-mode copy — box store, not user content.
 const SKIP_ENTRIES = new Set(['.slopbox'])
 
 const ignoreSlopbox = (entry) => SKIP_ENTRIES.has(entry)

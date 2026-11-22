@@ -51,7 +51,7 @@ describe('status', () => {
     await expect(status({path: '/definitely/not/here'})).rejects.toThrow('no directory at')
   })
 
-  it('reports an unconfigured, stopped box without creating state', async () => {
+  it('reports an unconfigured, stopped box without writing to the store', async () => {
     const dir = await tempBox()
 
     try {

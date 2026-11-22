@@ -14,7 +14,7 @@ import {readCarriedLink} from '#runner/util/fs.js'
  * explicitly (via `--mode=dir`, `workdir.mode: dir`, or a remembered runner-managed record).
  *
  * An undeclared dir-mode `up` is an error, and the error is the onboarding: it reports what
- * would be copied (file count, size, nested-repo count) and how to proceed, before any state
+ * would be copied (file count, size, nested-repo count) and how to proceed, before any store
  * dir, store byte, or docker resource is created.
  *
  * This module is pure domain logic: it enumerates a directory and renders the message. The
@@ -29,7 +29,7 @@ export const FILE_CAP = 50_000
 export const BYTE_CAP = 10 * 1024 ** 3 // 10 GB
 
 /* Not redundant with the link policy: the modern `<box>/.slopbox` store-view symlink is
-   already dropped by readCarriedLink, but a REAL `.slopbox` directory is box state material,
+   already dropped by readCarriedLink, but a REAL `.slopbox` directory is box store material,
    not user content (pre-migration layout — ensureSymlink deliberately leaves real dirs in
    place, with the box CA inside — or a user pre-staging `.slopbox/config.yaml` before the
    first up). The dir-mode copy ignores such entries by name at ANY depth, so the walk skips
@@ -115,7 +115,7 @@ export async function gateWorkdir({path, workdir, isRepo, declared}) {
   // Repo auto-detection needs no declaration; only a non-repo path is gated.
   if (isRepo) return null
 
-  // Any declaration (flag → config → remembered state) lets the dir-mode `up` through.
+  // Any declaration (flag → config → remembered record) lets the dir-mode `up` through.
   if (declared !== null && declared !== undefined) return null
 
   const stats = await enumerate(path)

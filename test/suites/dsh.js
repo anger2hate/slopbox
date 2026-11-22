@@ -12,7 +12,7 @@ import {seedAgentConfig} from '#runner/agent/credentials.js'
 import {sealBoxSecrets, sealSecrets} from '#runner/lib/secrets.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
-import {configPath, stateDir} from '#runner/resolvers/host.js'
+import {configPath, storeDir} from '#runner/resolvers/host.js'
 
 // Stub the runtime docker seam so resolveBox reports clean facts without touching the host.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
@@ -137,7 +137,7 @@ describe('waitForToken', () => {
 
 describe('boxDshHome', () => {
   it('lives under .slopbox/.dsh', () => {
-    expect(boxDshHome({host: {state_path: '/data/my-box/.slopbox'}})).toBe('/data/my-box/.slopbox/.dsh')
+    expect(boxDshHome({host: {store_path: '/data/my-box/.slopbox'}})).toBe('/data/my-box/.slopbox/.dsh')
   })
 })
 
@@ -152,7 +152,7 @@ describe('seedDshHome', () => {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
 
-      await seedDshHome({host: {state_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
+      await seedDshHome({host: {store_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       // The master profile is copied into the box's dsh home verbatim (no provider rewrite).
       const agentPatch = parse(
@@ -177,7 +177,7 @@ describe('seedDshHome', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      await seedDshHome({host: {state_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
+      await seedDshHome({host: {store_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       expect(existsSync(join(box, '.slopbox', '.dsh', 'profiles'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(true)
@@ -198,7 +198,7 @@ describe('seedDshHome', () => {
       const existing = '{"keep": true}\n'
       await writeFile(join(dir, 'workspace.json'), existing)
 
-      await seedDshHome({host: {state_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
+      await seedDshHome({host: {store_path: join(box, '.slopbox')}, agent: {workdir: '/my-box'}})
 
       expect(await readFile(join(dir, 'workspace.json'), 'utf8')).toBe(existing)
     } finally {
@@ -239,7 +239,7 @@ describe('sealBoxSecrets', () => {
       expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
 
       // AES key lands in the box's secrets/ subdir (0700 dir, 0600 key), guard deletes it on use.
-      const secretsDir = join(stateDir(box), 'secrets')
+      const secretsDir = join(storeDir(box), 'secrets')
       expect(statSync(secretsDir).mode & 0o777).toBe(0o700)
       expect(await readFile(join(secretsDir, 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
       expect(statSync(join(secretsDir, 'secrets.key')).mode & 0o777).toBe(0o600)
@@ -266,7 +266,7 @@ describe('sealBoxSecrets', () => {
       // Sealing no longer provisions the CA; that is up()'s own step.
       expect(existsSync(join(box, '.slopbox', 'ca'))).toBe(false)
 
-      // Sealing never writes agent state.
+      // Sealing never writes agent data into the store.
       expect(existsSync(join(box, '.slopbox', '.dsh', 'storages', 'workspace.json'))).toBe(false)
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -349,7 +349,7 @@ describe('sealBoxSecrets', () => {
       await writeFile(join(box, '.credentials.yaml'), 'refs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
 
       const resolved = await resolveTestBox(box)
-      const fakesPath = join(stateDir(box), 'fakes')
+      const fakesPath = join(storeDir(box), 'fakes')
 
       const {manifest, fakes} = await seedAgentConfig(resolved)
 
@@ -360,7 +360,7 @@ describe('sealBoxSecrets', () => {
       expect(fakesMode).toBe(0o644)
 
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
-      expect(existsSync(join(stateDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
+      expect(existsSync(join(storeDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
       // Manifest is canonical verbose two-sided.
       expect(manifest.secrets.deepinfra).toMatchObject({
@@ -368,7 +368,7 @@ describe('sealBoxSecrets', () => {
         host: {path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
         agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
       })
-      const manifestOnDisk = parse(await readFile(join(stateDir(box), 'agent.config.yaml'), 'utf8'))
+      const manifestOnDisk = parse(await readFile(join(storeDir(box), 'agent.config.yaml'), 'utf8'))
       expect(manifestOnDisk).toEqual(manifest)
 
       // Re-seeding rotates the fake: every `up` generates a fresh token (no persistence).
@@ -405,7 +405,7 @@ describe('sealBoxSecrets', () => {
 
       // Runner always mints a fresh fake keyed by service name; placement overwrites whatever was there.
       expect(fakes.get('deepinfra')).toBeTruthy()
-      const fakesDoc = JSON.parse(await readFile(join(stateDir(box), 'fakes'), 'utf8'))
+      const fakesDoc = JSON.parse(await readFile(join(storeDir(box), 'fakes'), 'utf8'))
       expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -444,7 +444,7 @@ describe('seedAgentConfig (fresh install)', () => {
       const {manifest, fakes, services} = seeded
 
       // The manifest is produced from the patch's provider blocks (deepinfra + modal).
-      expect(existsSync(join(stateDir(box), 'agent.config.yaml'))).toBe(true)
+      expect(existsSync(join(storeDir(box), 'agent.config.yaml'))).toBe(true)
       expect(manifest.secrets).toHaveProperty('deepinfra')
       expect(manifest.secrets).toHaveProperty('modal')
 
@@ -476,14 +476,14 @@ describe('seedAgentConfig (fresh install)', () => {
       expect(fakes.get('modal')).toBeTruthy()
 
       // fakes doc: both fakes keyed by service name; plain non-secret 0644 map, NOT the agent store.
-      const fakesPath = join(stateDir(box), 'fakes')
+      const fakesPath = join(storeDir(box), 'fakes')
       const fakesDoc = JSON.parse(await readFile(fakesPath, 'utf8'))
       expect(fakesDoc.deepinfra).toBe(fakes.get('deepinfra'))
       expect(fakesDoc.modal).toBe(fakes.get('modal'))
       expect(statSync(fakesPath).mode & 0o777).toBe(0o644)
 
       // Placement is the entrypoint's job: the runner must NOT write the agent store itself.
-      expect(existsSync(join(stateDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
+      expect(existsSync(join(storeDir(box), '.dsh', '.credentials.yaml'))).toBe(false)
 
       // Sealing pulls the real key from the master store and binds the fake, proving proxy + swap works.
       const sealed = await sealBoxSecrets(resolved, seeded)
@@ -510,7 +510,7 @@ describe('seedAgentConfig (fresh install)', () => {
 
       expect(manifest).toEqual({secrets: {}})
       expect(fakes.size).toBe(0)
-      expect(existsSync(join(stateDir(box), 'agent.config.yaml'))).toBe(true)
+      expect(existsSync(join(storeDir(box), 'agent.config.yaml'))).toBe(true)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

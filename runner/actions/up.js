@@ -7,7 +7,7 @@ import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
 import {sealBoxSecrets, reapSecretsKey} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
-import * as state from '#runner/lib/state.js'
+import * as store from '#runner/lib/store.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
 import {gateWorkdir, gateMount} from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
@@ -49,11 +49,11 @@ export async function up({path = '.', mode, logs = false} = {}) {
   }
 
   // Host setup.
-  await state.ensureSymlink(box)
+  await store.ensureSymlink(box)
 
   // Remember a flag-declared mode so repeat ups are flag-free (config.yaml is the durable path).
   if (mode !== undefined) {
-    await writeFlagMode(box.host.state_path, mode)
+    await writeFlagMode(box.host.store_path, mode)
   }
 
   // Debugging — write the resolved box with credential material redacted.
@@ -90,7 +90,7 @@ export async function up({path = '.', mode, logs = false} = {}) {
   const env = {
     ...process.env,
     SLOPBOX_PATH: box.host.path,
-    SLOPBOX_STATE_DIR: box.host.state_path,
+    SLOPBOX_STORE_DIR: box.host.store_path,
     SLOPBOX_MODE: box.config.mode,
     SLOPBOX_WORKDIR: box.agent.workdir,
     SLOPBOX_SUBNET: box.network.subnet,
@@ -168,7 +168,7 @@ function outPreBuildInfo(box) {
   }
 
   out(`starting agent on ${box.host.path}`)
-  out(`  → state at ${box.host.state_path}`)
+  out(`  → store at ${box.host.store_path}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
     out(`  → repo mode — ${readonly} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)

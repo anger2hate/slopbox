@@ -76,9 +76,9 @@ services:
 
     volumes:
       # The AES key DIR (0700) is mounted rw as a directory so delete-on-use unlinks a plain directory entry and removes the key from the host; NO `:ro` (EROFS would silently re-break it). See docs/guard-services/secret-key-mount.md.
-      - ${SLOPBOX_STATE_DIR}/secrets:/usr/local/guard/secrets
-      - ${SLOPBOX_STATE_DIR}/ca:/usr/local/guard/ca:ro
-      - ${SLOPBOX_STATE_DIR}/logs:/usr/local/guard/logs
+      - ${SLOPBOX_STORE_DIR}/secrets:/usr/local/guard/secrets
+      - ${SLOPBOX_STORE_DIR}/ca:/usr/local/guard/ca:ro
+      - ${SLOPBOX_STORE_DIR}/logs:/usr/local/guard/logs
 
     expose:
       - "53/udp"

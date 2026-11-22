@@ -11,7 +11,7 @@ The guard container receives the key as a **single-file bind mount**
 ([compose.yaml](../../docker/compose.yaml)):
 
 ```yaml
-- ${SLOPBOX_STATE_DIR}/secrets.key:/usr/local/guard/secrets/key
+- ${SLOPBOX_STORE_DIR}/secrets.key:/usr/local/guard/secrets/key
 ```
 
 A file bind mount makes the container path a mount point, and `unlink(2)` on a
@@ -32,7 +32,7 @@ Mount a **directory**, not the file. Deleting a file inside a bind-mounted
 directory is an ordinary `unlink` on a directory entry — it succeeds in the
 container and removes the file from the host (both see the same directory).
 
-1. **Runner** writes the key to a dedicated subdir instead of the state dir
+1. **Runner** writes the key to a dedicated subdir instead of the store dir
    root: `<box>/.slopbox/secrets/secrets.key`
    ([runner/lib/secrets.js](../../runner/lib/secrets.js) `writeSecretsKey`).
    Create the dir with mode 0700; the key file stays 0600.
@@ -41,7 +41,7 @@ container and removes the file from the host (both see the same directory).
 
    ```yaml
    volumes:
-     - ${SLOPBOX_STATE_DIR}/secrets:/usr/local/guard/secrets
+     - ${SLOPBOX_STORE_DIR}/secrets:/usr/local/guard/secrets
    ```
 
    and updates the path env var:
@@ -63,7 +63,7 @@ container and removes the file from the host (both see the same directory).
   `:ro` precisely because it is never deleted; the key mount is the opposite
   case.)
 - Use a **dedicated** `<box>/.slopbox/secrets/` subdir rather than mounting the
-  whole state dir: the guard must not gain a second, writable handle on `ca/`,
+  whole store dir: the guard must not gain a second, writable handle on `ca/`,
   `logs/`, or `.dsh/` (the CA and logs already have their own mounts).
 - The per-up refresh flow is unchanged: each `slopbox up` writes a fresh key
   and `--force-recreate` ensures the guard re-mounts and re-decrypts (see
@@ -86,7 +86,7 @@ container and removes the file from the host (both see the same directory).
 - Docs to sync: [docs/guard-services/README.md](README.md) § Secret handling,
   [README.md](../../README.md) § Secret handling,
   [docker/README.md](../../docker/README.md),
-  [docs/workdir-mounts.md](../workdir-mounts.md) (state-dir layout).
+  [docs/workdir-mounts.md](../workdir-mounts.md) (store-dir layout).
 
 ## Non-goals
 

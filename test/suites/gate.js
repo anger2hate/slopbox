@@ -14,7 +14,7 @@ import {
 } from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared, resolveMode} from '#runner/resolvers/mode.js'
 import {readFlagMode, writeFlagMode} from '#runner/util/mode.js'
-import {configPath, stateDir, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
+import {configPath, storeDir, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
 import {up} from '#runner/actions/up.js'
 import {setEnabled} from '#runner/util/logger.js'
 
@@ -77,7 +77,7 @@ describe('enumerate', () => {
 
     try {
       await writeFile(join(dir, 'doc.txt'), 'v1')
-      // Real root .slopbox dir (pre-migration/pre-staged) holds box state; the CA key must not count.
+      // Real root .slopbox dir (pre-migration/pre-staged) holds store bytes; the CA key must not count.
       await mkdir(join(dir, '.slopbox', 'ca'), {recursive: true})
       await writeFile(join(dir, '.slopbox', 'ca', 'ca.key'), 'PRIVATE')
       // User-owned .slopbox at depth is dropped by copyTree's name-match ignore, so it must not count.
@@ -211,12 +211,12 @@ describe('gateWorkdir', () => {
 })
 
 describe('resolveDeclared / resolveMode precedence', () => {
-  it('prefers the flag, then config, then the state record', async () => {
+  it('prefers the flag, then config, then the mode record', async () => {
     const dir = await tempDir()
 
     try {
       await writeConfig(dir, 'workdir:\n  mode: repo\n')
-      await writeFlagMode(stateDir(dir), 'repo')
+      await writeFlagMode(storeDir(dir), 'repo')
 
       // flag wins over config + record
       expect(await resolveDeclared(dir, {flag: 'dir'})).toBe('dir')
@@ -230,11 +230,11 @@ describe('resolveDeclared / resolveMode precedence', () => {
     }
   })
 
-  it('falls back to the state record when there is no config declaration', async () => {
+  it('falls back to the mode record when there is no config declaration', async () => {
     const dir = await tempDir()
 
     try {
-      await writeFlagMode(stateDir(dir), 'dir')
+      await writeFlagMode(storeDir(dir), 'dir')
 
       expect(await resolveDeclared(dir)).toBe('dir')
       expect(await resolveMode(dir)).toBe('dir')
@@ -262,10 +262,10 @@ describe('flag-mode record', () => {
     const dir = await tempDir()
 
     try {
-      expect(readFlagMode(stateDir(dir))).toBeNull()
+      expect(readFlagMode(storeDir(dir))).toBeNull()
 
-      await writeFlagMode(stateDir(dir), 'dir')
-      expect(readFlagMode(stateDir(dir))).toBe('dir')
+      await writeFlagMode(storeDir(dir), 'dir')
+      expect(readFlagMode(storeDir(dir))).toBe('dir')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -275,9 +275,9 @@ describe('flag-mode record', () => {
     const dir = await tempDir()
 
     try {
-      await writeFlagMode(stateDir(dir), 'dir')
-      await writeFile(join(stateDir(dir), 'declared-mode'), 'bogus\n')
-      expect(readFlagMode(stateDir(dir))).toBeNull()
+      await writeFlagMode(storeDir(dir), 'dir')
+      await writeFile(join(storeDir(dir), 'declared-mode'), 'bogus\n')
+      expect(readFlagMode(storeDir(dir))).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -323,7 +323,7 @@ describe('gateMount (per-mount declaration)', () => {
 })
 
 describe('up (dir-mode gate)', () => {
-  it('errors on an undeclared dir before creating any state', async () => {
+  it('errors on an undeclared dir before creating any store bytes', async () => {
     const dir = await tempDir()
 
     try {
@@ -334,8 +334,8 @@ describe('up (dir-mode gate)', () => {
       await up({path: dir})
 
       expect(process.exitCode).toBe(1)
-      // Nothing was provisioned: no state dir bytes.
-      expect(existsSync(stateDir(dir))).toBe(false)
+      // Nothing was provisioned: no store dir bytes.
+      expect(existsSync(storeDir(dir))).toBe(false)
       expect(existsSync(workdirPath(dir))).toBe(false)
     } finally {
       process.exitCode = undefined

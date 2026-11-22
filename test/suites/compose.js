@@ -16,7 +16,7 @@ afterEach(() => {
 const dirBox = {
   config: {mode: 'dir', read_only: true, raw: null},
   host: {
-    state_path: '/store/projects/data-abc12345',
+    store_path: '/store/projects/data-abc12345',
     mount: '/store/projects/data-abc12345/workdir',
     workdir_path: '/store/projects/data-abc12345/workdir',
     compose_volumes_path: '/store/projects/data-abc12345/compose.volumes.yaml',
