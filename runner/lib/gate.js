@@ -11,7 +11,9 @@ import {readCarriedLink} from '#runner/util/fs.js'
  * auto-detecting a `.git` directory is safe. Dir mode is an implicit allow-everything — the
  * plain copy takes untracked files, `.env` files, keys, and the full working trees of nested
  * repos. So auto-detection may only ever *produce* `repo`; dir mode must be declared
- * explicitly (via `--mode=dir`, `workdir.mode: dir`, or a remembered runner-managed record).
+ * explicitly (`--mode=dir` or `workdir.mode: dir` in a config layer) — or consented to by
+ * existence: a box whose store symlink already exists has been provisioned before (see the
+ * consent-by-existence branch below).
  *
  * An undeclared dir-mode `up` is an error, and the error is the onboarding: it reports what
  * would be copied (file count, size, nested-repo count) and how to proceed, before any store
@@ -100,23 +102,27 @@ export function renderGateMessage(path, workdirPath, stats) {
     `  files to copy           .... ${files} files, ${size}${capped}`,
     `  nested git repositories .... ${stats.nestedGit} (their untracked files are included too)`,
     '',
-    'to proceed add `--mode=dir` flag on first `slopbox up`:',
+    'declare dir mode with the `--mode=dir` flag, or add `workdir:` `mode: dir`',
+    'to a slopbox.yaml config file:',
     '',
     '    slopbox up --mode=dir    # mounts a readonly copy of the dir',
     ''
-
   ].join('\n')
 }
 
-/* The gate's decision. Given whether the path is a repo and whether a declaration exists,
-   returns null when the `up` may proceed, or the onboarding message string when dir mode is
-   undeclared (the caller prints it and exits before provisioning anything). */
-export async function gateWorkdir({path, workdir, isRepo, declared}) {
+/* The gate's decision. Given whether the path is a repo, whether a declaration exists, and
+   whether the box was provisioned before (the `.slopbox` store symlink exists), returns null
+   when the `up` may proceed, or the onboarding message string when dir mode is undeclared
+   (the caller prints it and exits before provisioning anything). */
+export async function gateWorkdir({path, workdir, isRepo, declared, provisioned}) {
   // Repo auto-detection needs no declaration; only a non-repo path is gated.
   if (isRepo) return null
 
-  // Any declaration (flag → config → remembered record) lets the dir-mode `up` through.
+  // Any declaration (flag or `workdir.mode` in a config layer) lets the dir-mode `up` through.
   if (declared !== null && declared !== undefined) return null
+
+  // Consent by existence: a provisioned box (store symlink) needs no re-declaration.
+  if (provisioned) return null
 
   const stats = await enumerate(path)
   return renderGateMessage(path, workdir, stats)

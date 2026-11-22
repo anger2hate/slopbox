@@ -82,7 +82,7 @@ The config keys *are* the store directory names. Nothing to translate.
 ## Config schema (authoritative)
 
 ```yaml
-# .slopbox/config.yaml
+# slopbox.yaml
 
 # The workdir — the box path you ran `slopbox up` against. Policy only:
 # no `host` (it IS the box path) and no `agent` (derived: /<basename>).
@@ -193,8 +193,8 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   nested git repositories .... 2 (their untracked files are included too)
 
   to proceed:
-    slopbox up --mode=dir        # declared once, remembered for this box
-    # or durably: workdir.mode: dir in .slopbox/config.yaml
+    slopbox up --mode=dir        # for this invocation only
+    # or durably: workdir.mode: dir in slopbox.yaml
 ```
 
 **Mechanics:**

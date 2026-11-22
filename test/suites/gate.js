@@ -13,8 +13,8 @@ import {
   BYTE_CAP
 } from '#runner/lib/gate.js'
 import {detectMode, resolveDeclared, resolveMode} from '#runner/resolvers/mode.js'
-import {readFlagMode, writeFlagMode} from '#runner/util/mode.js'
-import {configPath, storeDir, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
+import {configPath, storeDir, workdirPath, mountStorePath, rootConfigPath} from '#runner/resolvers/host.js'
+import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
 import {up} from '#runner/actions/up.js'
 import {setEnabled} from '#runner/util/logger.js'
 
@@ -49,6 +49,16 @@ async function tempDir() {
 async function writeConfig(dir, body) {
   await mkdir(join(configPath(dir), '..'), {recursive: true})
   await writeFile(configPath(dir), body)
+}
+
+async function writeRootConfig(dir, body) {
+  await writeFile(rootConfigPath(dir), body)
+}
+
+// Create the store symlink layout a prior `up` would have made (store dir + <box>/.slopbox link).
+async function provisionStore(dir) {
+  await mkdir(storeDir(dir), {recursive: true})
+  await symlink(storeDir(dir), join(dir, '.slopbox'), 'dir')
 }
 
 describe('enumerate', () => {
@@ -211,18 +221,18 @@ describe('gateWorkdir', () => {
 })
 
 describe('resolveDeclared / resolveMode precedence', () => {
-  it('prefers the flag, then config, then the mode record', async () => {
+  it('prefers the flag, then the root file, then the hidden file', async () => {
     const dir = await tempDir()
 
     try {
-      await writeConfig(dir, 'workdir:\n  mode: repo\n')
-      await writeFlagMode(storeDir(dir), 'repo')
+      await writeConfig(dir, 'workdir:\n  mode: dir\n')
+      await writeRootConfig(dir, 'workdir:\n  mode: repo\n')
 
-      // flag wins over config + record
+      // flag wins over both layers
       expect(await resolveDeclared(dir, {flag: 'dir'})).toBe('dir')
       expect(await resolveMode(dir, {flag: 'dir'})).toBe('dir')
 
-      // config wins over record
+      // root layer wins over the hidden layer
       expect(await resolveDeclared(dir)).toBe('repo')
       expect(await resolveMode(dir)).toBe('repo')
     } finally {
@@ -230,11 +240,11 @@ describe('resolveDeclared / resolveMode precedence', () => {
     }
   })
 
-  it('falls back to the mode record when there is no config declaration', async () => {
+  it('resolves a declaration from the root slopbox.yaml alone', async () => {
     const dir = await tempDir()
 
     try {
-      await writeFlagMode(storeDir(dir), 'dir')
+      await writeRootConfig(dir, 'workdir:\n  mode: dir\n')
 
       expect(await resolveDeclared(dir)).toBe('dir')
       expect(await resolveMode(dir)).toBe('dir')
@@ -257,27 +267,39 @@ describe('resolveDeclared / resolveMode precedence', () => {
   })
 })
 
-describe('flag-mode record', () => {
-  it('round-trips a written declaration and reads back null when absent', async () => {
+describe('consent-by-existence', () => {
+  it('lets an undeclared dir-mode re-up through when the store symlink already exists', async () => {
     const dir = await tempDir()
 
     try {
-      expect(readFlagMode(storeDir(dir))).toBeNull()
+      await provisionStore(dir)
 
-      await writeFlagMode(storeDir(dir), 'dir')
-      expect(readFlagMode(storeDir(dir))).toBe('dir')
+      expect(await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: true})).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
-  it('treats an invalid record as absent', async () => {
+  it('does not count a real .slopbox directory as consent', async () => {
     const dir = await tempDir()
 
     try {
-      await writeFlagMode(storeDir(dir), 'dir')
-      await writeFile(join(storeDir(dir), 'declared-mode'), 'bogus\n')
-      expect(readFlagMode(storeDir(dir))).toBeNull()
+      await mkdir(join(dir, '.slopbox'), {recursive: true})
+
+      const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: false})
+      expect(msg).toContain('is not a git repository')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('still gates an undeclared dir when nothing was provisioned before', async () => {
+    const dir = await tempDir()
+
+    try {
+      const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: false})
+      expect(msg).toContain('is not a git repository')
+      expect(msg).toContain('slopbox.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

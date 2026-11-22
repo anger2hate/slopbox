@@ -1,21 +1,27 @@
 import {existsSync} from 'node:fs'
 
-import {readYaml, writeYaml} from '#runner/util/yaml.js'
+import deepmerge from 'deepmerge'
+
+import {readYaml} from '#runner/util/yaml.js'
 
 /*
- * The raw on-disk read/write surface for a box's `config.yaml`. Schema validation is a
- * resolver concern and lives in runners/resolvers/config.js — this module only reads and
- * writes the file, never interprets it.
+ * The raw on-disk read surface for a box's two config layers — the canonical root
+ * `slopbox.yaml` (committed, root-wins) and the hidden `.slopbox/config.yaml` (private
+ * base) — plus the root-wins deep merge that combines them. Schema validation is a
+ * resolver concern and lives in runner/resolvers/config.js — this module only reads
+ * files and merges plain objects, never interprets them.
  *
- * Callers pass the config file's full path (already computed as a box fact: `box.host.config_path`
- * from an action, or `configPath(box)` from a resolver), so this surface knows nothing about
- * where the box's store lives on disk — that knowledge belongs to the box-facts object.
+ * Callers pass each config file's full path (a box fact: `box.host.root_config_path` and
+ * `box.host.config_path`, or `rootConfigPath(box)` / `configPath(box)` from a resolver), so
+ * this surface knows nothing about where the box's store lives — that knowledge belongs to
+ * the box-facts object.
  *
- * Read is `.yaml`-first with a `.yml` fallback (legacy files still load); write always emits
- * the `.yaml` default so a first `up` persists under the current name.
+ * The runner never writes config: every file that exists is human-authored (see
+ * docs/config-layering.md). Read is `.yaml`-first with a `.yml` legacy fallback on both
+ * paths (`slopbox.yml` / `config.yml`).
  */
 
-// The legacy `config.yml` sibling of a `config.yaml` path (same directory, `.yml` extension).
+// The legacy `.yml` sibling of a `.yaml` path (same directory, `.yml` extension).
 function legacySibling(configFile) {
   return configFile.replace(/\.yaml$/, '.yml')
 }
@@ -27,7 +33,7 @@ export function existingConfigPath(configFile) {
   return existsSync(legacy) ? legacy : null
 }
 
-// Read a config by full path; returns null when absent or unreadable, else an object.
+// Read a config by full path; returns null when absent/unreadable, else the parsed object.
 export async function readConfig(configFile) {
   const effective = existingConfigPath(configFile)
   if (effective === null) return null
@@ -39,13 +45,39 @@ export async function readConfig(configFile) {
   }
 }
 
-// Writes a config.yaml by full path (creating the parent directory).
-export async function writeConfig(configFile, data) {
-  await writeYaml(configFile, data)
+/*
+ * Read both config layers and report each as absent-or-present: `{store, root}` where each
+ * is the parsed object, or `null` when the layer is absent/unreadable (an unreadable file
+ * reads as null — the legal layer, matching readConfig; validity is a resolver concern).
+ */
+export async function readConfigLayers(storeFile, rootFile) {
+  // Read the two layers in parallel.
+  const [store, root] = await Promise.all([readConfig(storeFile), readConfig(rootFile)])
+  return {store, root}
 }
 
-// Write a minimal config (resolved mode) only when none exists, so a first up never clobbers.
-export async function ensureConfig(configFile, data) {
-  if (existingConfigPath(configFile) !== null) return
-  await writeConfig(configFile, data)
+/*
+ * Root-wins ortho-merge per the layering contract: objects merge key-by-key; arrays and
+ * scalars replace wholesale (mounts: from one file replaces, never concatenates); on any
+ * conflict the `overlay` (root file) wins. An explicit `null` in the overlay clears the
+ * base value. `base`/`overlay` may both be null: nulls merge as if they were absent.
+ * Returns a fresh object, never mutating its inputs.
+ */
+export function mergeConfigs(base, overlay) {
+  return deepmerge(toObject(base), toObject(overlay), {
+    // Lists replace wholesale — concatenation would collide on duplicate `agent` mount paths.
+    arrayMerge: (_target, source) => source
+  })
+}
+
+// readConfigLayers → the effective config object, merging the hidden base under the root overlay.
+export async function readMergedConfig(storeFile, rootFile) {
+  const {store, root} = await readConfigLayers(storeFile, rootFile)
+  return mergeConfigs(store, root)
+}
+
+// Coerce a layer that may be null/undefined to a plain object for deepmerge.
+function toObject(layer) {
+  if (layer === null || layer === undefined) return {}
+  return layer
 }

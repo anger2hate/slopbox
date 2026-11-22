@@ -1,13 +1,14 @@
 import {existsSync} from 'node:fs'
-import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises'
+import {mkdtemp, mkdir, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {status} from '#runner/actions/status.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 import {setOutput} from '#runner/util/logger.js'
-import {configPath, workdirPath, mountStorePath} from '#runner/resolvers/host.js'
+import {configPath, rootConfigPath, workdirPath, mountStorePath, storeDir} from '#runner/resolvers/host.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 
@@ -59,12 +60,13 @@ describe('status', () => {
 
       const out = lines.join('\n')
       expect(out).toContain(`Box     ${dir}`)
-      expect(out).toContain('Mode    auto (detected on start)')
+      expect(out).toContain('Mode    dir  (auto-detected)')
       expect(out).toContain('Workdir <resolved on start>')
       expect(out).toContain('(not written yet)')
       expect(out).toContain('Status  stopped')
-      // status is read-only — no config.yaml materializes.
+      // status is read-only — no config materializes, and the box is not yet provisioned.
       expect(existsSync(configPath(dir))).toBe(false)
+      expect(existsSync(rootConfigPath(dir))).toBe(false)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -79,9 +81,9 @@ describe('status', () => {
       await status({path: dir})
 
       const out = lines.join('\n')
-      expect(out).toContain('Mode    repo')
+      expect(out).toContain('Mode    repo  (.slopbox/config.yaml)')
       expect(out).toContain(`Workdir ${workdirPath(dir)} → /${dir.split('/').pop()}`)
-      expect(out).toContain(configPath(dir))
+      expect(out).toContain(rootConfigPath(dir))
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -106,6 +108,45 @@ describe('status', () => {
     } finally {
       await rm(dir, {recursive: true, force: true})
       await rm(src, {recursive: true, force: true})
+    }
+  })
+
+  it('reports mode origin from a root slopbox.yaml', async () => {
+    const dir = await tempBox()
+    await writeFile(rootConfigPath(dir), 'workdir:\n  mode: repo\n')
+
+    try {
+      await status({path: dir})
+
+      const out = lines.join('\n')
+      expect(out).toContain('Mode    repo  (slopbox.yaml)')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('reports a box as provisioned once the store symlink exists', async () => {
+    const dir = await tempBox()
+    await mkdir(storeDir(dir), {recursive: true})
+    await symlink(storeDir(dir), join(dir, '.slopbox'), 'dir')
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.status.provisioned).toBe(true)
+      expect(box.status.mode_origin).toBe('detected')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('reports an un-provisioned box as not provisioned', async () => {
+    const dir = await tempBox()
+
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.status.provisioned).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
     }
   })
 

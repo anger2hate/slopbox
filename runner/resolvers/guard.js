@@ -1,6 +1,6 @@
 import {resolveCredential} from '#runner/util/credentials.js'
-import {readConfig} from '#runner/lib/config.js'
-import {configPath} from '#runner/resolvers/host.js'
+import {readMergedConfig} from '#runner/lib/config.js'
+import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
 
 /*
  * Resolves the box's `config.yaml` `api_proxy:` table into the normalized table the
@@ -76,17 +76,17 @@ export function resolveGuard() {
   return Object.freeze({})
 }
 
-/* Reads config.yaml's `api_proxy:` table from the box and resolves each entry to
+/* Reads the merged config's `api_proxy:` table from the box and resolves each entry to
    {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
-   entry by key. Returns [] when config.yaml or `api_proxy:` is absent. */
+   entry by key. Returns [] when no layer or `api_proxy:` is absent. */
 export async function resolveApiProxy(box) {
-  const config = await readConfig(configPath(box))
+  const boxPath = typeof box === 'string' ? box : box?.path
+  const config = await readMergedConfig(configPath(box), rootConfigPath(box))
   const entries = config?.api_proxy
   const secrets = config?.secrets
   if (!entries || typeof entries !== 'object') return []
 
   // box is the absolute box root, so relative `host.path` values resolve against it.
-  const boxPath = typeof box === 'string' ? box : box?.path
   const out = []
   for (const [name, raw] of Object.entries(entries)) {
     const secret = (secrets && typeof secrets === 'object') ? secrets?.[name] : undefined

@@ -2,9 +2,9 @@ import {statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
-import {configPath, storeDir} from '#runner/resolvers/host.js'
-import {existingConfigPath, readConfig} from '#runner/lib/config.js'
-import {isMode, readFlagMode} from '#runner/util/mode.js'
+import {configPath, rootConfigPath, CONFIG_FILE, ROOT_CONFIG_FILE} from '#runner/resolvers/host.js'
+import {isMode} from '#runner/util/mode.js'
+import {readMergedConfig, readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
 
 export {MODES} from '#runner/util/mode.js'
 
@@ -19,37 +19,49 @@ export function detectMode(box) {
 }
 
 /* Resolves the effective mode read-only: an explicit valid declaration wins in precedence
-   order (flag → config `workdir.mode` → runner-managed mode record), else detection (`.git`
-   directly inside → repo, otherwise dir). An auto-detected `dir` is not itself rejected here —
-   the dir-mode gate (lib/gate.js) turns an *undeclared* dir into an error before provisioning.
-   This resolver never writes — persisting the resolved mode is `up`'s (mutating) job. */
+   order (flag → merged config `workdir.mode`), else detection (`.git` directly inside →
+   repo, otherwise dir). An auto-detected `dir` is not itself rejected here — the dir-mode
+   gate (lib/gate.js) turns an *undeclared* dir into an error before provisioning. This
+   resolver never writes; nothing is persisted anywhere (docs/config-layering.md). */
 export async function resolveMode(box, {flag} = {}) {
-  const requested = await resolveDeclared(box, {flag})
-  if (requested !== null) return requested
+  if (isMode(flag)) return flag
 
-  // No valid declaration: warn about a present-but-invalid config value, then auto-detect.
-  const found = existingConfigPath(configPath(box))
-  const config = found ? await readConfig(configPath(box)) : null
-  const invalid = config?.workdir?.mode
-  if (typeof invalid === 'string') {
-    warn(`slopbox: unknown mode "${invalid}" in ${found}; auto-detecting instead`)
-  }
+  const {store, root} = await readConfigLayers(configPath(box), rootConfigPath(box))
+  const merged = mergeConfigs(store, root)
+  const declared = merged?.workdir?.mode
+  if (isMode(declared)) return declared
 
+  warnInvalidMode(declared, store, root)
   return detectMode(box)
 }
 
 /* Returns the explicitly-declared mode ('dir' | 'repo') in precedence order — flag, then
-   config `workdir.mode`, then the runner-managed mode record — or null when none is set.
-   This is the gate's declaration check: null on a non-repo path means dir mode is undeclared. */
+   merged config `workdir.mode` — or null when none is set. This is the gate's declaration
+   check: null on a non-repo path means dir mode is undeclared. */
 export async function resolveDeclared(box, {flag} = {}) {
   if (isMode(flag)) return flag
 
-  const config = await readConfig(configPath(box))
+  const config = await readMergedConfig(configPath(box), rootConfigPath(box))
   const requested = config?.workdir?.mode
-  if (isMode(requested)) return requested
+  return isMode(requested) ? requested : null
+}
 
-  const recorded = readFlagMode(storeDir(box))
-  if (recorded !== null) return recorded
+/* The origin label of the effective mode for `status` (principle 5): the flag, the root
+   file, the hidden file, or auto-detection from `.git`. Pure and read-only. */
+export function modeOrigin({flag, store, root}) {
+  if (isMode(flag)) return '--mode'
+  if (isMode(root?.workdir?.mode)) return ROOT_CONFIG_FILE
+  if (isMode(store?.workdir?.mode)) return CONFIG_FILE
+  return 'detected'
+}
 
-  return null
+// Warn for a present-but-invalid workdir.mode, attributing the layer that set it.
+function warnInvalidMode(value, store, root) {
+  if (value === undefined || value === null) return
+  const source = (root?.workdir && 'mode' in root.workdir) ? ROOT_CONFIG_FILE : CONFIG_FILE
+  if (typeof value === 'string') {
+    warn(`slopbox: unknown mode "${value}" in ${source}; auto-detecting instead`)
+  } else {
+    warn(`slopbox: unknown mode ${JSON.stringify(value)} in ${source}; auto-detecting instead`)
+  }
 }

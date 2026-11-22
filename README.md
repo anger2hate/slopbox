@@ -102,16 +102,17 @@ slopbox: /data is not a git repository — dir mode must be declared explicitly.
   nested git repositories .... 2 (their untracked files are included too)
 
   to proceed:
-    slopbox up --mode=dir        # declared once, remembered for this box
-    # or durably: workdir.mode: dir in .slopbox/config.yaml
+    slopbox up --mode=dir        # for this invocation only
+    # or durably: workdir: { mode: dir } in slopbox.yaml
 ```
 
 Nothing is created before the gate passes — it walks, prints what would be copied
 (file count, size, and any nested repositories), and exits non-zero, so scripts fail
-with instructions rather than a prompt. A `--mode=dir` declaration is remembered for
-the box, so repeat `up`s are flag-free; `workdir.mode: dir` in `config.yaml` is the
-durable, committed way. `slopbox clear` resets the remembered declaration, and the
-next `up` re-gates.
+with instructions rather than a prompt. A `--mode=dir` flag applies to that invocation
+only and is never persisted; `workdir.mode: dir` in `slopbox.yaml` is the durable,
+committed way. Once a box has been provisioned (its `.slopbox` store symlink exists),
+repeat `up`s re-derive mode from file + detection — no re-declaration needed. `slopbox
+clear` removes the store and the symlink, so the next `up` re-gates.
 
 Every session prints which mode was chosen and exactly what got mounted, so
 there is no ambiguity about what the agent can reach:
@@ -177,9 +178,9 @@ slopbox clear docker  # stop and remove only the Docker stack
 slopbox clear workdir # delete only the box's workdir (repo/dir input under ~/.slopbox/projects/<name>/workdir)
 ```
 
-`clear docker` and `clear workdir` leave the rest of the box — including
-`config.yaml` — untouched, so you can clean up one part without losing
-your configuration.
+`clear docker` and `clear workdir` leave the rest of the box — including your
+config (`slopbox.yaml` and `.slopbox/config.yaml`) — untouched, so you can clean up
+one part without losing your configuration.
 
 ### One path → one agent
 
@@ -220,14 +221,19 @@ colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
 `~/.slopbox` so a VM escape reaches only non-secret box store, never your
 `~/.ssh`, `~/.aws`, shell history, or other projects (see `docs/colima.md`).
 
-### 1. Configuration — `.slopbox/config.yaml`
+### 1. Configuration — `slopbox.yaml`
 
-This is the declarative, repo-committed way to configure a box. It is the
-`slopbox` equivalent of a Dockerfile: the CLI stays small, and the meaning
-lives in the file.
+The canonical, repo-committed config file is `<box>/slopbox.yaml`: the `slopbox`
+equivalent of a Dockerfile (committed, reviewable, CI-visible, travels with the
+project) — the CLI stays small, and the meaning lives in the file. A private layer
+at `<box>/.slopbox/config.yaml` still exists for things you don't want in the repo
+(personal mounts, private endpoint tables, credential paths). Both are optional, and
+the effective config is `slopbox.yaml` deep-merged over `.slopbox/config.yaml`: tables
+merge key-by-key, lists and scalars replace wholesale, and on any conflict the root
+file wins. Both files are human-authored — the runner never writes config.
 
 ```yaml
-# .slopbox/config.yaml
+# slopbox.yaml
 workdir:
   mode: dir | repo          # optional — default: auto-detect from the path
   read_only: false          # optional — default follows mode (repo: writable, dir: read-only)
@@ -267,12 +273,13 @@ api_proxy:
 > deterministically from its path, so boxes work side by side without
 > configuration. This is best-effort: in rare cases the derived subnet can
 > collide with another network on the host. A future `network.subnet` override
-> will let you pin an explicit subnet in `config.yaml` to resolve such a conflict
+> will let you pin an explicit subnet in `slopbox.yaml` to resolve such a conflict
 > yourself.
 
-**Defaults are safe and zero-config.** If there is no `config.yaml`, the agent
-gets a read-only synced copy (dir mode) or a clone (repo mode), with sensible
-defaults. You only write a `config.yaml` when you want to sharpen the behavior.
+**Defaults are safe and zero-config.** If there is no `slopbox.yaml` (and no hidden
+`.slopbox/config.yaml`), the agent gets a read-only synced copy (dir mode) or a clone
+(repo mode), with sensible defaults — and nothing is written to your tree. You only
+write a config file when you want to sharpen the behavior.
 
 ### 2. The workdir — `.slopbox/workdir`
 
@@ -280,7 +287,8 @@ The agent's input always lives at `~/.slopbox/projects/<name>/workdir`. In repo
 mode it is a `git clone`; in dir mode it is a read-only one-way synced copy of
 your directory (regenerated on each `slopbox up`). The `workdir` directory:
 
-- is **git-ignored** in *your* repository (add `.slopbox/` to `.gitignore`),
+- is **git-ignored** in *your* repository (add `.slopbox` to `.gitignore` — no
+  trailing slash, which would miss the symlink),
 - in repo mode has its **own** `.git`, so the agent works on a genuine clone with
   its own history,
 - is the thing the agent actually mounts and edits (read-only in dir mode).

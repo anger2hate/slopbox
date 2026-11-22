@@ -44,6 +44,8 @@ export const COMPOSE_PATH = fileURLToPath(new URL('../../docker/compose.yaml', i
 export const CONFIG_DIR = '.slopbox'
 // Config file name within the store dir (the `.yml` legacy fallback lives in lib/config.js).
 export const CONFIG_FILE = 'config.yaml'
+// The canonical, committed config file at the box root (`.yml` fallback lives in lib/config.js).
+export const ROOT_CONFIG_FILE = 'slopbox.yaml'
 // Workdir directory name within the store dir (repo: git clone; dir: read-only synced copy).
 export const WORKDIR_DIR = 'workdir'
 // Extra-mounts dir name (only when mounts are declared; per-mount name = basename of agent path).
@@ -73,6 +75,16 @@ export function configPath(box) {
   return join(storeDir(box), CONFIG_FILE)
 }
 
+// <box>/slopbox.yaml — the canonical, committed root config; accepts a raw path string.
+export function rootConfigPath(box) {
+  return join(resolveBoxRoot(box), ROOT_CONFIG_FILE)
+}
+
+// The box root directory as a plain path string (already normalized when given a box object).
+function resolveBoxRoot(box) {
+  return typeof box === 'string' ? box : box.path
+}
+
 // <box>/.slopbox/workdir — accepts a raw path string (the box root path).
 export function workdirPath(box) {
   return join(storeDir(box), WORKDIR_DIR)
@@ -96,6 +108,7 @@ export function resolveHost(base) {
     project: base.project,
     // Every host-filesystem path lands here (path ownership rule).
     config_path: configPath(base.path),
+    root_config_path: rootConfigPath(base.path),
     store_path: storeDir(base.path),
     // The host path bound at `agent.workdir` — always the materialized workdir.
     workdir_path: workdirPath(base.path),

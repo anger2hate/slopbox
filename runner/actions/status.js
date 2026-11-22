@@ -1,5 +1,6 @@
 import {out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
+import {ROOT_CONFIG_FILE, CONFIG_FILE} from '#runner/resolvers/host.js'
 
 export async function status({path = '.'} = {}) {
   const box = await resolveBox({path})
@@ -12,12 +13,22 @@ export async function status({path = '.'} = {}) {
   }
 }
 
+// Human-facing label for where the effective mode was resolved from (principle 5).
+function originLabel(origin) {
+  switch (origin) {
+    case '--mode': return '--mode flag'
+    case ROOT_CONFIG_FILE: return ROOT_CONFIG_FILE
+    case CONFIG_FILE: return '.slopbox/config.yaml'
+    default: return 'auto-detected'
+  }
+}
+
 function outBoxDetails(box) {
   out(`Box     ${box.host.path}`)
-  out(`Mode    ${box.status.config_exists ? box.config.mode : 'auto (detected on start)'}`)
+  out(`Mode    ${box.config.mode}  (${originLabel(box.status.mode_origin)})`)
   out(`Workdir ${box.status.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
   outMounts(box)
-  out(`Config  ${box.status.config_exists ? box.host.config_path : '(not written yet)'}`)
+  out(`Config  ${box.status.config_exists ? box.host.root_config_path : '(not written yet)'}`)
 }
 
 // List declared extra mounts (agent → store, with read-onlyness); a scratch mount has no source.

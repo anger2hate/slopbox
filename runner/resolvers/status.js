@@ -1,21 +1,31 @@
 /*
- * Assembles `box.status` — derived booleans about the durable store (config.yaml
- * exists, whether the workdir has been materialized, the recorded flag mode). These
- * are *not* the config data; the validated config object itself belongs under
+ * Assembles `box.status` — derived booleans about the durable store (whether any config
+ * layer exists, whether the workdir has been materialized, whether the box was
+ * provisioned before — the store symlink exists — and the origin of the effective mode).
+ * These are *not* the config data; the validated config object itself belongs under
  * `box.config`. `status` reports what is true; `store` names report where bytes live.
  *
  * A pure leaf that takes already-derived inputs and never imports `box.js`.
  */
-import {existsSync} from 'node:fs'
+import {existsSync, lstatSync} from 'node:fs'
+import {join} from 'node:path'
 
-import {readFlagMode} from '#runner/util/mode.js'
-
-export function resolveStatus(host, {configExists}) {
+export function resolveStatus(host, {configExists, modeOrigin}) {
   return Object.freeze({
     config_exists: configExists,
     // Whether the workdir has been materialized (a host path on disk).
     workdir_exists: existsSync(host.workdir_path),
-    // `--mode`-recorded mode or null; null ≠ undeclared (config workdir.mode is separate).
-    flag_mode: readFlagMode(host.store_path)
+    // Consent-by-existence: provisioned when `.slopbox` is a store symlink (not a real dir).
+    provisioned: isStoreSymlink(host.path),
+    // Where the effective mode came from (--mode / root / hidden / detected).
+    mode_origin: modeOrigin ?? 'detected'
   })
+}
+
+function isStoreSymlink(boxPath) {
+  try {
+    return lstatSync(join(boxPath, '.slopbox')).isSymbolicLink()
+  } catch {
+    return false
+  }
 }

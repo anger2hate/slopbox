@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 
 import * as workdir from '#runner/lib/workdir.js'
-import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
@@ -10,8 +9,9 @@ import * as ca from '#runner/lib/ca.js'
 import * as store from '#runner/lib/store.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
 import {gateWorkdir, gateMount} from '#runner/lib/gate.js'
+import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
 import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
-import {isMode, writeFlagMode} from '#runner/util/mode.js'
+import {isMode} from '#runner/util/mode.js'
 import {out, err} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
@@ -30,7 +30,8 @@ export async function up({path = '.', mode, logs = false} = {}) {
     path: box.host.path,
     workdir: box.host.workdir_path,
     isRepo,
-    declared
+    declared,
+    provisioned: box.status.provisioned
   })
   if (gateMessage !== null) {
     err(gateMessage)
@@ -51,16 +52,11 @@ export async function up({path = '.', mode, logs = false} = {}) {
   // Host setup.
   await store.ensureSymlink(box)
 
-  // Remember a flag-declared mode so repeat ups are flag-free (config.yaml is the durable path).
-  if (mode !== undefined) {
-    await writeFlagMode(box.host.store_path, mode)
-  }
+  // Keep the store symlink uncommittable in repo boxes (never touches dir boxes).
+  ensureStoreIgnored(box.host.path)
 
   // Debugging — write the resolved box with credential material redacted.
   fs.writeFileSync('./.slopbox/box.json', JSON.stringify(redactBoxForDump(box), null, 2))
-
-  // Runner configuration.
-  await config.ensureConfig(box.host.config_path, {workdir: {mode: box.config.mode}})
 
   // Provision the agent workdir (repo: clone; dir: one-way synced copy).
   await workdir.ensureWorkdir(box)
@@ -151,7 +147,7 @@ function redactBoxForDump(box) {
 function outPreBuildInfo(box) {
   const underProxy = box.api_proxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `api_proxy:` found in .slopbox/config.yaml — the transparent interceptor')
+    out('  ! no `api_proxy:` found in slopbox.yaml — the transparent interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
     out('  ! under `api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {

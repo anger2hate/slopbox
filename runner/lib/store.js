@@ -11,6 +11,9 @@ import {join} from 'node:path'
  *   - The canonical bytes live under `box.host.store_path` (~/.slopbox/projects/<name>/).
  *   - `<box>/.slopbox` is a symlink pointing at `box.host.store_path`, so the files appear
  *     "next to the project" where README documents them. Direction is project -> store.
+ *   - The symlink must never be committed: it points into the host-private store, so a
+ *     committed blob leaks an absolute path. Its uncommittability is guaranteed by
+ *     `up`'s git-ignore hygiene step (lib/gitignore.js: `ensureStoreIgnored`), not here.
  */
 
 // Ensure <box>/.slopbox symlinks to the store dir; a pre-existing real dir is left untouched.
