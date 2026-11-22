@@ -1,6 +1,6 @@
 import {createCipheriv, randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
-import {mkdir, writeFile} from 'node:fs/promises'
+import {mkdir, rm, writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
 
@@ -25,6 +25,15 @@ import {getPath} from '#runner/util/credentials.js'
  * mount point and `unlink` it with `EBUSY`, silently keeping the raw key on disk (see
  * docs/guard-services/secret-key-mount.md). The guard mounts only this subdir, never
  * the whole state dir, so it gains no writable handle on ca/ logs/ or .dsh/.
+ *
+ * The guard-side delete is the PRIMARY scrub: it is synchronous with key consumption
+ * (decryptSecrets runs before any guard listener binds), so the raw key's on-disk
+ * window is just container start -> module evaluation. `reapSecretsKey` below is the
+ * runner-side BACKSTOP, called at the end of `up` once the agent has booted: it
+ * removes the whole secrets/ dir host-side (a plain unlink away from container
+ * mount-point semantics), harvesting the empty dir on the normal path and — the
+ * important case — deleting a leftover key + warning when the guard never consumed
+ * it (a leftover key at that point means the box is running without credentials).
  */
 
 // One combined, env-safe payload the guard reads as SECRETS_ENCRYPTED: `<iv hex>.<tag hex>.<ciphertext base64url>`; the AES key travels separately.
@@ -56,6 +65,14 @@ export async function writeSecretsKey(box, key) {
   const file = join(dir, 'secrets.key')
   await mkdir(dir, {recursive: true, mode: 0o700})
   await writeFile(file, `${key}\n`, {mode: 0o600})
+}
+
+// Runner-side backstop to the guard's delete-on-use, called at the end of `up` (after the agent has booted, i.e. long after the guard's startup decrypt): removes the whole `<state>/secrets/` dir host-side. Normally the guard has already deleted the key and this just harvests the empty dir; a key still on disk here was never consumed by the guard — it is deleted and `true` is returned so the caller can warn that the box is running without credentials. Host-side unlink is immune to the container mount-point semantics (EBUSY/EROFS) that motivated the directory mount, and removing the dir under the guard's now-unused mount is safe: nothing re-reads it after decryptSecrets. `box` is the resolved box-facts object (state dir at `box.host.state_path`).
+export async function reapSecretsKey(box) {
+  const dir = join(box.host.state_path, 'secrets')
+  const leftover = existsSync(join(dir, 'secrets.key'))
+  await rm(dir, {recursive: true, force: true})
+  return leftover
 }
 
 // Seals (encrypts) the box's secrets for the guard: the master credentials plus the resolved api_proxy table, then persists the guard's AES key and returns the compose `SLOPBOX_SECRETS_*` env vars. `seeded` is the agent-config seeding result (fakes + services) from `credentials.seedAgentConfig`.

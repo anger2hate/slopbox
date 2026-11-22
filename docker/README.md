@@ -94,6 +94,8 @@ so it is not NATed or logged as egress.
   (`/usr/local/guard/secrets/secrets.key`), deleted fail-closed by the guard on first use
   so the key leaves disk after startup — if the delete fails the guard refuses to run with
   credentials (see [`../docs/guard-services/README.md`](../docs/guard-services/README.md)).
+  The runner reaps the directory host-side once the agent has booted (backstop), warning
+  if the key was never consumed.
 - `GUARD_LOG_DIR`: where audit logs (`dns.log`, and later `conn.log`) are written;
   mounted below so they persist on the host at `<box>/.slopbox/logs`.
 
@@ -103,6 +105,8 @@ so it is not NATed or logged as egress.
   owner-only), mounted read-write — the guard deletes `secrets.key` on first use, and
   because the directory is mounted rather than the file, that `unlink` succeeds and
   actually removes the key from the host (a file bind mount would fail with `EBUSY`).
+  The (by then empty or leftover) directory is reaped host-side by the runner at the
+  end of `up`.
 - The box's internal CA directory (`.slopbox/ca`), mounted read-only at
   `/usr/local/guard/ca` — plaintext, non-secret; the guard reads `ca.key`/`ca.crt`
   to mint per-SNI leaf certs.

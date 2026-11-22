@@ -207,8 +207,10 @@ The path is normalized before it is used as the key, so `--path /data` and
       logs/               # guard logs
       .dsh/               # agent's dsh home
       secrets/            # one-time AES key dir (0700), mounted rw so the guard's
-                          #   delete-on-use actually deletes
-        secrets.key       # one-time AES key (owner-only, deleted on first use)
+                          #   delete-on-use actually deletes; the runner reaps the
+                          #   whole dir host-side once the agent has booted
+        secrets.key       # one-time AES key (owner-only, deleted by the guard on
+                          #   first use, or by the runner's post-up backstop)
 ```
 
 A symlink at `<box>/.slopbox` points at `<store>/projects/<projectName>/`, so

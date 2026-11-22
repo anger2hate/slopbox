@@ -94,3 +94,29 @@ container and removes the file from the host (both see the same directory).
 - No change to the plaintext, read-only CA mount.
 - No tmpfs / secrets-manager / post-start `docker cp` injection mechanisms —
   the directory mount fully fixes delete-on-use without them.
+
+## Follow-up: runner-side backstop
+
+A later change adds a second, host-side scrub layer on top of the guard's
+delete-on-use ([`reapSecretsKey`](../../runner/lib/secrets.js), called at the
+end of [`up`](../../runner/actions/up.js) once the agent has booted):
+
+- The guard-side delete stays **primary**: it is synchronous with key
+  consumption (`decryptSecrets` runs at guard module load, before any listener
+  binds), giving the tightest on-disk window — container start → module
+  evaluation.
+- The runner-side reap is the **backstop**: host-side `rm` of the whole
+  `secrets/` dir is immune to container mount-point semantics (EBUSY/EROFS),
+  harvests the empty dir on the normal path, and — the important case —
+  deletes a leftover key and **warns loudly**, because a key still on disk
+  after the agent has booted means the guard never consumed it, i.e. the box
+  is running without credentials. (Under fail-closed, a guard whose unlink
+  failed also runs without credentials while leaving the raw key on disk —
+  the backstop closes that residual leak.)
+
+Why the runner can't be the *only* scrub: its "guard started" signals are
+indirect (container created ≠ key read; the strongest available signal — the
+agent's dsh URL — is only safe because guard startup ordering makes key
+consumption precede it), while the guard's delete-on-use is exactly-once and
+self-clocked. The two layers coexist because the runner reaps at a point where
+the guard's own delete has already happened (or definitively failed).

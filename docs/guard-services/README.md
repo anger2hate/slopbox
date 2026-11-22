@@ -113,7 +113,13 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    fail-closed** — if the unlink cannot delete the key, the guard refuses to run with
    credentials rather than keep a raw key on disk. Plaintext credentials live only in its
    memory until it stops.
-5. The interceptor builds a hostname → `{key, proxySecret}` lookup from the
+5. At the end of `up`, once the agent has booted, the runner **reaps the whole
+   `secrets/` dir host-side** as a backstop ([`reapSecretsKey`](../../runner/lib/secrets.js)).
+   The guard-side delete is the primary scrub (synchronous with key consumption);
+   the runner-side step is immune to container mount-point semantics and also warns
+   loudly when it finds a leftover key — a key still on disk at that point means the
+   guard is running **without credentials**.
+6. The interceptor builds a hostname → `{key, proxySecret}` lookup from the
    resolved allowlist and performs the swap described above.
 
 The real keys never reach the agent or any shared filesystem.

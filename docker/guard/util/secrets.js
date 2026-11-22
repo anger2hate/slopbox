@@ -6,7 +6,9 @@
  * than keep a raw key on disk while claiming it was scrubbed. The key arrives via a
  * rw DIRECTORY mount (not a file bind mount), so the unlink is an ordinary directory-entry
  * unlink and succeeds in the container + removes the key from the host (see
- * docs/guard-services/secret-key-mount.md). The sealed payload
+ * docs/guard-services/secret-key-mount.md). This delete is the PRIMARY scrub; the runner
+ * additionally reaps the secrets/ dir host-side at the end of `up` as a backstop (it warns
+ * when it finds a leftover key — meaning this module never consumed it). The sealed payload
  * carries only real secret material: the master credentials (`credentials`) and the
  * resolved api_proxy table (`api_proxy`, whose per-service `key` fields are real
  * upstream API keys). The box CA is NOT secret — the guard reads it from a plaintext

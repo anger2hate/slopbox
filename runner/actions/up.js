@@ -5,7 +5,7 @@ import * as config from '#runner/lib/config.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
-import {sealBoxSecrets} from '#runner/lib/secrets.js'
+import {sealBoxSecrets, reapSecretsKey} from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as state from '#runner/lib/state.js'
 import {writeVolumesOverride} from '#runner/lib/compose.js'
@@ -125,6 +125,14 @@ export async function up({path = '.', mode, logs = false} = {}) {
   out()
   outUrlSection(host, token, box)
   out()
+
+  // Runner-side backstop to the guard's delete-on-use: by the time dsh boots (or the 90s wait lapses) the guard has long run decryptSecrets (module load, before any listener binds), so its key is already deleted and this just harvests the empty secrets/ dir — a key STILL on disk was never consumed, so delete it and warn loudly, because the guard is running without credentials.
+  if (await reapSecretsKey(box)) {
+    err('  ! the guard never consumed its secrets key — leftover key deleted, but this')
+    err('  !   box is running WITHOUT credentials. Check the guard logs:')
+    err(`  !   ${composePrefix(box)} logs guard`)
+    out()
+  }
 
   if (!logs) return
 
