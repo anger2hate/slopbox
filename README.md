@@ -255,7 +255,7 @@ mounts:                   # optional — additional paths exposed to the agent
                           # a scratch mount (no host) sets `agent` only — mode/read_only are a validation error
 
 # Declare upstream LLM services whose real credentials the guard swaps in
-# transparently (the agent holds `proxy_secret`; the guard replaces it with the
+# transparently (the agent holds `fake`; the guard replaces it with the
 # real key). See docs/guard-services/README.md.
 api_proxy:
   deepinfra:
@@ -266,7 +266,7 @@ api_proxy:
                           #   is ambiguous (e.g. an env file with no `.env` ext)
       path: ~/.dsh/.credentials
       name: refs.DEEPINFRA_API_KEY
-    proxy_secret: this-is-fake
+    fake: this-is-fake
 ```
 
 > **Networking note (planned).** Each box's internal network is derived

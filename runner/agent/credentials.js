@@ -42,14 +42,14 @@ function masterHome() {
 /*
  * Produces a fresh agent-side fake for one credential name: a new random 32-byte
  * base64url token on every `up`. The fake is ephemeral by design — it exists only for the
- * guard to swap `proxy_secret` -> real key in the same run, so there is no persistence and
+ * guard to swap `fake` -> real key in the same run, so there is no persistence and
  * no reuse: a re-`up` rotates the fake and the guard binds the matching freshly generated
  * token in the same pass via SECRETS_ENCRYPTED.
  *
  * The 256-bit-random value is what makes the guard's naive `split(fake).join(realKey)` swap
  * safe: a full-byte, 32-byte token can never collide with the real key or ordinary header
  * content, so a global substring replace is a no-op except at the intended spot. This safety
- * rides entirely on the value being RANDOM — the human `proxy_secret` override (see
+ * rides entirely on the value being RANDOM — the human `fake` override (see
  * types/config.js) trades that guarantee away and must be validated separately.
  */
 export function fakeFor() {
@@ -162,7 +162,7 @@ export function reconcileServices(apiProxy, refs) {
       hostname: hostnameFor(ref.baseURL),
       auth: 'header',
       api_key_env: ref.apiKeyEnv,
-      proxy_secret: null,
+      fake: null,
       key: null,
       host: defaultHostSpec(ref.apiKeyEnv),
       agent: {type: 'yaml', name: `refs.${ref.apiKeyEnv}`},
@@ -178,7 +178,7 @@ export function reconcileServices(apiProxy, refs) {
  * name (`secrets.<name>` — e.g. `deepinfra`, `slack`), which is the single credential identity
  * shared by the guard swap binding and the agent's placement lookup. Returns a Map of service
  * name -> fake value. GENERATION ONLY: the fake is folded into the manifest by
- * `writeAgentConfig` and consumed as `proxy_secret` by `sealBoxSecrets`; the entrypoint owns
+ * `writeAgentConfig` and consumed as `fake` by `sealBoxSecrets`; the entrypoint owns
  * placement into the container's resolved credential store.
  */
 export function generateAgentFakes(services) {
@@ -190,7 +190,7 @@ export function generateAgentFakes(services) {
   return byName
 }
 
-// Service-keyed `fakes` Map for sealBoxSecrets' proxy_secret binding (only generated fakes).
+// Service-keyed `fakes` Map for sealBoxSecrets' fake binding (only generated fakes).
 export function fakesForServices(byName, services) {
   const fakes = new Map()
   for (const service of services) {

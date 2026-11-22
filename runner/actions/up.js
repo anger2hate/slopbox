@@ -139,7 +139,7 @@ function redactBoxForDump(box) {
   const copy = JSON.parse(JSON.stringify(box))
   for (const entry of copy.api_proxy ?? []) {
     if (typeof entry.key === 'string') entry.key = '<REDACTED>'
-    if (typeof entry.proxy_secret === 'string') entry.proxy_secret = '<REDACTED>'
+    if (typeof entry.fake === 'string') entry.fake = '<REDACTED>'
   }
   return copy
 }
@@ -149,10 +149,10 @@ function outPreBuildInfo(box) {
   if (underProxy.length === 0) {
     out('  ! no `api_proxy:` found in slopbox.yaml or .slopbox/config.yaml — the interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
-    out('  ! under `api_proxy:` (endpoint + credentials + proxy_secret) to re-enable proxying.')
+    out('  ! under `api_proxy:` (endpoint + credentials + fake) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {
     out('  ! some api_proxy entries resolve no real key (credentials.path/name unreadable); those')
-    out('  ! hosts will not get a proxy_secret swap.')
+    out('  ! hosts will not get a fake swap.')
     for (const s of underProxy) {
       if (s.key) continue
       const hostPath = s.host?.path

@@ -310,16 +310,16 @@ describe('sealBoxSecrets', () => {
       expect(service.host.name).toBe('refs.DEEPINFRA_API_KEY')
       expect(service.agent.name).toBe('refs.DEEPINFRA_API_KEY')
       expect(service.secret_transform).toBe('default')
-      // No manual literal, so proxy_secret starts null; the generated fake is bound at seal time.
-      expect(service.proxy_secret).toBeNull()
+      // No manual literal, so fake starts null; the generated fake is bound at seal time.
+      expect(service.fake).toBeNull()
 
-      // Seeding produces the fake store + manifest, and the same fake becomes proxy_secret.
+      // Seeding produces the fake store + manifest, and the same fake becomes the bound fake.
       const seeded = await seedAgentConfig(resolved)
       expect(seeded.fakes.get('deepinfra')).toBeTruthy()
 
       const result = await sealBoxSecrets(resolved, seeded)
       const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
-      expect(decoded.api_proxy[0].proxy_secret).toBe(seeded.fakes.get('deepinfra'))
+      expect(decoded.api_proxy[0].fake).toBe(seeded.fakes.get('deepinfra'))
       expect(decoded.api_proxy[0].key).toBe('real-deepinfra-key')
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -485,7 +485,7 @@ describe('seedAgentConfig (fresh install)', () => {
       const deepinfraSealed = decoded.api_proxy.find((s) => s.name === 'deepinfra')
       expect(deepinfraSealed.hostname).toBe('api.deepinfra.com')
       expect(deepinfraSealed.key).toBe('real-deepinfra-key')
-      expect(deepinfraSealed.proxy_secret).toBe(fakes.get('deepinfra'))
+      expect(deepinfraSealed.fake).toBe(fakes.get('deepinfra'))
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

@@ -26,7 +26,7 @@ if (caDir) {
   }
 }
 
-/* Transparent 80/443 interception with proxy_secret -> real-key swap for allowlisted hosts
+/* Transparent 80/443 interception with fake -> real-key swap for allowlisted hosts
    (see docs/guard-services/README.md). The table is resolved from the box's config.yaml
    `api_proxy:` by the runner and shipped inside the sealed payload. */
 startInterceptor({services: apiProxy, ca, egressMode})

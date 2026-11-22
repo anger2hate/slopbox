@@ -2,7 +2,7 @@
  * Transparent TLS interceptor — see docs/guard-services/README.md.
  *
  * Terminates the agent's TLS as a server and re-dials the real origin as a client.
- * Allowlisted hosts get proxy_secret -> real-key swapped (keyed on SNI/host); everything
+ * Allowlisted hosts get fake -> real-key swapped (keyed on SNI/host); everything
  * else is piped raw. bin/entrypoint.sh REDIRECTs 80/443 here; destination recovers via SNI
  * (and SO_ORIGINAL_DST where available). Per-SNI leaf certs are minted by ca-signer.js
  * from the box CA; the client half trusts the system CA bundle.
@@ -31,8 +31,8 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
 
 /* Built once at startup from the allowlisted services (resolved from config.yaml by the
    runner and shipped in the sealed payload); maps a service's upstream hostname to
-   {name, key, proxySecret} so an intercepted flow can swap the fake key for the real one. */
-let hostLookup = new Map() // hostname (lowercased) -> {name, key, proxySecret}
+   {name, key, fake} so an intercepted flow can swap the fake for the real key. */
+let hostLookup = new Map() // hostname (lowercased) -> {name, key, fake}
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
 
@@ -43,7 +43,7 @@ function buildHostLookup(services) {
     map.set(service.hostname.toLowerCase(), {
       name: service.name,
       key: service.key,
-      proxySecret: typeof service.proxy_secret === 'string' ? service.proxy_secret : null
+      fake: typeof service.fake === 'string' ? service.fake : null
     })
   }
   return map
@@ -67,12 +67,12 @@ function findHeadEnd(buf) {
   return idx === -1 ? -1 : idx + 4
 }
 
-// Swap proxy_secret for the real key in the Authorization header; return {value, replaced}.
+// Swap fake for the real key in the Authorization header; return {value, replaced}.
 function swapSecret(value, service) {
-  if (typeof value !== 'string' || !service.proxySecret || service.proxySecret === service.key) {
+  if (typeof value !== 'string' || !service.fake || service.fake === service.key) {
     return {value, replaced: false}
   }
-  const text = value.split(service.proxySecret).join(service.key)
+  const text = value.split(service.fake).join(service.key)
   return {value: text, replaced: text !== value}
 }
 
@@ -106,7 +106,7 @@ function buildAllowlistProxy() {
           event: 'tls-rewrite',
           host: service.name,
           replaced,
-          error: replaced ? undefined : 'proxy_secret not found in Authorization header; forwarded as-is'
+          error: replaced ? undefined : 'fake not found in Authorization header; forwarded as-is'
         })
       },
       proxyRes: (proxyRes, req) => {

@@ -8,8 +8,8 @@ import {warn} from '#runner/util/logger.js'
  * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)
  * by matching key. Each entry names its real upstream endpoint (hostname keys SNI
  * interception), its auth method, where its real credential lives (the `secrets:` `host`
- * half), where the generated fake is written (the `agent` half), and the `proxy_secret`
- * the agent holds in place of the real key.
+ * half), where the generated fake is written (the `agent` half), and the literal `fake` the
+ * agent holds in place of the real key.
  */
 
 // Merges a secrets half: top-level type/path/name defaults under per-side overrides (side wins).
@@ -35,11 +35,11 @@ async function resolveService(name, raw, secret, boxPath) {
   const auth = typeof raw?.auth === 'string' ? raw.auth : 'header'
 
   // A human-supplied literal fake (the "manual entry" case) wins over generation.
-  const manualProxySecret = typeof secret?.agent?.proxy_secret === 'string' ? secret.agent.proxy_secret : null
+  const manualFake = typeof secret?.agent?.fake === 'string' ? secret.agent.fake : null
 
   // Short custom fakes risk swap-collision (schema floors 16; warn <32): tokens cannot collide.
-  if (manualProxySecret !== null && manualProxySecret.length < 32) {
-    warn(`slopbox: api_proxy.${name} proxy_secret is ${manualProxySecret.length} chars — ` +
+  if (manualFake !== null && manualFake.length < 32) {
+    warn(`slopbox: api_proxy.${name} fake is ${manualFake.length} chars — ` +
       'use >=32 chars (or omit it for a random 32-byte token) so the guard\'s ' +
       'substring swap cannot collide with real keys or header content')
   }
@@ -65,7 +65,7 @@ async function resolveService(name, raw, secret, boxPath) {
     hostname,
     auth,
     api_key_env: apiKeyEnv,
-    proxy_secret: manualProxySecret,
+    fake: manualFake,
     key,
     host: hostHalf,
     agent: agentHalf,

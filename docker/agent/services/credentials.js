@@ -8,7 +8,7 @@
  * resolves container paths, so we resolve each `agent.path` (expand `~`) and write the fake into
  * the slot `agent.name` (e.g. `refs.DEEPINFRA_API_KEY`) — overwriting whatever was there: fakes
  * are freshly generated on every `up` and always written. The real key never reaches us; the
- * guard swaps proxy_secret -> real key on the way out.
+ * guard swaps fake -> real key on the way out.
  */
 
 import {mkdirSync, writeFileSync} from 'node:fs'

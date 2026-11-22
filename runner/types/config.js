@@ -101,8 +101,8 @@ set('config-file', {
               'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
               'path': {'type': 'string'},
               'name': {'type': 'string'},
-              'proxy_secret': {
-                'description': 'A human-supplied literal fake/proxy_secret for APIs that need a specific, non-random value.',
+              'fake': {
+                'description': 'A human-supplied literal fake for APIs that need a specific, non-random value.',
                 'type': 'string',
                 'minLength': 16
               }

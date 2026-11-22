@@ -83,16 +83,16 @@ export async function sealBoxSecrets(box, seeded) {
   const fakes = seeded?.fakes
   const services = seeded?.services ?? box.api_proxy ?? []
 
-  // Bind each proxy_secret to its fake; unresolvable keys ship null (warn-not-fail, no swap).
+  // Bind each fake; unresolvable keys ship null (warn-not-fail, no swap).
   const apiProxy = services.map((s) => {
-    const fake = fakes?.get(s.name)
-    const proxySecret = typeof fake === 'string' ? fake : (typeof s.proxy_secret === 'string' ? s.proxy_secret : null)
+    const generated = fakes?.get(s.name)
+    const fake = typeof generated === 'string' ? generated : (typeof s.fake === 'string' ? s.fake : null)
     let key = s.key
     if (typeof key !== 'string' && typeof s.host?.name === 'string') {
       const resolved = getPath(masterCreds, s.host.name)
       if (typeof resolved === 'string' && resolved.length > 0) key = resolved
     }
-    return {name: s.name, endpoint: s.endpoint, hostname: s.hostname, auth: s.auth, api_key_env: s.api_key_env, proxy_secret: proxySecret, key: typeof key === 'string' ? key : null}
+    return {name: s.name, endpoint: s.endpoint, hostname: s.hostname, auth: s.auth, api_key_env: s.api_key_env, fake, key: typeof key === 'string' ? key : null}
   })
 
   const {blob, key: aesKey} = sealSecrets(JSON.stringify({credentials: masterCreds, api_proxy: apiProxy}))

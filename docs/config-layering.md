@@ -93,7 +93,7 @@ Three problems converge here:
 7. **Config holds no real secrets — committed file included.** The root file is
    synced/cloned into the agent's workdir like any user content (only `.slopbox/` is
    gated out — [gate.js:37](../runner/lib/gate.js#L37)). That is safe by design —
-   `proxy_secret` fakes are *meant* for the agent; `credentials:` reference host paths
+   `fake` values are *meant* for the agent; `credentials:` reference host paths
    and names, never inline keys — and it is a feature: the agent gets a
    Dockerfile-style view of its own box. The docs keep the discipline explicit.
 

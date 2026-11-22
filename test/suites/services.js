@@ -62,7 +62,7 @@ describe('resolveApiProxy', () => {
         hostname: 'api.deepinfra.com',
         auth: 'header',
         api_key_env: 'DEEPINFRA_API_KEY',
-        proxy_secret: null,
+        fake: null,
         key: 'real-deepinfra-key',
         secret_transform: 'default',
         host: {type: 'yaml', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
@@ -135,21 +135,21 @@ describe('resolveApiProxy', () => {
     }
   })
 
-  it('resolves a manual literal fake from agent.proxy_secret (non-random value case)', async () => {
+  it('resolves a manual literal fake from agent.fake (non-random value case)', async () => {
     const box = await tempDir()
     try {
       await writeConfig(box, {
         secrets: {
           deepinfra: {
             host: {path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
-            agent: {name: 'refs.DEEPINFRA_API_KEY', proxy_secret: 'literal-fake'}
+            agent: {name: 'refs.DEEPINFRA_API_KEY', fake: 'literal-fake-16-chars'}
           }
         },
         api_proxy: {deepinfra: {endpoint: 'https://api.deepinfra.com'}}
       })
       await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
       const [service] = await resolveApiProxy(box)
-      expect(service.proxy_secret).toBe('literal-fake')
+      expect(service.fake).toBe('literal-fake-16-chars')
       expect(service.key).toBe('real-deepinfra-key')
     } finally {
       await rm(box, {recursive: true, force: true})

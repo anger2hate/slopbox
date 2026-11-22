@@ -36,7 +36,7 @@ dockerd --storage-driver=vfs &
 # script); it reads the read-only-mounted manifest (/root/.slopbox/agent.config.yaml), which
 # carries each service's generated fake inline, resolves each `agent.path` in-container, and
 # overwrites the fake into its `agent.name` slot (fresh fake every `up`). The real key never
-# reaches us; the guard swaps proxy_secret -> real key on the way out.
+# reaches us; the guard swaps fake -> real key on the way out.
 if [ -f /root/.slopbox/agent.config.yaml ]; then
   SLOPBOX_AGENT_CONFIG=/root/.slopbox/agent.config.yaml \
     node /usr/local/agent/services/credentials.js

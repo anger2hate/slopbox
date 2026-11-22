@@ -8,7 +8,7 @@ real credentials so the agent never sees them.
 The guard provides three services:
 
 1. **Transparent TLS interceptor** — terminates the agent's HTTPS and swaps the
-   fake `proxy_secret` for the real upstream API key on allowlisted model
+   fake `fake` for the real upstream API key on allowlisted model
    providers. See [Transparent TLS interceptor](#transparent-tls-interceptor).
 2. **Egress routing** — acts as the agent's NAT gateway, so every outgoing
    connection is a chokepoint the guard can log and block. See
@@ -42,14 +42,14 @@ socket sharing, all of which are forbidden:
 The agent dials real provider URLs (`https://api.example.com/...`) with **no
 `baseUrl` rewrite**. The guard sits in the connection path: it terminates the
 agent's TLS as a server, re-dials the origin as a client, and — for allowlisted
-hosts — blind-replaces the `proxy_secret` the agent sent with the real upstream
+hosts — blind-replaces the `fake` the agent sent with the real upstream
 key, keyed on the SNI/hostname. All other hosts are piped through raw.
 
 Source of truth: [`docker/guard/tls-interceptor.js`](../../docker/guard/tls-interceptor.js),
 started by [`server.js`](../../docker/guard/server.js). The allowlisted path
 feeds the decrypted socket into a Node `http.Server` forwarded by
 `http-proxy-middleware`; Node's HTTP client re-frames the request correctly and
-`on.proxyReq` performs the `proxy_secret` → real-key swap.
+`on.proxyReq` performs the `fake` → real-key swap.
 
 ### Diversion
 
@@ -96,7 +96,7 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    `.slopbox/config.yaml` — [`guard.js`](../../runner/resolvers/guard.js)) and
    resolves each entry's real upstream key from its `credentials` (path + dotted
    name, `~` expanded). The agent side keeps the fed-in profile + credentials
-   verbatim; the `proxy_secret` value in the config is the literal the agent sends
+   verbatim; the `fake` value in the config is the literal the agent sends
    in place of the real key.
 2. The runner **AES-256-GCM-encrypts** `{credentials, api_proxy}` with a fresh
    key + IV ([`sealSecrets`](../../runner/lib/build.js)) into a single
@@ -120,7 +120,7 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    the runner-side step is immune to container mount-point semantics and also warns
    loudly when it finds a leftover key — a key still on disk at that point means the
    guard is running **without credentials**.
-6. The interceptor builds a hostname → `{key, proxy_secret}` lookup from the
+6. The interceptor builds a hostname → `{key, fake}` lookup from the
    resolved allowlist and performs the swap described above.
 
 The real keys never reach the agent or any shared filesystem.
@@ -140,10 +140,10 @@ api_proxy:
       type: yaml          # yaml | yml | json | env
       path: ~/.dsh/.credentials
       name: refs.DEEPINFRA_API_KEY
-    proxy_secret: this-is-fake
+    fake: this-is-fake
 ```
 
-The default `auth` mode substitutes by blindly replacing every `proxy_secret`
+The default `auth` mode substitutes by blindly replacing every `fake`
 literal in the request head with the real key, for an allowlisted host.
 
 ## Current limits
