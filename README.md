@@ -206,7 +206,9 @@ The path is normalized before it is used as the key, so `--path /data` and
       ca/                 # box-local CA (not secret)
       logs/               # guard logs
       .dsh/               # agent's dsh home
-      secrets.key         # one-time AES key (owner-only, deleted on first use)
+      secrets/            # one-time AES key dir (0700), mounted rw so the guard's
+                          #   delete-on-use actually deletes
+        secrets.key       # one-time AES key (owner-only, deleted on first use)
 ```
 
 A symlink at `<box>/.slopbox` points at `<store>/projects/<projectName>/`, so

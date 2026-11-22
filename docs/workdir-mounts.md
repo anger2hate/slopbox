@@ -147,7 +147,7 @@ section) and then gets a read-only fresh sync under `workdir/`.
       mounts/               # only when extra mounts are declared
         <name>/             # per mount, <name> = basename(agent path)
       config.yaml
-      ca/  logs/  .dsh/  secrets.key      # unchanged
+      ca/  logs/  .dsh/  secrets/         # secrets dir: secrets/secrets.key (0700 dir; 0600 key), mounted rw
       compose.volumes.yaml                # unchanged (accumulates all binds)
 ```
 

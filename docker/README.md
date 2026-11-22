@@ -90,16 +90,19 @@ so it is not NATed or logged as egress.
   `credentials` carries the master refs for the runner's bookkeeping. The box's
   internal CA is **not** in this payload — the guard reads key/cert from a plaintext
   read-only mount (`CA_DIR`, `/usr/local/guard/ca`) to mint per-SNI leaf certs.
-- `SECRETS_KEY_FILE`: the mounted path of the AES key, deleted by the guard on first
-  use so the key leaves disk after startup (see
-  [`../docs/guard-services/README.md`](../docs/guard-services/README.md)).
+- `SECRETS_KEY_FILE`: the mounted path of the AES key
+  (`/usr/local/guard/secrets/secrets.key`), deleted fail-closed by the guard on first use
+  so the key leaves disk after startup — if the delete fails the guard refuses to run with
+  credentials (see [`../docs/guard-services/README.md`](../docs/guard-services/README.md)).
 - `GUARD_LOG_DIR`: where audit logs (`dns.log`, and later `conn.log`) are written;
   mounted below so they persist on the host at `<box>/.slopbox/logs`.
 
 ### volumes
 
-- The AES key file, mounted read-write so the guard can delete it on first use
-  (`secrets.key` at `<box>/.slopbox`, owner-only on the host).
+- The AES key *directory* (`<box>/.slopbox/secrets`, 0700; key file `secrets.key`
+  owner-only), mounted read-write — the guard deletes `secrets.key` on first use, and
+  because the directory is mounted rather than the file, that `unlink` succeeds and
+  actually removes the key from the host (a file bind mount would fail with `EBUSY`).
 - The box's internal CA directory (`.slopbox/ca`), mounted read-only at
   `/usr/local/guard/ca` — plaintext, non-secret; the guard reads `ca.key`/`ca.crt`
   to mint per-SNI leaf certs.

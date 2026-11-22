@@ -65,7 +65,7 @@ services:
     environment:
       # the AES-256-GCM ciphertext of the master credentials (+ resolved services allowlist), plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
       SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
-      SECRETS_KEY_FILE: /usr/local/guard/secrets/key
+      SECRETS_KEY_FILE: /usr/local/guard/secrets/secrets.key
       # The box's internal CA is NOT secret: mounted read-only below (plaintext on the host); the guard reads key+cert here to mint per-SNI leaf certs.
       CA_DIR: /usr/local/guard/ca
       GUARD_LOG_DIR: /usr/local/guard/logs
@@ -75,7 +75,8 @@ services:
       SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
 
     volumes:
-      - ${SLOPBOX_STATE_DIR}/secrets.key:/usr/local/guard/secrets/key
+      # The AES key DIR (0700) is mounted rw as a directory so delete-on-use unlinks a plain directory entry and removes the key from the host; NO `:ro` (EROFS would silently re-break it). See docs/guard-services/secret-key-mount.md.
+      - ${SLOPBOX_STATE_DIR}/secrets:/usr/local/guard/secrets
       - ${SLOPBOX_STATE_DIR}/ca:/usr/local/guard/ca:ro
       - ${SLOPBOX_STATE_DIR}/logs:/usr/local/guard/logs
 

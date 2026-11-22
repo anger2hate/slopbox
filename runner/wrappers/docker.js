@@ -55,7 +55,7 @@ function compose(project, args, {capture = false, env = process.env, files} = {}
   return run(composeArgs(project, args, files), {capture, env})
 }
 
-// Builds + starts the stack; --force-recreate re-mounts the fresh secrets.key and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
+// Builds + starts the stack; --force-recreate re-mounts the fresh secrets/ dir and SECRETS_ENCRYPTED every up (a kept container would keep its stale bind mount/env after the guard's delete-on-use unlinked the key).
 export function up({files, project, env} = {}) {
   return compose(project, ['up', '-d', '--build', '--force-recreate'], {env, files})
 }

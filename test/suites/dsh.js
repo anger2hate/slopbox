@@ -3,13 +3,13 @@ import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {createDecipheriv} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterAll, afterEach, beforeEach, beforeAll, describe, expect, it, vi} from 'vitest'
 
 import {parse, stringify} from 'yaml'
 
 import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
 import {seedAgentConfig} from '#runner/agent/credentials.js'
-import {sealBoxSecrets} from '#runner/lib/secrets.js'
+import {sealBoxSecrets, sealSecrets} from '#runner/lib/secrets.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {clone, MASTER_CORDIS_PATCH} from '#test/fixtures.js'
 import {configPath, stateDir} from '#runner/resolvers/host.js'
@@ -21,6 +21,21 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
     ...actual,
     isRunning: vi.fn(async () => false),
     hostPort: vi.fn(async () => null)
+  }
+})
+
+// Sentinel segment that forces the guard's delete-on-use `unlinkSync` to fail under the fail-closed test (root bypasses directory-write permission checks, so a chmod'd dir cannot be relied on); all other node:fs calls still delegate to the real module.
+const FAIL_UNLINK_MARKER = '__block-unlink__'
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    unlinkSync: (path) => {
+      if (typeof path === 'string' && path.includes(FAIL_UNLINK_MARKER)) {
+        throw Object.assign(new Error(`permission denied: ${path}`), {code: 'EPERM'})
+      }
+      return actual.unlinkSync(path)
+    }
   }
 })
 
@@ -146,7 +161,8 @@ describe('seedDshHome', () => {
       expect(agentPatch).toEqual(MASTER_CORDIS_PATCH)
 
       // Seeding is agent-only: it must NOT seal credentials or write any secret material.
-      expect(existsSync(join(box, '.slopbox', 'secrets.key'))).toBe(false)
+      expect(existsSync(join(box, '.slopbox', 'secrets', 'secrets.key'))).toBe(false)
+      expect(existsSync(join(box, '.slopbox', 'secrets'))).toBe(false)
       expect(existsSync(join(box, '.slopbox', 'ca'))).toBe(false)
     } finally {
       await rm(box, {recursive: true, force: true})
@@ -222,9 +238,11 @@ describe('sealBoxSecrets', () => {
       expect(decoded.credentials.refs.DEEPINFRA_API_KEY).toBe('real-deepinfra-key')
       expect(decoded.credentials.refs.MODAL_API_KEY).toBe('real-modal-key')
 
-      // The AES key is written to the box (owner-only) for the guard to mount and delete-on-use.
-      expect(await readFile(join(stateDir(box), 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
-      expect(statSync(join(stateDir(box), 'secrets.key')).mode & 0o777).toBe(0o600)
+      // The AES key is written to the box's dedicated secrets/ subdir (0700 dir, 0600 key) whose directory the guard mounts and deletes-on-use.
+      const secretsDir = join(stateDir(box), 'secrets')
+      expect(statSync(secretsDir).mode & 0o777).toBe(0o700)
+      expect(await readFile(join(secretsDir, 'secrets.key'), 'utf8')).toBe(`${secretsKey}\n`)
+      expect(statSync(join(secretsDir, 'secrets.key')).mode & 0o777).toBe(0o600)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
@@ -496,6 +514,76 @@ describe('seedAgentConfig (fresh install)', () => {
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})
+    }
+  })
+})
+
+describe('guard decryptSecrets (fail-closed delete-on-use)', () => {
+  // The guard's logger captures GUARD_LOG_DIR at module load, so set it to a temp dir BEFORE importing the module (a dedicated emit sink keeps the test from writing into the real /usr/local/guard/logs).
+  let guardLogDir
+  let decryptSecrets
+
+  beforeAll(async () => {
+    guardLogDir = await mkdtemp(join(tmpdir(), 'slopbox-guard-log-'))
+    process.env.GUARD_LOG_DIR = guardLogDir
+    ;({decryptSecrets} = await import('#guard/util/secrets.js'))
+  })
+
+  afterAll(async () => {
+    delete process.env.GUARD_LOG_DIR
+    await rm(guardLogDir, {recursive: true, force: true})
+  })
+
+  afterEach(() => {
+    delete process.env.SECRETS_KEY_FILE
+    delete process.env.SECRETS_ENCRYPTED
+  })
+
+  // A minimal mountable secrets layout: the key at `${dir}/secrets.key`. `blockUnlink` carries the FAIL_UNLINK_MARKER in the temp-dir name so the harness's mocked unlinkSync throws for it while every other node:fs call hits the real module.
+  async function writeKeyFile(keyHex, {blockUnlink = false} = {}) {
+    const suffix = blockUnlink ? `-${FAIL_UNLINK_MARKER}` : ''
+    const keyDir = await mkdtemp(join(tmpdir(), `slopbox-secrets${suffix}-`))
+    const keyFile = join(keyDir, 'secrets.key')
+    await writeFile(keyFile, `${keyHex}\n`, {mode: 0o600})
+    return {keyDir, keyFile}
+  }
+
+  it('decrypts and DELETES the key file after first use', async () => {
+    const {blob, key: keyHex} = sealSecrets('{"pi":3.14}')
+    const {keyDir, keyFile} = await writeKeyFile(keyHex)
+
+    try {
+      process.env.SECRETS_KEY_FILE = keyFile
+      process.env.SECRETS_ENCRYPTED = blob
+
+      const secrets = decryptSecrets()
+      expect(JSON.parse(unseal(blob, keyHex))).toEqual({pi: 3.14})
+      expect(secrets.api_proxy).toEqual([])
+
+      // Delete-on-use actually removed the key from disk.
+      expect(existsSync(keyFile)).toBe(false)
+    } finally {
+      await rm(keyDir, {recursive: true, force: true})
+    }
+  })
+
+  it('fails closed (no credentials) when the key cannot be deleted', async () => {
+    const {blob, key: keyHex} = sealSecrets('{"should":"not-run-with-plaintext"}')
+    // The key file is readable, but the harness's mocked unlinkSync throws EPERM for it — the raw key is still on disk, so the guard must NOT carry on with credentials.
+    const {keyDir, keyFile} = await writeKeyFile(keyHex, {blockUnlink: true})
+
+    try {
+      process.env.SECRETS_KEY_FILE = keyFile
+      process.env.SECRETS_ENCRYPTED = blob
+
+      const secrets = decryptSecrets()
+      // Neutral no-credentials shape — the guard starts but fails upstream.
+      expect(secrets).toEqual({credentials: {refs: {}}, api_proxy: []})
+      // The key file is untouched after the failed delete.
+      expect(existsSync(keyFile)).toBe(true)
+      expect(await readFile(keyFile, 'utf8')).toBe(`${keyHex}\n`)
+    } finally {
+      await rm(keyDir, {recursive: true, force: true})
     }
   })
 })

@@ -102,10 +102,17 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The
    box CA is **not** encrypted — it reaches the guard as plaintext via a read-only
    mount (see [CA trust](#ca-trust)).
-3. The raw AES key is written owner-only to `<box>/.slopbox/secrets.key` and
-   bind-mounted into the guard at `/usr/local/guard/secrets/key`.
-4. On startup the guard decrypts `SECRETS_ENCRYPTED` and **deletes the key file** —
-   plaintext credentials live only in its memory until it stops.
+3. The raw AES key is written owner-only to `<box>/.slopbox/secrets/secrets.key`
+   (the `secrets/` dir is 0700; the key file is 0600) and that **directory** is bound
+   read-write into the guard at `/usr/local/guard/secrets`. The directory (not the file)
+   is mounted so the guard's delete-on-use is an ordinary `unlink` on a directory entry
+   that actually removes the key from the host — a file bind mount would make `unlink`
+   fail with `EBUSY` and leave the key behind (see
+   [secret-key-mount.md](secret-key-mount.md)).
+4. On startup the guard decrypts `SECRETS_ENCRYPTED` and **deletes the key file,
+   fail-closed** — if the unlink cannot delete the key, the guard refuses to run with
+   credentials rather than keep a raw key on disk. Plaintext credentials live only in its
+   memory until it stops.
 5. The interceptor builds a hostname → `{key, proxySecret}` lookup from the
    resolved allowlist and performs the swap described above.
 
