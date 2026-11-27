@@ -43,7 +43,7 @@ export function agentIp(box) {
 }
 
 /*
- * Resolves the box's `config.yaml` `network.egress:` switch into a normalized
+ * Resolves the box's `local.yaml` `network.egress:` switch into a normalized
  * 'on' | 'off' value. This is a *network* policy (not a guard credential table),
  * so it rides a plain env var to the guard rather than the sealed secret payload.
  * See docs/network-egress.md.

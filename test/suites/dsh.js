@@ -281,7 +281,7 @@ describe('sealBoxSecrets', () => {
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      // config.yaml: secrets: lift-out + api_proxy with only endpoint (keys pair by name).
+      // local.yaml: secrets: lift-out + api_proxy with only endpoint (keys pair by name).
       await mkdir(join(configPath(box), '..'), {recursive: true})
       await writeFile(configPath(box), stringify({
         secrets: {
@@ -363,7 +363,7 @@ describe('sealBoxSecrets', () => {
         agent: {path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
       })
       expect(manifest.secrets.deepinfra.fake).toBeTruthy()
-      const manifestOnDisk = parse(await readFile(join(storeDir(box), 'agent.config.yaml'), 'utf8'))
+      const manifestOnDisk = JSON.parse(await readFile(join(storeDir(box), 'agent', 'manifest.json'), 'utf8'))
       expect(manifestOnDisk).toEqual(manifest)
 
       // Re-seeding rotates the fake: every `up` generates a fresh token (no persistence).
@@ -419,14 +419,14 @@ describe('seedAgentConfig (fresh install)', () => {
     await rm(store, {recursive: true, force: true})
   })
 
-  it('generates agent.config.yaml (with fakes inline) from cordis.patch.yml even with no config.yaml', async () => {
+  it('generates agent/manifest.json (with fakes inline) from cordis.patch.yml even with no local.yaml', async () => {
     const box = await tempDir()
     const master = await tempDir()
 
     try {
       vi.stubEnv('DSH_HOME_MASTER', master)
 
-      // No config.yaml at all (the canonical fresh install). Only a master profile exists.
+      // No local config at all (the canonical fresh install). Only a master profile exists.
       await writeMaster(master, {
         credentials: 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n  MODAL_API_KEY: real-modal-key\n'
       })
@@ -438,7 +438,7 @@ describe('seedAgentConfig (fresh install)', () => {
       const {manifest, fakes, services} = seeded
 
       // The manifest is produced from the patch's provider blocks (deepinfra + modal).
-      expect(existsSync(join(storeDir(box), 'agent.config.yaml'))).toBe(true)
+      expect(existsSync(join(storeDir(box), 'agent', 'manifest.json'))).toBe(true)
       expect(manifest.secrets).toHaveProperty('deepinfra')
       expect(manifest.secrets).toHaveProperty('modal')
 
@@ -472,7 +472,7 @@ describe('seedAgentConfig (fresh install)', () => {
       // Fakes ride inline in the manifest, keyed by service name (plain non-secret 0644 file).
       expect(manifest.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
       expect(manifest.secrets.modal.fake).toBe(fakes.get('modal'))
-      const manifestOnDisk = parse(await readFile(join(storeDir(box), 'agent.config.yaml'), 'utf8'))
+      const manifestOnDisk = JSON.parse(await readFile(join(storeDir(box), 'agent', 'manifest.json'), 'utf8'))
       expect(manifestOnDisk.secrets.deepinfra.fake).toBe(fakes.get('deepinfra'))
       expect(manifestOnDisk.secrets.modal.fake).toBe(fakes.get('modal'))
 
@@ -504,7 +504,7 @@ describe('seedAgentConfig (fresh install)', () => {
 
       expect(manifest).toEqual({secrets: {}})
       expect(fakes.size).toBe(0)
-      expect(existsSync(join(storeDir(box), 'agent.config.yaml'))).toBe(true)
+      expect(existsSync(join(storeDir(box), 'agent', 'manifest.json'))).toBe(true)
     } finally {
       await rm(box, {recursive: true, force: true})
       await rm(master, {recursive: true, force: true})

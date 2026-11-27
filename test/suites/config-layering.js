@@ -126,12 +126,12 @@ describe('resolveBox layering', () => {
     }
   })
 
-  it('attributes an invalid hidden file as "invalid .slopbox/config.yaml"', async () => {
+  it('attributes an invalid hidden file as "invalid .slopbox/config/local.yaml"', async () => {
     const dir = await tempDir()
     await writeHidden(dir, 'workdir:\n  mode: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -171,7 +171,7 @@ describe('config conflict warnings', () => {
     try {
       await resolveBox({path: dir})
       const output = warnings.join('\n')
-      expect(output).toContain('.slopbox/config.yaml overrides slopbox.yaml on 1 key(s)')
+      expect(output).toContain('.slopbox/config/local.yaml overrides slopbox.yaml on 1 key(s)')
       expect(output).toContain('workdir.mode: dir')
       expect(output).not.toContain('read_only')
       expect(output).not.toContain('undefined')

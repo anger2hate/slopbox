@@ -146,9 +146,11 @@ section) and then gets a read-only fresh sync under `workdir/`.
       workdir/              # primary mount: git clone (repo) or synced copy (dir)
       mounts/               # only when extra mounts are declared
         <name>/             # per mount, <name> = basename(agent path)
-      config.yaml
+      config/local.yaml
       ca/  logs/  .dsh/  secrets/         # secrets dir: secrets/secrets.key (0700 dir; 0600 key), mounted rw; reaped by the runner after up
-      compose.volumes.yaml                # unchanged (accumulates all binds)
+      docker/compose.volumes.yaml          # generated override (accumulates all binds)
+      agent/manifest.json                  # generated agent runtime contract
+      debug/resolved-box.json              # generated, redacted diagnostic snapshot
 ```
 
 The `<box>/.slopbox` symlink view is unchanged.

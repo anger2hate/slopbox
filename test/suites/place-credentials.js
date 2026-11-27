@@ -65,11 +65,12 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
           slack: {agent: {type: 'yaml', path: join(dir, '.env.yaml'), name: 'SLACK_API_KEY'}, fake: 'fake-slack'}
         }
       }
-      const manifestPath = join(dir, 'agent.config.yaml')
+      const manifestPath = join(dir, 'agent', 'manifest.json')
+      await mkdir(join(dir, 'agent'), {recursive: true})
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
+        env: {SLOPBOX_AGENT_MANIFEST: manifestPath}
       })
 
       // Each fake landed in its agent.name slot, looked up by service name (not the agent.name tail).
@@ -89,14 +90,15 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
       const manifest = {
         secrets: {deepinfra: {agent: {type: 'json', path: jsonPath, name: 'refs.DEEPINFRA_API_KEY'}, fake: 'fake-deepinfra-json'}}
       }
-      const manifestPath = join(dir, 'agent.config.yaml')
+      const manifestPath = join(dir, 'agent', 'manifest.json')
+      await mkdir(join(dir, 'agent'), {recursive: true})
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       // Pre-seed an unrelated JSON field that must survive.
       await mkdir(join(dir, '.dsh'), {recursive: true})
       await writeFile(jsonPath, JSON.stringify({version: 1, refs: {UNRELATED: 'keep'}}) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
+        env: {SLOPBOX_AGENT_MANIFEST: manifestPath}
       })
 
       const json = JSON.parse(await readFile(jsonPath, 'utf8'))
@@ -117,12 +119,13 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
           slack: {agent: {type: 'env', path: envPath, name: 'SLACK_API_KEY'}, fake: 'fake-slack-env'}
         }
       }
-      const manifestPath = join(dir, 'agent.config.yaml')
+      const manifestPath = join(dir, 'agent', 'manifest.json')
+      await mkdir(join(dir, 'agent'), {recursive: true})
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
       await writeFile(envPath, '# keep me\nDEEPINFRA_API_KEY=old-value\nUNRELATED=keep-unrelated\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
+        env: {SLOPBOX_AGENT_MANIFEST: manifestPath}
       })
 
       // Wholesale rewrite (like yaml/json): parsed keys survive, comments do not.
@@ -149,11 +152,12 @@ describe('placement lookups the fake by service name (secrets.<name>)', () => {
           }
         }
       }
-      const manifestPath = join(dir, 'agent.config.yaml')
+      const manifestPath = join(dir, 'agent', 'manifest.json')
+      await mkdir(join(dir, 'agent'), {recursive: true})
       await writeFile(manifestPath, JSON.stringify(manifest) + '\n')
 
       await execFileP(process.execPath, [placeScript], {
-        env: {SLOPBOX_AGENT_CONFIG: manifestPath}
+        env: {SLOPBOX_AGENT_MANIFEST: manifestPath}
       })
 
       const text = await readFile(envPath, 'utf8')

@@ -1,6 +1,6 @@
 import {out} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
-import {ROOT_CONFIG_FILE, CONFIG_FILE} from '#runner/resolvers/host.js'
+import {ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
 
 export async function status({path = '.'} = {}) {
   const box = await resolveBox({path})
@@ -18,7 +18,7 @@ function originLabel(origin) {
   switch (origin) {
     case '--mode': return '--mode flag'
     case ROOT_CONFIG_FILE: return ROOT_CONFIG_FILE
-    case CONFIG_FILE: return '.slopbox/config.yaml'
+    case CONFIG_FILE: return `${CONFIG_DIR}/${LOCAL_CONFIG_DIR}/${CONFIG_FILE}`
     default: return 'auto-detected'
   }
 }

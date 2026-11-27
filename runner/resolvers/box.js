@@ -7,7 +7,7 @@
  *
  * Mutation is deliberately absent here and belongs downstream in the verbs: `up`
  * provisions the workdir (when `status.workdir_exists` is false) and writes a missing
- * config.yaml after it receives this object.
+ * local.yaml after it receives this object.
  */
 import {basename} from 'node:path'
 

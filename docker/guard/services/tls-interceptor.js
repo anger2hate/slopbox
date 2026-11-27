@@ -29,7 +29,7 @@ function log(fields) {
 const TLS_SERVER_PORT = Number(process.env.TLS_SERVER_PORT || 8443) // 443 REDIRECT
 const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  REDIRECT
 
-/* Built once at startup from the allowlisted services (resolved from config.yaml by the
+/* Built once at startup from the allowlisted services (resolved from local.yaml by the
    runner and shipped in the sealed payload); maps a service's upstream hostname to
    {name, key, fake} so an intercepted flow can swap the fake for the real key. */
 let hostLookup = new Map() // hostname (lowercased) -> {name, key, fake}

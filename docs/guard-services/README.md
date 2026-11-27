@@ -92,7 +92,7 @@ the trust boundary) rather than in the encrypted channel.
 
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
-1. The runner reads the box's merged `api_proxy:` table (from `.slopbox/config.yaml` over
+1. The runner reads the box's merged `api_proxy:` table (from `.slopbox/config/local.yaml` over
    `slopbox.yaml` — [`guard.js`](../../runner/resolvers/guard.js)) and
    resolves each entry's real upstream key from its `credentials` (path + dotted
    name, `~` expanded). The agent side keeps the fed-in profile + credentials

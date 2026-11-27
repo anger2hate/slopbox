@@ -19,7 +19,7 @@ const dirBox = {
     store_path: '/store/projects/data-abc12345',
     mount: '/store/projects/data-abc12345/workdir',
     workdir_path: '/store/projects/data-abc12345/workdir',
-    compose_volumes_path: '/store/projects/data-abc12345/compose.volumes.yaml',
+    compose_volumes_path: '/store/projects/data-abc12345/docker/compose.volumes.yaml',
     store_root_path: '/store'
   },
   agent: {workdir: '/data'},
@@ -33,7 +33,7 @@ describe('agentVolumes', () => {
       '/store/projects/data-abc12345/.dsh:/root/.dsh',
       '/store/projects/data-abc12345/ca/ca.crt:/root/.slopbox/ca/ca.crt:ro',
       '/store/projects/data-abc12345/workdir:/data:ro',
-      '/store/projects/data-abc12345/agent.config.yaml:/root/.slopbox/agent.config.yaml:ro'
+      '/store/projects/data-abc12345/agent/manifest.json:/root/.slopbox/agent/manifest.json:ro'
     ])
   })
 

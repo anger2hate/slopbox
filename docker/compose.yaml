@@ -31,7 +31,7 @@ services:
     dns:
       - ${SLOPBOX_GUARD_IP}
 
-    # The agent's bind mounts are assembled by the runner and written to the generated compose.volumes.yaml override (see runner/lib/compose.js): Compose can't expand a single env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live here. The override is merged in via `-f` at up/down/status/clear.
+    # The agent's bind mounts are assembled by the runner and written to the generated docker/compose.volumes.yaml override (see runner/lib/compose.js): Compose can't expand a single env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live here. The override is merged in via `-f` at up/down/status/clear.
 
     # privileged is safe because the real boundary is the VM file-share: only ~/.slopbox is shared into the docker VM, so any escape reaches disposable store, never ~/.ssh/~/.aws/projects.
     privileged: true

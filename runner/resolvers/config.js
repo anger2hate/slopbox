@@ -3,7 +3,7 @@ import {isDeepStrictEqual} from 'node:util'
 import types from '#runner/types/index.js'
 
 import {readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
-import {configPath, rootConfigPath, ROOT_CONFIG_FILE, CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
+import {configPath, rootConfigPath, ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
 import {resolveMode, modeOrigin} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
 import {warn} from '#runner/util/logger.js'
@@ -12,12 +12,12 @@ const {check} = types.use('config')
 
 // Human-facing file labels for error/warn attribution.
 const ROOT_LABEL = ROOT_CONFIG_FILE
-const STORE_LABEL = `${CONFIG_DIR}/${CONFIG_FILE}`
+const STORE_LABEL = `${CONFIG_DIR}/${LOCAL_CONFIG_DIR}/${CONFIG_FILE}`
 
 /*
  * Schema-validates the two config layers and their local-wins merge. Each present layer is
- * validated individually (file-attributed messages so a bad `.slopbox/config.yaml` is told
- * apart from a bad `slopbox.yaml`), then the merged result is re-checked. Fail closed on
+ * validated individually (file-attributed messages so a bad `.slopbox/config/local.yaml` is
+ * told apart from a bad `slopbox.yaml`), then the merged result is re-checked. Fail closed on
  * invalid content in any layer.
  */
 

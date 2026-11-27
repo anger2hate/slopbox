@@ -220,7 +220,7 @@ slopbox clear workdir # delete only the box's workdir (repo/dir input under ~/.s
 ```
 
 `clear docker` and `clear workdir` leave the rest of the box — including your
-config (`slopbox.yaml` and `.slopbox/config.yaml`) — untouched, so you can clean up
+config (`slopbox.yaml` and `.slopbox/config/local.yaml`) — untouched, so you can clean up
 one part without losing your configuration.
 
 ### One path → one agent
@@ -243,8 +243,15 @@ The path is normalized before it is used as the key, so `--path /data` and
   projects/
     <projectName>/        # deterministic identity derived from the box path
       workdir/            # repo mode: git clone; dir mode: read-only one-way synced copy
-      mounts/<name>/      # extra mounts (only when declared in config.yaml)
-      config.yaml          # box config
+      mounts/<name>/      # extra mounts (only when declared in config/local.yaml)
+      config/             # human-authored machine-local overlay
+        local.yaml
+      docker/             # generated Compose override
+        compose.volumes.yaml
+      agent/              # generated agent runtime contract
+        manifest.json
+      debug/              # generated, redacted diagnostic snapshot
+        resolved-box.json
       ca/                 # box-local CA (not secret)
       logs/               # guard logs
       .dsh/               # agent's dsh home
@@ -266,12 +273,16 @@ colima/Docker-Desktop setup, you can shrink the VM file-share to exactly
 
 The canonical, repo-committed config file is `<box>/slopbox.yaml`: the `slopbox`
 equivalent of a Dockerfile (committed, reviewable, CI-visible, travels with the
-project) — the CLI stays small, and the meaning lives in the file. A private layer
-at `<box>/.slopbox/config.yaml` still exists for things you don't want in the repo
+project) — the CLI stays small, and the meaning lives in the file. A local layer
+at `<box>/.slopbox/config/local.yaml` still exists for things you don't want in the repo
 (personal mounts, private endpoint tables, credential paths). Both are optional, and
-the effective config is `.slopbox/config.yaml` deep-merged over `slopbox.yaml`: tables
+the effective config is `.slopbox/config/local.yaml` deep-merged over `slopbox.yaml`: tables
 merge key-by-key, lists and scalars replace wholesale, and on any conflict the local
-(private) file wins. Both files are human-authored — the runner never writes config.
+(machine-local) file wins. Both files are human-authored — the runner never writes config.
+
+> **Migrating a local layer:** an existing machine-local overlay at
+> `.slopbox/config.yaml` should be moved to `.slopbox/config/local.yaml`. The runner does
+> not silently merge both — the new location is the single local-layer path.
 
 ```yaml
 # slopbox.yaml
@@ -318,7 +329,7 @@ api_proxy:
 > yourself.
 
 **Defaults are safe and zero-config.** If there is no `slopbox.yaml` (and no hidden
-`.slopbox/config.yaml`), the agent gets a read-only synced copy (dir mode) or a clone
+`.slopbox/config/local.yaml`), the agent gets a read-only synced copy (dir mode) or a clone
 (repo mode), with sensible defaults — and nothing is written to your tree. You only
 write a config file when you want to sharpen the behavior.
 

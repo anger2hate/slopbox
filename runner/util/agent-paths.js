@@ -12,4 +12,8 @@ export const AGENT_DIR = '/root/.slopbox'
 
 // Individidual mount targets, all derived from AGENT_DIR (never hand-interpolated).
 export const AGENT_CA_CERT = `${AGENT_DIR}/ca/ca.crt`
-export const AGENT_CONFIG = `${AGENT_DIR}/agent.config.yaml`
+export const AGENT_MANIFEST = `${AGENT_DIR}/agent/manifest.json`
+
+/* Store-relative segment of the manifest (single source for the host path in
+   runner/agent/credentials.js and the container target above). */
+export const AGENT_MANIFEST_REL = 'agent/manifest.json'

@@ -5,7 +5,7 @@ export const SERVICE = 'agent'
 export const AGENT_PORT = 3080
 
 // Re-export the container-side mount targets (single source: runner/util/agent-paths.js).
-export {AGENT_CA_CERT, AGENT_CONFIG, AGENT_DIR} from '#runner/util/agent-paths.js'
+export {AGENT_CA_CERT, AGENT_MANIFEST, AGENT_DIR} from '#runner/util/agent-paths.js'
 
 // The container WORKDIR: the box's directory name, rooted at /.
 export function containerWorkdir(box) {

@@ -1,4 +1,4 @@
-import {AGENT_CA_CERT, AGENT_CONFIG} from '#runner/util/agent-paths.js'
+import {AGENT_CA_CERT, AGENT_MANIFEST, AGENT_MANIFEST_REL} from '#runner/util/agent-paths.js'
 import {writeYaml} from '#runner/util/yaml.js'
 
 /* Assembly of the box's Docker bind mounts.
@@ -7,7 +7,7 @@ import {writeYaml} from '#runner/util/yaml.js'
  * multi-entry `volumes:` sequence. So the runner, which already resolves every concrete
  * host path (store dir, mount/workdir, mounts) plus the mode→read-only decision, assembles
  * the agent's whole `volumes:` array here and renders it to a generated override file
- * (compose.volumes.yaml). The checked-in compose.yaml pulls that list in wholesale via a
+ * (docker/compose.volumes.yaml). The checked-in compose.yaml pulls that list in wholesale via a
  * second `-f` file, instead of splicing "${MOUNT}:${WORKDIR}${MOUNT_RO}" across three
  * env vars.
  *
@@ -30,7 +30,7 @@ export function agentVolumes(box) {
     `${box.host.store_path}/.dsh:/root/.dsh`,
     `${box.host.store_path}/ca/ca.crt:${AGENT_CA_CERT}:ro`,
     workdirBind,
-    `${box.host.store_path}/agent.config.yaml:${AGENT_CONFIG}:ro`,
+    `${box.host.store_path}/${AGENT_MANIFEST_REL}:${AGENT_MANIFEST}:ro`,
     ...mountsBinds
   ]
 
@@ -58,9 +58,10 @@ export function volumesOverride(box) {
   return {services: {agent: {volumes: agentVolumes(box)}}}
 }
 
-/* Writes the generated override next to the box's other durable store bytes (removed by `clear`).
+/* Writes the generated override below the store's docker/ dir (removed by `clear`).
  * `up` calls this after the store dir + workdir + mounts are provisioned, so every source
- * path exists and `box.host.compose_volumes_path`'s parent is present. */
+ * path exists; `box.host.compose_volumes_path`'s parent is created here so the nested write
+ * never depends on an incidental earlier mkdir (store-artifact-layout §cutover 1). */
 export async function writeVolumesOverride(box) {
   await writeYaml(box.host.compose_volumes_path, volumesOverride(box))
 }

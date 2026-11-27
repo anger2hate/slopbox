@@ -73,7 +73,7 @@ describe('resolveApiProxy', () => {
     }
   })
 
-  it('returns [] when config.yaml has no api_proxy table', async () => {
+  it('returns [] when local.yaml has no api_proxy table', async () => {
     const box = await tempDir()
     try {
       await mkdir(join(configPath(box), '..'), {recursive: true})

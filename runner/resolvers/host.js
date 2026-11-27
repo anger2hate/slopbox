@@ -42,16 +42,23 @@ export const COMPOSE_PATH = fileURLToPath(new URL('../../docker/compose.yaml', i
 
 // The durable store directory name, relative to the box path (the human-facing view).
 export const CONFIG_DIR = '.slopbox'
-// Config file name within the store dir (the `.yml` legacy fallback lives in lib/config.js).
-export const CONFIG_FILE = 'config.yaml'
+/* Config subdir + file name within the store dir (the machine-local overlay); the `.yml`
+   fallback lives in lib/config.js. */
+export const LOCAL_CONFIG_DIR = 'config'
+export const CONFIG_FILE = 'local.yaml'
 // The canonical, committed config file at the box root (`.yml` fallback lives in lib/config.js).
 export const ROOT_CONFIG_FILE = 'slopbox.yaml'
 // Workdir directory name within the store dir (repo: git clone; dir: read-only synced copy).
 export const WORKDIR_DIR = 'workdir'
 // Extra-mounts dir name (only when mounts are declared; per-mount name = basename of agent path).
 export const MOUNTS_DIR = 'mounts'
+// Generated consumer-side subdirs within the store (see docs/store-artifact-layout.md).
+export const DOCKER_DIR = 'docker'
+export const DEBUG_DIR = 'debug'
 // Generated compose override carrying the agent's assembled volumes list (written once per up).
 export const VOLUMES_FILE = 'compose.volumes.yaml'
+// Generated redacted diagnostic snapshot of the resolved box (written on up).
+export const RESOLVED_BOX_FILE = 'resolved-box.json'
 
 // Host-level store root: `~/.slopbox` or SLOPBOX_STORE; evaluated lazily for tests.
 export function storeRoot() {
@@ -70,9 +77,9 @@ export function storeDir(box) {
   return join(storeRoot(), 'projects', storeDirName(root))
 }
 
-// <box>/.slopbox/config.yaml — accepts a raw path string (the box root path).
+// <box>/.slopbox/config/local.yaml — accepts a raw path string (the box root path).
 export function configPath(box) {
-  return join(storeDir(box), CONFIG_FILE)
+  return join(storeDir(box), LOCAL_CONFIG_DIR, CONFIG_FILE)
 }
 
 // <box>/slopbox.yaml — the canonical, committed root config; accepts a raw path string.
@@ -90,9 +97,15 @@ export function workdirPath(box) {
   return join(storeDir(box), WORKDIR_DIR)
 }
 
-// <box>/.slopbox/compose.volumes.yaml — the generated override written by `up`.
+// <box>/.slopbox/docker/compose.volumes.yaml — the generated override written by `up`.
 export function volumesFile(box) {
-  return join(storeDir(box), VOLUMES_FILE)
+  return join(storeDir(box), DOCKER_DIR, VOLUMES_FILE)
+}
+
+// <box>/.slopbox/debug/resolved-box.json — the generated redacted diagnostic snapshot.
+export function resolvedBoxPath(box) {
+  const store = typeof box === 'string' ? storeDir(box) : box.host.store_path
+  return join(store, DEBUG_DIR, RESOLVED_BOX_FILE)
 }
 
 // Store path for an extra mount: mounts/<basename(agent)>/ under the store dir.

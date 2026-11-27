@@ -1,4 +1,5 @@
 import * as fs from 'node:fs'
+import {dirname} from 'node:path'
 
 import * as workdir from '#runner/lib/workdir.js'
 import * as dsh from '#runner/agent/dsh.js'
@@ -14,6 +15,7 @@ import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
 import {isMode} from '#runner/util/mode.js'
 import {out, err} from '#runner/util/logger.js'
 import {resolveBox} from '#runner/resolvers/box.js'
+import {resolvedBoxPath} from '#runner/resolvers/host.js'
 
 export async function up({path = '.', mode, logs = false} = {}) {
   // Validate the flag up front; an unknown mode is a usage error, not a silent fall-through.
@@ -55,8 +57,13 @@ export async function up({path = '.', mode, logs = false} = {}) {
   // Keep the store symlink uncommittable in repo boxes (never touches dir boxes).
   ensureStoreIgnored(box.host.path)
 
-  // Debugging — write the resolved box with credential material redacted.
-  fs.writeFileSync('./.slopbox/box.json', JSON.stringify(redactBoxForDump(box), null, 2))
+  /* Debugging — write the redacted resolved box, anchored to the box store (never cwd) so
+     `up --path` from another directory targets the right project. */
+  {
+    const debugPath = resolvedBoxPath(box)
+    fs.mkdirSync(dirname(debugPath), {recursive: true})
+    fs.writeFileSync(debugPath, JSON.stringify(redactBoxForDump(box), null, 2))
+  }
 
   // Provision the agent workdir (repo: clone; dir: one-way synced copy).
   await workdir.ensureWorkdir(box)
@@ -147,7 +154,7 @@ function redactBoxForDump(box) {
 function outPreBuildInfo(box) {
   const underProxy = box.api_proxy ?? []
   if (underProxy.length === 0) {
-    out('  ! no `api_proxy:` found in slopbox.yaml or .slopbox/config.yaml — the interceptor')
+    out('  ! no `api_proxy:` found in slopbox.yaml or .slopbox/config/local.yaml — the interceptor')
     out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
     out('  ! under `api_proxy:` (endpoint + credentials + fake) to re-enable proxying.')
   } else if (underProxy.some((s) => !s.key)) {

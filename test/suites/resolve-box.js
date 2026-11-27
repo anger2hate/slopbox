@@ -58,7 +58,7 @@ describe('resolveBox', () => {
       expect(box.config.mode).toBe('dir')
       expect(box.host.workdir_path).toBe(workdirPath(dir))
       expect('workspace_path' in box.host).toBe(false)
-      // Resolution is read-only — no config.yaml materializes (that is `up`'s job).
+      // Resolution is read-only — no local.yaml materializes (that is `up`'s job).
       expect(box.status.config_exists).toBe(false)
       expect(box.config.raw).toBeNull()
       expect(existsSync(configPath(dir))).toBe(false)
@@ -99,7 +99,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('materializes config + api_proxy from config.yaml', async () => {
+  it('materializes config + api_proxy from local.yaml', async () => {
     const dir = await tempDir()
     await writeConfig(
       dir,
@@ -167,12 +167,12 @@ describe('resolveBox', () => {
     }
   })
 
-  it('fails closed on an invalid config.yaml', async () => {
+  it('fails closed on an invalid local.yaml', async () => {
     const dir = await tempDir()
     await writeConfig(dir, 'workdir:\n  mode: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -183,7 +183,7 @@ describe('resolveBox', () => {
     await writeConfig(dir, 'network:\n  egress: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -201,7 +201,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('never writes to the store — resolution is read-only even with no config.yaml', async () => {
+  it('never writes to the store — resolution is read-only even with no local.yaml', async () => {
     const dir = await tempDir()
 
     try {
@@ -291,7 +291,7 @@ describe('resolveBox', () => {
     await writeConfig(dir, 'mounts:\n  - host: ~/data\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -302,7 +302,7 @@ describe('resolveBox', () => {
     await writeConfig(dir, 'mounts:\n  - agent: data\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -341,7 +341,7 @@ describe('resolveBox', () => {
     await writeConfig(dir, 'workdir:\n  mode: bogus\n')
 
     try {
-      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config.yaml')
+      await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

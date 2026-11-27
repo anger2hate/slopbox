@@ -46,9 +46,9 @@ export async function resolveDeclared(box, {flag} = {}) {
   return isMode(requested) ? requested : null
 }
 
-/* The origin label of the effective mode for `status` (principle 5): the flag, the hidden
-   (local) file, the root file, or auto-detection from `.git`. Local wins, so the hidden
-   layer is checked first. Pure and read-only. */
+/* The origin label of the effective mode for `status` (principle 5): the flag, the local
+   (machine-local) file, the root file, or auto-detection from `.git`. Local wins, so the
+   local layer is checked first. Pure and read-only. */
 export function modeOrigin({flag, store, root}) {
   if (isMode(flag)) return '--mode'
   if (isMode(store?.workdir?.mode)) return CONFIG_FILE

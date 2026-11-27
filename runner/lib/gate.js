@@ -33,8 +33,8 @@ export const BYTE_CAP = 10 * 1024 ** 3 // 10 GB
 /* Not redundant with the link policy: the modern `<box>/.slopbox` store-view symlink is
    already dropped by readCarriedLink, but a REAL `.slopbox` directory is box store material,
    not user content (pre-migration layout — ensureSymlink deliberately leaves real dirs in
-   place, with the box CA inside — or a user pre-staging `.slopbox/config.yaml` before the
-   first up). The dir-mode copy ignores such entries by name at ANY depth, so the walk skips
+   place, with the box CA inside — or a user pre-staging `.slopbox/config/local.yaml` before
+   the first up). The dir-mode copy ignores such entries by name at ANY depth, so the walk skips
    exactly those too — enumerating what the copy would drop would overstate it. */
 const SKIP_ENTRIES = new Set(['.slopbox'])
 

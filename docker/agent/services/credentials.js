@@ -1,17 +1,18 @@
 /*
  * Agent-side fake-credential placement, run by entrypoint.sh before `exec dsh`.
  *
- * The source of truth is the generated `agent.config.yaml` manifest (read-only mounted at
- * /root/.slopbox/agent.config.yaml via SLOPBOX_AGENT_CONFIG): for every `secrets.<service>.agent`
- * slot it names the `type`/`path`/`name` the fake must be written into, and the generated fake
- * value rides inline in the same entry's `secrets.<service>.fake` field. We are the actor that
- * resolves container paths, so we resolve each `agent.path` (expand `~`) and write the fake into
- * the slot `agent.name` (e.g. `refs.DEEPINFRA_API_KEY`) — overwriting whatever was there: fakes
- * are freshly generated on every `up` and always written. The real key never reaches us; the
- * guard swaps fake -> real key on the way out.
+ * The source of truth is the generated `agent/manifest.json` runtime contract (read-only
+ * mounted at /root/.slopbox/agent/manifest.json via SLOPBOX_AGENT_MANIFEST): for every
+ * `secrets.<service>.agent` slot it names the `type`/`path`/`name` the fake must be written
+ * into, and the generated fake value rides inline in the same entry's
+ * `secrets.<service>.fake` field. We are the actor that resolves container paths, so we
+ * resolve each `agent.path` (expand `~`) and write the fake into the slot `agent.name`
+ * (e.g. `refs.DEEPINFRA_API_KEY`) — overwriting whatever was there: fakes are freshly
+ * generated on every `up` and always written. The real key never reaches us; the guard swaps
+ * fake -> real key on the way out.
  */
 
-import {mkdirSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {dirname, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -19,16 +20,32 @@ import {stringify} from 'yaml'
 
 import {resolveAgentPath} from '../util/agent-path.js'
 import {setPath} from '../util/set-path.js'
-import {detectType, readDoc, readEnvStore, readStore, stringifyEnv} from '../util/stores.js'
+import {detectType, readEnvStore, readStore, stringifyEnv} from '../util/stores.js'
 
 // Re-export the leaf helpers so tests key off one public surface (as the runner exports `getPath`).
 export {resolveAgentPath, setPath}
 
-const manifestFile = process.env.SLOPBOX_AGENT_CONFIG
+const manifestFile = process.env.SLOPBOX_AGENT_MANIFEST
+
+// Read the JSON manifest; unreadable/unparseable returns null (placement backs off gracefully).
+function readManifest(file) {
+  let text
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+  try {
+    const doc = JSON.parse(text)
+    return doc && typeof doc === 'object' ? doc : {}
+  } catch {
+    return null
+  }
+}
 
 function main() {
   // Unreadable manifest: leave the transparent path off, don't block boot.
-  const manifest = readDoc(manifestFile, {required: true})
+  const manifest = readManifest(manifestFile)
   if (manifest == null) return 0
 
   // Group placements by resolved file so each store is merged + written once (format per file).

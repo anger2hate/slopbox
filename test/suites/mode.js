@@ -99,7 +99,7 @@ describe('detectMode', () => {
 })
 
 describe('resolveMode', () => {
-  it('auto-detects without writing config.yaml (read-only)', async () => {
+  it('auto-detects without writing local.yaml (read-only)', async () => {
     const dir = await tempDir()
 
     try {
@@ -112,7 +112,7 @@ describe('resolveMode', () => {
     }
   })
 
-  it('respects an explicit workdir.mode in an existing config.yaml', async () => {
+  it('respects an explicit workdir.mode in an existing local.yaml', async () => {
     const dir = await tempDir()
 
     try {

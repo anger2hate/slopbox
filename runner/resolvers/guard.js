@@ -4,7 +4,7 @@ import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
 import {warn} from '#runner/util/logger.js'
 
 /*
- * Resolves the box's `config.yaml` `api_proxy:` table into the normalized table the
+ * Resolves the box's `local.yaml` `api_proxy:` table into the normalized table the
  * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)
  * by matching key. Each entry names its real upstream endpoint (hostname keys SNI
  * interception), its auth method, where its real credential lives (the `secrets:` `host`

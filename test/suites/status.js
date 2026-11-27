@@ -72,7 +72,7 @@ describe('status', () => {
     }
   })
 
-  it('reports mode, mount, and config from config.yaml', async () => {
+  it('reports mode, mount, and config from local.yaml', async () => {
     const dir = await tempBox()
     await mkdir(join(configPath(dir), '..'), {recursive: true})
     await writeFile(configPath(dir), 'workdir:\n  mode: repo\n')
@@ -81,7 +81,7 @@ describe('status', () => {
       await status({path: dir})
 
       const out = lines.join('\n')
-      expect(out).toContain('Mode    repo  (.slopbox/config.yaml)')
+      expect(out).toContain('Mode    repo  (.slopbox/config/local.yaml)')
       expect(out).toContain(`Workdir ${workdirPath(dir)} → /${dir.split('/').pop()}`)
       expect(out).toContain(`Config  ${configPath(dir)}`)
       expect(out).not.toContain(rootConfigPath(dir))

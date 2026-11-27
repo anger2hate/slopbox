@@ -6,10 +6,10 @@ import {readYaml} from '#runner/util/yaml.js'
 
 /*
  * The raw on-disk read surface for a box's two config layers — the canonical root
- * `slopbox.yaml` (committed, shared base) and the hidden `.slopbox/config.yaml` (private
- * overlay, wins on conflict) — plus the local-wins deep merge that combines them. Schema
- * validation is a resolver concern and lives in runner/resolvers/config.js — this module
- * only reads files and merges plain objects, never interprets them.
+ * `slopbox.yaml` (committed, shared base) and the hidden `.slopbox/config/local.yaml`
+ * (machine-local overlay, wins on conflict) — plus the local-wins deep merge that combines
+ * them. Schema validation is a resolver concern and lives in runner/resolvers/config.js —
+ * this module only reads files and merges plain objects, never interprets them.
  *
  * Callers pass each config file's full path (a box fact: `box.host.root_config_path` and
  * `box.host.config_path`, or `rootConfigPath(box)` / `configPath(box)` from a resolver), so
@@ -18,7 +18,7 @@ import {readYaml} from '#runner/util/yaml.js'
  *
  * The runner never writes config: every file that exists is human-authored (see
  * docs/config-layering.md). Read is `.yaml`-first with a `.yml` legacy fallback on both
- * paths (`slopbox.yml` / `config.yml`).
+ * paths (`slopbox.yml` / `local.yml`).
  */
 
 // The legacy `.yml` sibling of a `.yaml` path (same directory, `.yml` extension).
@@ -62,7 +62,7 @@ export async function readConfigLayers(storeFile, rootFile) {
  * wins. An explicit `null` in the overlay clears the base value. `base`/`overlay` may
  * both be null: nulls merge as if they were absent. Returns a fresh object, never
  * mutating its inputs. Which layer is `base` vs `overlay` is the caller's call — the
- * layering contract is local-wins: `.slopbox/config.yaml` overlays `slopbox.yaml`.
+ * layering contract is local-wins: `.slopbox/config/local.yaml` overlays `slopbox.yaml`.
  */
 export function mergeConfigs(base, overlay) {
   return deepmerge(toObject(base), toObject(overlay), {
@@ -71,9 +71,9 @@ export function mergeConfigs(base, overlay) {
   })
 }
 
-// readConfigLayers → the effective config object, merging the hidden layer over the root
-// base: `.slopbox/config.yaml` (private, local) wins over `slopbox.yaml` (committed) on
-// any conflict. The hidden layer is the overlay, the root file the base.
+/* readConfigLayers → the effective config object, merging the local layer over the root base:
+   `.slopbox/config/local.yaml` (machine-local) wins over `slopbox.yaml` (committed) on any
+   conflict. The local layer is the overlay, the root file the base. */
 export async function readMergedConfig(storeFile, rootFile) {
   const {store, root} = await readConfigLayers(storeFile, rootFile)
   return mergeConfigs(root, store)

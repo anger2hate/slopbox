@@ -1,11 +1,17 @@
 # Configuration layering: root `slopbox.yaml`, human-only config files, consent-by-existence
 
+> **Path note:** this spec predates [store-artifact-layout.md](store-artifact-layout.md),
+> which relocates the store layer from `.slopbox/config.yaml` to
+> `.slopbox/config/local.yaml`. Schema and precedence are unchanged; only the filename and
+> directory moved. Historical references to `config.yaml` below describe the pre-relocation
+> layout.
+
 This is a design/spec document, not the implementation. It defines four connected
 changes to how a box's configuration is found, merged, persisted, and gated, so the
 work can proceed against a single agreed contract.
 
 1. **`<box>/slopbox.yaml` becomes the canonical config file**, with the hidden
-   `.slopbox/config.yaml` layered over it (local wins).
+   `.slopbox/config/local.yaml` layered over it (local wins).
 2. **The runner never writes config.** Both yaml files are human-authored inputs; the
    only machine-written mode record (`declared-mode`) and the auto-seeded hidden
    `config.yaml` are deleted.
@@ -29,7 +35,7 @@ Three problems converge here:
    `.editorconfig`) puts its config at the root, committed, where it advertises the
    tool and travels with the project.
 2. **The runner writes config it has no business writing — and the copy bugs.** `up`
-   auto-seeds `{workdir: {mode: …}}` into the hidden `config.yaml` when none exists
+   auto-seeds `{workdir: {mode: …}}` into the hidden `config/local.yaml` when none exists
    ([up.js:63](../runner/actions/up.js#L63)). That write is redundant with detection
    (repo mode) and with the `declared-mode` record (dir mode) — a third copy of one
    fact. Worse, declaration precedence is flag → config → record
@@ -55,11 +61,11 @@ Three problems converge here:
 
 1. **Canonical is visible.** `<box>/slopbox.yaml` is the primary config file:
    committed, reviewable, CI-visible, and carried with the project. The hidden
-   `.slopbox/config.yaml` remains as the *optional* private layer for things you don't
+   `.slopbox/config/local.yaml` remains as the *optional* private layer for things you don't
    want in the repo (personal mounts, private endpoint tables, credential paths).
    Both files are optional; zero-config behavior is unchanged.
 2. **Deep merge, local wins.** The effective config is
-   `.slopbox/config.yaml` deep-merged over `slopbox.yaml`: tables merge key-by-key;
+   `.slopbox/config/local.yaml` deep-merged over `slopbox.yaml`: tables merge key-by-key;
    scalars and lists **replace wholesale** (`mounts:` from one file replaces, never
    concatenates — concatenation would collide on duplicate `agent` paths); on any
    conflict the local (hidden) file wins. An explicit `null` in the hidden file clears a
@@ -82,7 +88,7 @@ Three problems converge here:
 5. **Conflicts are loud; provenance is inspectable.** When both layers set the same
    key path to different values, `up` prints a warning listing the diverging keys and
    the winning (root) values. `slopbox status` reports the effective mode *and its
-   origin* (`--mode` flag / `slopbox.yaml` / `.slopbox/config.yaml` / auto-detected
+   origin* (`--mode` flag / `slopbox.yaml` / `.slopbox/config/local.yaml` / auto-detected
    from `.git`), plus which layers exist. Discoverability-by-inspection replaces the
    lost "stub file" discoverability of the deleted `ensureConfig` seed.
 6. **The runner's only in-tree artifact must be uncommittable.** `up` writes exactly
@@ -102,10 +108,10 @@ Three problems converge here:
 | layer | file | status | purpose |
 |---|---|---|---|
 | root (base) | `<box>/slopbox.yaml` (`.yml` legacy sibling accepted) | committed | shared, canonical intent |
-| hidden (wins) | `<box>/.slopbox/config.yaml` → store `config.yaml` | gitignored | private/machine-local keys + overrides |
+| hidden (wins) | `<box>/.slopbox/config/local.yaml` → store `config/local.yaml` | gitignored | private/machine-local keys + overrides |
 
 Effective value for any key: `--mode`-style invocation flag (mode only) →
-`.slopbox/config.yaml` → `slopbox.yaml` → built-in default. Mode's full order:
+`.slopbox/config/local.yaml` → `slopbox.yaml` → built-in default. Mode's full order:
 flag → hidden file → root file → `.git` detection.
 
 The root layer contributes only keys the hidden file doesn't set. Anything set in
@@ -204,7 +210,7 @@ Read path:
   (`slopbox.yml`).
 - `runner/resolvers/config.js`: read both layers; validate each present layer
   individually (schema + `mode`/`mount`/`guard` migration rejections) with
-  **file-attributed messages** (`invalid slopbox.yaml` / `invalid .slopbox/config.yaml`),
+  **file-attributed messages** (`invalid slopbox.yaml` / `invalid .slopbox/config/local.yaml`),
   then re-check the merged result; `configExists` = either layer exists.
 - `runner/resolvers/mode.js`: declaration = merged `workdir.mode` (drop the record
   branch); fix the mangled invalid-mode warn template (prints `[object Object]`
