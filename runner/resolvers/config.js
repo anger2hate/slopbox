@@ -15,7 +15,7 @@ const ROOT_LABEL = ROOT_CONFIG_FILE
 const STORE_LABEL = `${CONFIG_DIR}/${CONFIG_FILE}`
 
 /*
- * Schema-validates the two config layers and their root-wins merge. Each present layer is
+ * Schema-validates the two config layers and their local-wins merge. Each present layer is
  * validated individually (file-attributed messages so a bad `.slopbox/config.yaml` is told
  * apart from a bad `slopbox.yaml`), then the merged result is re-checked. Fail closed on
  * invalid content in any layer.
@@ -26,7 +26,7 @@ function validateConfigLayers(store, root) {
   if (store !== null) validateConfig(store, STORE_LABEL)
   if (root !== null) validateConfig(root, ROOT_LABEL)
 
-  const merged = mergeConfigs(store, root)
+  const merged = mergeConfigs(root, store)
   validateConfig(merged, 'merged config')
 
   warnConflicts(store, root)
@@ -63,16 +63,16 @@ function validateConfig(config, label) {
 
 /*
  * Emit the principle-5 conflict warning: when both layers set the same key path to different
- * values, tell the human which keys diverge and the winning (root) values, so a silent
- * root-wins override is never invisible. `warn` prints during `up`/`status`.
+ * values, tell the human which keys diverge and the winning (store) values, so a silent
+ * local-wins override is never invisible. `warn` prints during `up`/`status`.
  */
 function warnConflicts(store, root) {
   if (store === null || root === null) return
   const diverging = divergingPaths(store, root)
   if (diverging.length === 0) return
 
-  const lines = diverging.map((path) => `  ${path}: ${describeValue(pick(root, path))}`)
-  warn(`slopbox: ${ROOT_LABEL} overrides ${STORE_LABEL} on ${diverging.length} key(s):\n${lines.join('\n')}`)
+  const lines = diverging.map((path) => `  ${path}: ${describeValue(pick(store, path))}`)
+  warn(`slopbox: ${STORE_LABEL} overrides ${ROOT_LABEL} on ${diverging.length} key(s):\n${lines.join('\n')}`)
 }
 
 /*
@@ -93,7 +93,8 @@ export async function resolveConfig(base, {mode: flag} = {}) {
 
 /* The dot-path leaves where both layers define the path but disagree on the resolved value.
    Keys present in only one layer are additions, not overrides; explicit nulls still count
-   when both layers define the key, since null clears the hidden layer's value. */
+   when both layers define the key, since null clears the base layer's value. The store
+   (local) layer is the overlay, so a diverging path resolves to the store value. */
 function divergingPaths(store, root, path = '') {
   if (isObject(store) && isObject(root)) {
     const out = []

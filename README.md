@@ -269,9 +269,9 @@ equivalent of a Dockerfile (committed, reviewable, CI-visible, travels with the
 project) — the CLI stays small, and the meaning lives in the file. A private layer
 at `<box>/.slopbox/config.yaml` still exists for things you don't want in the repo
 (personal mounts, private endpoint tables, credential paths). Both are optional, and
-the effective config is `slopbox.yaml` deep-merged over `.slopbox/config.yaml`: tables
-merge key-by-key, lists and scalars replace wholesale, and on any conflict the root
-file wins. Both files are human-authored — the runner never writes config.
+the effective config is `.slopbox/config.yaml` deep-merged over `slopbox.yaml`: tables
+merge key-by-key, lists and scalars replace wholesale, and on any conflict the local
+(private) file wins. Both files are human-authored — the runner never writes config.
 
 ```yaml
 # slopbox.yaml

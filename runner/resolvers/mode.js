@@ -27,7 +27,7 @@ export async function resolveMode(box, {flag} = {}) {
   if (isMode(flag)) return flag
 
   const {store, root} = await readConfigLayers(configPath(box), rootConfigPath(box))
-  const merged = mergeConfigs(store, root)
+  const merged = mergeConfigs(root, store)
   const declared = merged?.workdir?.mode
   if (isMode(declared)) return declared
 
@@ -46,19 +46,20 @@ export async function resolveDeclared(box, {flag} = {}) {
   return isMode(requested) ? requested : null
 }
 
-/* The origin label of the effective mode for `status` (principle 5): the flag, the root
-   file, the hidden file, or auto-detection from `.git`. Pure and read-only. */
+/* The origin label of the effective mode for `status` (principle 5): the flag, the hidden
+   (local) file, the root file, or auto-detection from `.git`. Local wins, so the hidden
+   layer is checked first. Pure and read-only. */
 export function modeOrigin({flag, store, root}) {
   if (isMode(flag)) return '--mode'
-  if (isMode(root?.workdir?.mode)) return ROOT_CONFIG_FILE
   if (isMode(store?.workdir?.mode)) return CONFIG_FILE
+  if (isMode(root?.workdir?.mode)) return ROOT_CONFIG_FILE
   return 'detected'
 }
 
 // Warn for a present-but-invalid workdir.mode, attributing the layer that set it.
 function warnInvalidMode(value, store, root) {
   if (value === undefined || value === null) return
-  const source = (root?.workdir && 'mode' in root.workdir) ? ROOT_CONFIG_FILE : CONFIG_FILE
+  const source = (store?.workdir && 'mode' in store.workdir) ? CONFIG_FILE : ROOT_CONFIG_FILE
   if (typeof value === 'string') {
     warn(`slopbox: unknown mode "${value}" in ${source}; auto-detecting instead`)
   } else {

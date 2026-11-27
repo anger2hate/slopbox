@@ -221,7 +221,7 @@ describe('gateWorkdir', () => {
 })
 
 describe('resolveDeclared / resolveMode precedence', () => {
-  it('prefers the flag, then the root file, then the hidden file', async () => {
+  it('prefers the flag, then the hidden file, then the root file', async () => {
     const dir = await tempDir()
 
     try {
@@ -232,9 +232,9 @@ describe('resolveDeclared / resolveMode precedence', () => {
       expect(await resolveDeclared(dir, {flag: 'dir'})).toBe('dir')
       expect(await resolveMode(dir, {flag: 'dir'})).toBe('dir')
 
-      // root layer wins over the hidden layer
-      expect(await resolveDeclared(dir)).toBe('repo')
-      expect(await resolveMode(dir)).toBe('repo')
+      // hidden (local) layer wins over the root layer
+      expect(await resolveDeclared(dir)).toBe('dir')
+      expect(await resolveMode(dir)).toBe('dir')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

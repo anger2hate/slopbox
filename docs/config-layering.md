@@ -4,8 +4,8 @@ This is a design/spec document, not the implementation. It defines four connecte
 changes to how a box's configuration is found, merged, persisted, and gated, so the
 work can proceed against a single agreed contract.
 
-1. **`<box>/slopbox.yaml` becomes the canonical config file**, layered over the hidden
-   `.slopbox/config.yaml`.
+1. **`<box>/slopbox.yaml` becomes the canonical config file**, with the hidden
+   `.slopbox/config.yaml` layered over it (local wins).
 2. **The runner never writes config.** Both yaml files are human-authored inputs; the
    only machine-written mode record (`declared-mode`) and the auto-seeded hidden
    `config.yaml` are deleted.
@@ -58,13 +58,13 @@ Three problems converge here:
    `.slopbox/config.yaml` remains as the *optional* private layer for things you don't
    want in the repo (personal mounts, private endpoint tables, credential paths).
    Both files are optional; zero-config behavior is unchanged.
-2. **Deep merge, root wins.** The effective config is
-   `slopbox.yaml` deep-merged over `.slopbox/config.yaml`: tables merge key-by-key;
+2. **Deep merge, local wins.** The effective config is
+   `.slopbox/config.yaml` deep-merged over `slopbox.yaml`: tables merge key-by-key;
    scalars and lists **replace wholesale** (`mounts:` from one file replaces, never
    concatenates — concatenation would collide on duplicate `agent` paths); on any
-   conflict the root file wins. An explicit `null` in the root file clears a
-   store-layer key. Both the committed file and arbitrary hidden litter (present from
-   the era when the runner wrote config — moot pre-release) resolve in the root
+   conflict the local (hidden) file wins. An explicit `null` in the hidden file clears a
+   root-layer key. Both the committed file and arbitrary hidden litter (present from
+   the era when the runner wrote config — moot pre-release) resolve in the hidden
    file's favor.
 3. **Humans write config; the runner never does.** `ensureConfig`/`writeConfig` and
    the `declared-mode` record machinery are deleted; resolution becomes strictly
@@ -101,14 +101,14 @@ Three problems converge here:
 
 | layer | file | status | purpose |
 |---|---|---|---|
-| root (wins) | `<box>/slopbox.yaml` (`.yml` legacy sibling accepted) | committed | shared, canonical intent |
-| hidden (base) | `<box>/.slopbox/config.yaml` → store `config.yaml` | gitignored | private/machine-local keys |
+| root (base) | `<box>/slopbox.yaml` (`.yml` legacy sibling accepted) | committed | shared, canonical intent |
+| hidden (wins) | `<box>/.slopbox/config.yaml` → store `config.yaml` | gitignored | private/machine-local keys + overrides |
 
 Effective value for any key: `--mode`-style invocation flag (mode only) →
-`slopbox.yaml` → `.slopbox/config.yaml` → built-in default. Mode's full order:
-flag → root file → hidden file → `.git` detection.
+`.slopbox/config.yaml` → `slopbox.yaml` → built-in default. Mode's full order:
+flag → hidden file → root file → `.git` detection.
 
-The hidden layer contributes only keys the root file doesn't set. Anything set in
+The root layer contributes only keys the hidden file doesn't set. Anything set in
 both must be deliberate (principle 3), and is surfaced (principle 5).
 
 ## The gate: consent by existence
@@ -175,12 +175,12 @@ the box path — the detectMode rule; never walking up):
   preceded existence. The symlink is created only after the gate passes.
 - **Mode flipping** becomes boring: no record lingers, so the last flag is not a
   latent config value. The motivation-2 trace is impossible after this change.
-- **Root-wins, not hidden-wins.** Ecosystem convention often prefers the
-  machine-local layer last (compose overrides, git config). We pick root-wins because
-  the committed file is the artifact teams review, the hidden layer is explicitly "the
-  stuff you wanted out of sight," and principle 5's warning removes the silent-lossage
-  failure that makes either direction dangerous. Flipping is a one-line merge-order
-  change if practice disagrees.
+- **Local-wins, not root-wins.** Ecosystem convention prefers the machine-local layer
+  last (compose overrides, git config): the shared committed file is the base, and the
+  private machine-local layer overlays it. The hidden layer is "the stuff you wanted out
+  of sight *and* your personal overrides," and principle 5's warning removes the
+  silent-lossage failure that makes either direction dangerous. This is a one-line
+  merge-order change if practice disagrees.
 - **Why append to `.gitignore` instead of warn-only?** House precedent (the dir gate)
   favors educate-instead-of-act, but there the human makes a trust decision; here
   there is no decision — committing a host-path symlink is useful to no one — and

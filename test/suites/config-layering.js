@@ -80,7 +80,7 @@ describe('readConfigLayers / readMergedConfig', () => {
       expect(layers.root.workdir.mode).toBe('repo')
 
       const merged = await readMergedConfig(configPath(dir), rootConfigPath(dir))
-      expect(merged.workdir.mode).toBe('repo') // root wins
+      expect(merged.workdir.mode).toBe('dir') // local (store) wins
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -171,8 +171,8 @@ describe('config conflict warnings', () => {
     try {
       await resolveBox({path: dir})
       const output = warnings.join('\n')
-      expect(output).toContain('slopbox.yaml overrides .slopbox/config.yaml on 1 key(s)')
-      expect(output).toContain('workdir.mode: repo')
+      expect(output).toContain('.slopbox/config.yaml overrides slopbox.yaml on 1 key(s)')
+      expect(output).toContain('workdir.mode: dir')
       expect(output).not.toContain('read_only')
       expect(output).not.toContain('undefined')
     } finally {
