@@ -4,5 +4,6 @@ node_modules
 .dsh
 build
 .slopbox
+slopbox.yaml
 .vscode
 exp
