@@ -10,7 +10,7 @@ import * as report from '#runner/actions/reports/auth.js'
 import {UserError} from '#runner/util/user-error.js'
 
 /* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
-   home, build the pinned setup image, run dsh Web as a non-root, loopback-only setup
+   home, build the pinned setup image, run dsh Web as root in a loopback-only setup
    container, discover the token, wait for Ctrl-C, then clean up while preserving the home. */
 
 const AGENT_DOCKERFILE = fileURLToPath(new URL('../../docker/agent/Dockerfile', import.meta.url))
@@ -132,14 +132,8 @@ function throwInterruptedIf(signal) {
   if (signal?.aborted) throw INTERRUPTED
 }
 
-// Build the `docker run` argument list per spec §4.3 (non-root, loopback-only, no DinD/socket).
+// Build the `docker run` argument list per spec §4.3: root, loopback-only, no DinD/socket.
 export function runArgsFor(master, name, labels) {
-  const uid = process.getuid?.()
-  const gid = process.getgid?.()
-  if (uid == null || gid == null) {
-    throw new UserError('slopbox: auth requires a POSIX host (host-native Windows is unsupported)')
-  }
-
   const labelArgs = Object.entries(labels).flatMap(([key, value]) => ['--label', `${key}=${value}`])
 
   return [
@@ -147,14 +141,10 @@ export function runArgsFor(master, name, labels) {
     '--name', name,
     ...labelArgs,
     '--entrypoint', 'dsh',
-    '--user', `${uid}:${gid}`,
     '--workdir', CONTAINER_WORKDIR,
     '--env', `DSH_HOME=${CONTAINER_HOME}`,
-    '--env', `HOME=${CONTAINER_WORKDIR}`,
     '--volume', `${master}:${CONTAINER_HOME}`,
     '--publish', `127.0.0.1::${WEB_PORT}`,
-    '--cap-drop', 'ALL',
-    '--security-opt', 'no-new-privileges',
     home.AUTH_IMAGE_TAG,
     '--profile', 'web',
     '--patch', CONTAINER_PATCH,

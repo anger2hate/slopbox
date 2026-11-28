@@ -44,13 +44,6 @@ function inspectSequence(responses) {
   })
 }
 
-function uid() {
-  return process.getuid?.() ?? 1000
-}
-function gid() {
-  return process.getgid?.() ?? 1000
-}
-
 async function tempDir(prefix) {
   return await mkdtemp(join(tmpdir(), prefix))
 }
@@ -192,14 +185,8 @@ describe('runArgsFor (docker arguments)', () => {
     expect(args).toContain('slopbox-auth-abc123')
     expect(args).toContain('--entrypoint')
     expect(args).toContain('dsh')
-    expect(args).toContain('--user')
-    expect(args).toContain(`${uid()}:${gid()}`)
     expect(args).toContain('--workdir')
     expect(args).toContain('/tmp')
-    expect(args).toContain('--cap-drop')
-    expect(args).toContain('ALL')
-    expect(args).toContain('--security-opt')
-    expect(args).toContain('no-new-privileges')
     expect(args).toContain(AUTH_IMAGE_TAG)
     expect(args).toContain('--profile')
     expect(args).toContain('web')
@@ -209,7 +196,11 @@ describe('runArgsFor (docker arguments)', () => {
     expect(args).toContain(`${HOME}:/dsh-home`)
     expect(args).toContain('--env')
     expect(args).toContain('DSH_HOME=/dsh-home')
-    expect(args).toContain('HOME=/tmp')
+
+    // Run as root (image default): no --user, no cap/privilege restrictions.
+    expect(args).not.toContain('--user')
+    expect(args).not.toContain('--cap-drop')
+    expect(args).not.toContain('--security-opt')
 
     expect(args.filter((a) => a === '--volume')).toHaveLength(1)
     expect(args.filter((a) => a === '--publish')).toHaveLength(1)
