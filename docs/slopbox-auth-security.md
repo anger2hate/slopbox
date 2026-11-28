@@ -1,8 +1,7 @@
 # Credential security and Docker VM sharing
 
-This guide explains the security choices behind the proposed `slopbox auth`
-setup flow. It is intended to accompany that command when it ships; it is not a
-claim that the command is already implemented. Engineering behavior and failure
+This guide explains the security choices behind the `slopbox auth`
+setup flow and accompanies that command. Engineering behavior and failure
 handling live in the separate [`slopbox auth` specification](slopbox-auth-spec.md).
 
 ## The short version

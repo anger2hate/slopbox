@@ -1,6 +1,6 @@
 # `slopbox auth` implementation specification
 
-**Status:** proposed; not implemented.
+**Status:** implemented.
 
 This document specifies the engineering behavior of `slopbox auth`.
 The [credential security guide](slopbox-auth-security.md) explains the
@@ -311,7 +311,7 @@ The setup container itself is a trusted administrative surface with real-home
 read/write access and outbound networking, not a sandbox for untrusted agent
 tasks. The v1 Web profile is used for its settings UI only.
 
-## 7. Proposed code surface
+## 7. Code surface
 
 | Area | Responsibility |
 |---|---|

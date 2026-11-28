@@ -39,8 +39,7 @@ export async function auth({timeoutMs, intervalMs} = {}) {
 
   // Register signal -> abort before any Docker call (no pre-listener orphan window).
   const controller = new AbortController()
-  // Print a newline on intentional interruption: the terminal echos `^C` without one, so
-  // without this the next report line would run into it (e.g. "^C  setup container …").
+  // A newline on Ctrl-C: `^C` echoes no newline, so the next report line would run into it.
   const onAbort = () => {
     logger.out()
     controller.abort()
