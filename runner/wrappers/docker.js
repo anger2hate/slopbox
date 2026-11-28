@@ -60,9 +60,9 @@ export function runDetached({args = [], env = process.env} = {}) {
   return run(['run', '--rm', '--detach', ...args], {capture: true, env})
 }
 
-// Latest logs of a named container as a string (`docker logs --no-color <name>`).
+// Latest logs of a named container as a string. No `--no-color` (plain `docker logs` lacks it).
 export function containerLogs({name, env = process.env} = {}) {
-  return run(['logs', '--no-color', name], {capture: true, env})
+  return run(['logs', name], {capture: true, env})
 }
 
 // Published host address of a named container's port (`docker port <name> <port>`).
