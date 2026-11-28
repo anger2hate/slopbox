@@ -28,8 +28,6 @@ RUN npm install --omit=dev
 COPY services/ ./services/
 COPY util/ ./util/
 
-WORKDIR ${WORKDIR}
-
 # Run as root to allow docker in docker.
 ENV DSH_HOME=/root/.dsh
 
