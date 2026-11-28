@@ -14,6 +14,7 @@ import {
 } from '#runner/resolvers/host.js'
 import {agentManifestPath, writeAgentManifest} from '#runner/agent/credentials.js'
 import {writeVolumesOverride, volumesOverride} from '#runner/lib/compose.js'
+import {writeResolvedBox} from '#runner/lib/diagnostics.js'
 
 // Point the canonical store at a temp dir so no test touches the real $HOME.
 let store
@@ -104,6 +105,27 @@ describe('fresh-store directory creation', () => {
       // The override remains a YAML Compose document.
       const doc = parse(await readFile(path, 'utf8'))
       expect(doc.services.agent.volumes).toEqual(volumesOverride(box).services.agent.volumes)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('writeResolvedBox creates debug/, redacts credentials, and leaves box facts unchanged', async () => {
+    const dir = await boxFor()
+    const storePath = join(store, 'projects', 'diagnostic-abc12345')
+    const path = join(storePath, 'debug', 'resolved-box.json')
+    const box = {
+      host: {store_path: storePath, resolved_box_path: path},
+      api_proxy: [{name: 'example', key: 'real-key', fake: 'fake-key'}]
+    }
+
+    try {
+      await writeResolvedBox(box)
+
+      const snapshot = JSON.parse(await readFile(path, 'utf8'))
+      expect(snapshot.host.store_path).toBe(storePath)
+      expect(snapshot.api_proxy).toEqual([{name: 'example', key: '<REDACTED>', fake: '<REDACTED>'}])
+      expect(box.api_proxy[0]).toMatchObject({key: 'real-key', fake: 'fake-key'})
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

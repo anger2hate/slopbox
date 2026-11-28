@@ -195,7 +195,9 @@ when `up --path` is invoked from another directory. Moving the file must fix tha
 anchor rather than preserve the cwd dependency.
 
 Producing this snapshot must not read it back, participate in config resolution, or
-become necessary for a successful subsequent resolution.
+become necessary for a successful subsequent resolution. Host resolution exposes its live
+path as `box.host.resolved_box_path`; `runner/lib/diagnostics.js` owns redaction and writing,
+keeping those artifact mechanics out of the `up` controller.
 
 ## Filesystem and cutover requirements
 

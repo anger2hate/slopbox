@@ -20,6 +20,7 @@ import {resolveNetwork} from '#runner/resolvers/network.js'
 import {resolveGuard} from '#runner/resolvers/guard.js'
 import {resolveConfig} from '#runner/resolvers/config.js'
 import {resolveMounts} from '#runner/resolvers/mounts.js'
+import {detectMode} from '#runner/resolvers/mode.js'
 
 // Returns the absolute, directory-guarded box path plus compose project name and basename.
 function resolveBase({path = '.'} = {}) {
@@ -38,8 +39,10 @@ function resolveBase({path = '.'} = {}) {
 export async function resolveBox({path = '.', mode} = {}) {
   const base = resolveBase({path})
 
-  const host = resolveHost(base)
-  const {mode: resolvedMode, modeOrigin, config, configExists, configLayers, apiProxy} = await resolveConfig(base, {mode})
+  const detectedMode = detectMode(base.path)
+  const host = resolveHost(base, {isRepo: detectedMode === 'repo'})
+  const resolved = await resolveConfig(base, {mode, detectedMode})
+  const {mode: resolvedMode, modeDeclared, modeOrigin, config, configExists, configLayers, apiProxy} = resolved
   const agent = resolveAgent(host)
   const network = resolveNetwork(host, config)
   const uiRelay = resolveUiRelay(host)
@@ -60,6 +63,8 @@ export async function resolveBox({path = '.', mode} = {}) {
     config: Object.freeze({
       raw: config,
       mode: resolvedMode,
+      // Whether the effective mode came from an explicit flag/config declaration.
+      mode_declared: modeDeclared,
       // Workdir read-only: declared value ?? mode default (dir → true); shared by compose + provisioning.
       read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir')
     }),

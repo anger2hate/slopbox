@@ -6,13 +6,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {
   enumerate,
+  enforceUp,
   gateWorkdir,
   gateMount,
   renderGateMessage,
   FILE_CAP,
   BYTE_CAP
 } from '#runner/lib/gate.js'
-import {detectMode, resolveDeclared, resolveMode} from '#runner/resolvers/mode.js'
+import {detectMode} from '#runner/resolvers/mode.js'
+import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, storeDir, workdirPath, mountStorePath, rootConfigPath} from '#runner/resolvers/host.js'
 import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
 import {up} from '#runner/actions/up.js'
@@ -59,6 +61,15 @@ async function writeRootConfig(dir, body) {
 async function provisionStore(dir) {
   await mkdir(storeDir(dir), {recursive: true})
   await symlink(storeDir(dir), join(dir, '.slopbox'), 'dir')
+}
+
+function gateBox(dir, {repo = false, declared = false, provisioned = false, mounts = []} = {}) {
+  return {
+    host: {path: dir, workdir_path: workdirPath(dir), is_repo: repo},
+    config: {mode_declared: declared},
+    status: {provisioned},
+    mounts
+  }
 }
 
 describe('enumerate', () => {
@@ -187,7 +198,7 @@ describe('gateWorkdir', () => {
     try {
       await mkdir(join(dir, '.git'))
 
-      expect(await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: true, declared: null})).toBeNull()
+      expect(await gateWorkdir(gateBox(dir, {repo: true}))).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -197,7 +208,7 @@ describe('gateWorkdir', () => {
     const dir = await tempDir()
 
     try {
-      expect(await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: 'dir'})).toBeNull()
+      expect(await gateWorkdir(gateBox(dir, {declared: true}))).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -209,7 +220,7 @@ describe('gateWorkdir', () => {
     try {
       await writeFile(join(dir, 'secret.env'), 'KEY=value')
 
-      const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null})
+      const msg = await gateWorkdir(gateBox(dir))
 
       expect(msg).toContain('is not a git repository')
       expect(msg).toContain('slopbox up --mode=dir')
@@ -220,7 +231,7 @@ describe('gateWorkdir', () => {
   })
 })
 
-describe('resolveDeclared / resolveMode precedence', () => {
+describe('resolved mode facts and precedence', () => {
   it('prefers the flag, then the hidden file, then the root file', async () => {
     const dir = await tempDir()
 
@@ -228,13 +239,15 @@ describe('resolveDeclared / resolveMode precedence', () => {
       await writeConfig(dir, 'workdir:\n  mode: dir\n')
       await writeRootConfig(dir, 'workdir:\n  mode: repo\n')
 
-      // flag wins over both layers
-      expect(await resolveDeclared(dir, {flag: 'dir'})).toBe('dir')
-      expect(await resolveMode(dir, {flag: 'dir'})).toBe('dir')
+      // The flag wins over both layers and is itself a declaration.
+      const flagged = await resolveBox({path: dir, mode: 'dir'})
+      expect(flagged.config.mode).toBe('dir')
+      expect(flagged.config.mode_declared).toBe(true)
 
-      // hidden (local) layer wins over the root layer
-      expect(await resolveDeclared(dir)).toBe('dir')
-      expect(await resolveMode(dir)).toBe('dir')
+      // The hidden (local) layer wins over the root layer.
+      const layered = await resolveBox({path: dir})
+      expect(layered.config.mode).toBe('dir')
+      expect(layered.config.mode_declared).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -246,8 +259,9 @@ describe('resolveDeclared / resolveMode precedence', () => {
     try {
       await writeRootConfig(dir, 'workdir:\n  mode: dir\n')
 
-      expect(await resolveDeclared(dir)).toBe('dir')
-      expect(await resolveMode(dir)).toBe('dir')
+      const box = await resolveBox({path: dir})
+      expect(box.config.mode).toBe('dir')
+      expect(box.config.mode_declared).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -259,8 +273,11 @@ describe('resolveDeclared / resolveMode precedence', () => {
     try {
       await mkdir(join(dir, '.git'))
       expect(detectMode(dir)).toBe('repo')
-      expect(await resolveMode(dir)).toBe('repo')
-      expect(await resolveDeclared(dir)).toBeNull()
+
+      const box = await resolveBox({path: dir})
+      expect(box.config.mode).toBe('repo')
+      expect(box.config.mode_declared).toBe(false)
+      expect(box.host.is_repo).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -274,7 +291,7 @@ describe('consent-by-existence', () => {
     try {
       await provisionStore(dir)
 
-      expect(await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: true})).toBeNull()
+      expect(await gateWorkdir(gateBox(dir, {provisioned: true}))).toBeNull()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -286,7 +303,7 @@ describe('consent-by-existence', () => {
     try {
       await mkdir(join(dir, '.slopbox'), {recursive: true})
 
-      const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: false})
+      const msg = await gateWorkdir(gateBox(dir))
       expect(msg).toContain('is not a git repository')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -297,7 +314,7 @@ describe('consent-by-existence', () => {
     const dir = await tempDir()
 
     try {
-      const msg = await gateWorkdir({path: dir, workdir: workdirPath(dir), isRepo: false, declared: null, provisioned: false})
+      const msg = await gateWorkdir(gateBox(dir))
       expect(msg).toContain('is not a git repository')
       expect(msg).toContain('slopbox.yaml')
     } finally {
@@ -344,24 +361,43 @@ describe('gateMount (per-mount declaration)', () => {
   })
 })
 
-describe('up (dir-mode gate)', () => {
-  it('errors on an undeclared dir before creating any store bytes', async () => {
+describe('up gate enforcement', () => {
+  it('rejects an undeclared dir before creating any store bytes', async () => {
     const dir = await tempDir()
 
     try {
       await writeFile(join(dir, 'note.txt'), 'x')
 
-      // up returns (not throws); the gate sets a non-zero exit code and exits early.
-      process.exitCode = undefined
-      await up({path: dir})
-
-      expect(process.exitCode).toBe(1)
-      // Nothing was provisioned: no store dir bytes.
+      await expect(up({path: dir})).rejects.toMatchObject({
+        name: 'UserError',
+        message: expect.stringContaining('is not a git repository')
+      })
+      // Nothing was provisioned: the expected failure propagates to the CLI error boundary.
       expect(existsSync(storeDir(dir))).toBe(false)
       expect(existsSync(workdirPath(dir))).toBe(false)
     } finally {
-      process.exitCode = undefined
       await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('enforces mount gates after the declared workdir passes', async () => {
+    const dir = await tempDir()
+    const mount = await tempDir()
+
+    try {
+      await writeFile(join(mount, '.env'), 'SECRET=value')
+      const box = gateBox(dir, {
+        declared: true,
+        mounts: [{scratch: false, host: mount, mode: 'dir', mode_declared: false, store_path: mountStorePath(dir, '/data')}]
+      })
+
+      await expect(enforceUp(box)).rejects.toMatchObject({
+        name: 'UserError',
+        message: expect.stringContaining(mount)
+      })
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+      await rm(mount, {recursive: true, force: true})
     }
   })
 })

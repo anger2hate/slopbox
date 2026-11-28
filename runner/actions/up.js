@@ -1,217 +1,49 @@
-import * as fs from 'node:fs'
-import {dirname} from 'node:path'
-
 import * as workdir from '#runner/lib/workdir.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as credentials from '#runner/agent/credentials.js'
 import * as docker from '#runner/wrappers/docker.js'
-import {sealBoxSecrets, reapSecretsKey} from '#runner/lib/secrets.js'
+import * as secrets from '#runner/lib/secrets.js'
 import * as ca from '#runner/lib/ca.js'
 import * as store from '#runner/lib/store.js'
-import {writeVolumesOverride} from '#runner/lib/compose.js'
-import {gateWorkdir, gateMount} from '#runner/lib/gate.js'
-import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
-import {detectMode, resolveDeclared} from '#runner/resolvers/mode.js'
-import {isMode} from '#runner/util/mode.js'
-import {out, err} from '#runner/util/logger.js'
-import {resolveBox} from '#runner/resolvers/box.js'
-import {resolvedBoxPath} from '#runner/resolvers/host.js'
+import * as compose from '#runner/lib/compose.js'
+import * as gate from '#runner/lib/gate.js'
+import * as gitignore from '#runner/lib/gitignore.js'
+import * as diagnostics from '#runner/lib/diagnostics.js'
+import * as report from '#runner/lib/up-report.js'
+import * as boxResolver from '#runner/resolvers/box.js'
 
 export async function up({path = '.', mode, logs = false} = {}) {
-  // Validate the flag up front; an unknown mode is a usage error, not a silent fall-through.
-  if (mode !== undefined && !isMode(mode)) {
-    throw new Error(`slopbox: unknown mode "${mode}" (expected "dir" or "repo")`)
-  }
+  const box = await boxResolver.resolveBox({path, mode})
+  await gate.enforceUp(box)
 
-  const box = await resolveBox({path, mode})
-
-  // The dir-mode declaration gate: an undeclared non-repo path errors before anything exists.
-  const isRepo = detectMode(box.host.path) === 'repo'
-  const declared = await resolveDeclared(box.host.path, {flag: mode})
-  const gateMessage = await gateWorkdir({
-    path: box.host.path,
-    workdir: box.host.workdir_path,
-    isRepo,
-    declared,
-    provisioned: box.status.provisioned
-  })
-  if (gateMessage !== null) {
-    err(gateMessage)
-    process.exitCode = 1
-    return
-  }
-
-  // Gate each extra mount the same way: undeclared dir-mode errors before anything is created.
-  for (const mount of box.mounts) {
-    const mountGate = await gateMount(mount)
-    if (mountGate !== null) {
-      err(mountGate)
-      process.exitCode = 1
-      return
-    }
-  }
-
-  // Host setup.
+  // Host store, in-tree hygiene, and the redacted resolution snapshot.
   await store.ensureSymlink(box)
+  gitignore.ensureStoreIgnored(box)
+  await diagnostics.writeResolvedBox(box)
 
-  // Keep the store symlink uncommittable in repo boxes (never touches dir boxes).
-  ensureStoreIgnored(box.host.path)
-
-  /* Debugging — write the redacted resolved box, anchored to the box store (never cwd) so
-     `up --path` from another directory targets the right project. */
-  {
-    const debugPath = resolvedBoxPath(box)
-    fs.mkdirSync(dirname(debugPath), {recursive: true})
-    fs.writeFileSync(debugPath, JSON.stringify(redactBoxForDump(box), null, 2))
-  }
-
-  // Provision the agent workdir (repo: clone; dir: one-way synced copy).
+  // Materialize everything the agent mounts, then its runtime configuration.
   await workdir.ensureWorkdir(box)
-
-  // Provision each declared extra mount under mounts/<basename(agent)>/ per its mode + read_only.
   await workdir.ensureMounts(box)
-
-  // Setup guard certificate authority.
   await ca.ensureBoxCa(box)
 
-  // Get agent config for automatic inference setup.
   const seeded = await credentials.seedAgentConfig(box)
-
-  // Get envrionment secrets blob and secret key for guard.
-  const {secretsBlob, secretsKey} = await sealBoxSecrets(box, seeded)
-
-  // Seed agents dsh home from host's dsh home.
+  const sealed = await secrets.sealBoxSecrets(box, seeded)
   await dsh.seedDshHome(box)
+  await compose.writeVolumesOverride(box)
 
-  // Render the agents volumes overrides compose file.
-  await writeVolumesOverride(box)
-
-  // Log pre build info.
-  outPreBuildInfo(box)
-
-  // Env for the docker compose up call.
-  const env = {
-    ...process.env,
-    SLOPBOX_PATH: box.host.path,
-    SLOPBOX_STORE_DIR: box.host.store_path,
-    SLOPBOX_MODE: box.config.mode,
-    SLOPBOX_WORKDIR: box.agent.workdir,
-    SLOPBOX_SUBNET: box.network.subnet,
-    SLOPBOX_GUARD_IP: box.network.guard_ip,
-    SLOPBOX_AGENT_IP: box.network.agent_ip,
-    SLOPBOX_UI_PORT: String(box.ui_relay.host_port),
-    SLOPBOX_EGRESS: box.network.egress,
-    SLOPBOX_SECRETS_KEY: secretsKey,
-    SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
-  }
-
-  // Docker options
-  const opts = {
-    files: [box.host.compose_path, box.host.compose_volumes_path],
-    env,
-    project: box.host.project
-  }
-
-  // Docker compose up sets up the entire stack.
+  const opts = compose.upOptions(box, sealed)
+  report.preBuild(box)
   await docker.up(opts)
 
-  // The UI port is loopback-published at the deterministic project-hash port (see network.js).
-  const host = `127.0.0.1:${box.ui_relay.host_port}`
+  // The URL is the deliverable — print it last, before optional log following.
+  report.waitingForUrl()
+  const token = await dsh.waitForToken(box, opts)
+  report.started(box, token)
 
-  // DSH prints its URL line some time after boot — up to 90s on a cold start.
-  out('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
-  const token = await dsh.waitForToken(box, {env})
-
-  // The URL is the deliverable — print it last, then optionally tail logs.
-  out()
-  outUrlSection(host, token, box)
-  out()
-
-  // Reap backstop to the guard's delete-on-use: a key STILL on disk was never consumed — warn.
-  if (await reapSecretsKey(box)) {
-    err('  ! the guard never consumed its secrets key — leftover key deleted, but this')
-    err('  !   box is running WITHOUT credentials. Check the guard logs:')
-    err(`  !   ${composePrefix(box)} logs guard`)
-    out()
-  }
+  // Reap the backstop to the guard's delete-on-use; warn if it was never consumed.
+  if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)
 
   if (!logs) return
-
   const {code, signal} = await docker.followLogs({...opts, service: box.agent.service})
-  if (signal) return // interrupted (Ctrl-C); leave the exit code as-is
-  process.exitCode = code ?? 1
-}
-
-function redactBoxForDump(box) {
-  const copy = JSON.parse(JSON.stringify(box))
-  for (const entry of copy.api_proxy ?? []) {
-    if (typeof entry.key === 'string') entry.key = '<REDACTED>'
-    if (typeof entry.fake === 'string') entry.fake = '<REDACTED>'
-  }
-  return copy
-}
-
-function outPreBuildInfo(box) {
-  const underProxy = box.api_proxy ?? []
-  if (underProxy.length === 0) {
-    out('  ! no `api_proxy:` found in slopbox.yaml or .slopbox/config/local.yaml — the interceptor')
-    out('  ! will pipe all traffic raw (no credential swap). Declare each LLM service')
-    out('  ! under `api_proxy:` (endpoint + credentials + fake) to re-enable proxying.')
-  } else if (underProxy.some((s) => !s.key)) {
-    out('  ! some api_proxy entries resolve no real key (credentials.path/name unreadable); those')
-    out('  ! hosts will not get a fake swap.')
-    for (const s of underProxy) {
-      if (s.key) continue
-      const hostPath = s.host?.path
-      const hostName = s.host?.name
-      out(`  !   - ${s.name}: key not resolved (host.path=${JSON.stringify(hostPath)}, host.name=${JSON.stringify(hostName)})`)
-    }
-    out('  !   Check the secrets:<name>.host.path is absolute, or relative to the box root (a leading ./ is fine),')
-    out('  !   and that the name slots into the credential file. A relative path no longer resolves against $HOME.')
-  }
-
-  out(`starting agent on ${box.host.path}`)
-  out(`  → store at ${box.host.store_path}`)
-  if (box.config.mode === 'repo') {
-    const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
-    out(`  → repo mode — ${readonly} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
-  } else {
-    const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
-    out(`  → dir mode — ${copy} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
-  }
-  for (const mount of box.mounts) {
-    outMountInfo(mount)
-  }
-}
-
-// Report one extra mount; scratch mounts get a store-backed empty dir, others mode + read-only.
-function outMountInfo(mount) {
-  if (mount.scratch) {
-    out(`  → scratch  — empty store dir at ${mount.store_path} (mounted at ${mount.agent}, writable, persists)`)
-    return
-  }
-  const mode = mount.mode === 'repo' ? 'clone' : 'synced copy'
-  const ro = mount.read_only ? 'read-only' : 'writable'
-  out(`  → mount    — ${ro} ${mode} at ${mount.store_path} (mounted at ${mount.agent})`)
-}
-
-// Full compose -f/-p prefix, so the hints work when pasted from any directory.
-function composePrefix(box) {
-  return `docker compose -f ${box.host.compose_path} -f ${box.host.compose_volumes_path} -p ${box.host.project}`
-}
-
-// Print the agent UI URL and hints for tailing/stopping the stack.
-function outUrlSection(host, token, box) {
-  const compose = composePrefix(box)
-  if (token) {
-    out(`  agent UI : http://${host}/?token=${token}`)
-  } else {
-    out(`  agent UI : http://${host}/?token=<not printed yet>`)
-    out('              no dsh web: line found — dsh may still be booting.')
-    out(`              check: ${compose} logs ${box.agent.service}`)
-    out('              or simply re-run this command once it\'s up (it\'s quick).')
-  }
-  out()
-  out(`  logs     : ${compose} logs -f ${box.agent.service}   (Ctrl-C keeps it running)`)
-  out(`  down     : ${compose} down`)
+  if (!signal) process.exitCode = code ?? 1
 }

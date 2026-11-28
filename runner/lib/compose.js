@@ -58,6 +58,28 @@ export function volumesOverride(box) {
   return {services: {agent: {volumes: agentVolumes(box)}}}
 }
 
+// Build the complete Docker Compose invocation options for one up, including runtime secrets.
+export function upOptions(box, {secretsBlob, secretsKey}) {
+  return {
+    files: [box.host.compose_path, box.host.compose_volumes_path],
+    env: {
+      ...process.env,
+      SLOPBOX_PATH: box.host.path,
+      SLOPBOX_STORE_DIR: box.host.store_path,
+      SLOPBOX_MODE: box.config.mode,
+      SLOPBOX_WORKDIR: box.agent.workdir,
+      SLOPBOX_SUBNET: box.network.subnet,
+      SLOPBOX_GUARD_IP: box.network.guard_ip,
+      SLOPBOX_AGENT_IP: box.network.agent_ip,
+      SLOPBOX_UI_PORT: String(box.ui_relay.host_port),
+      SLOPBOX_EGRESS: box.network.egress,
+      SLOPBOX_SECRETS_KEY: secretsKey,
+      SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
+    },
+    project: box.host.project
+  }
+}
+
 /* Writes the generated override below the store's docker/ dir (removed by `clear`).
  * `up` calls this after the store dir + workdir + mounts are provisioned, so every source
  * path exists; `box.host.compose_volumes_path`'s parent is created here so the nested write

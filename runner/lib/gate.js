@@ -3,6 +3,7 @@ import {join} from 'node:path'
 
 import {formatBytes} from '#runner/util/format.js'
 import {readCarriedLink} from '#runner/util/fs.js'
+import {UserError} from '#runner/util/user-error.js'
 
 /*
  * The dir-mode declaration gate.
@@ -19,10 +20,9 @@ import {readCarriedLink} from '#runner/util/fs.js'
  * would be copied (file count, size, nested-repo count) and how to proceed, before any store
  * dir, store byte, or docker resource is created.
  *
- * This module is pure domain logic: it enumerates a directory and renders the message. The
- * classification (repo vs dir) and declaration check are resolver concerns — the caller
- * (runner/actions/up.js) computes `isRepo`/`declared` and passes them in, because a lib
- * module may not reach into resolvers.
+ * This module owns gate enforcement and its domain logic: it consumes repo/declaration
+ * facts already present on the resolved box, enumerates a rejected directory, and raises
+ * the expected user-facing failure. Formatting and process exit status belong to the CLI.
  */
 
 /* Advisory enumeration caps (see the design doc): past these, enumeration stops and reports
@@ -110,19 +110,30 @@ export function renderGateMessage(path, workdirPath, stats) {
   ].join('\n')
 }
 
-/* The gate's decision. Given whether the path is a repo, whether a declaration exists, and
-   whether the box was provisioned before (the `.slopbox` store symlink exists), returns null
-   when the `up` may proceed, or the onboarding message string when dir mode is undeclared
-   (the caller prints it and exits before provisioning anything). */
-export async function gateWorkdir({path, workdir, isRepo, declared, provisioned}) {
-  // Repo auto-detection needs no declaration; only a non-repo path is gated.
+// Enforce every up gate before the action creates any store bytes or Docker resources.
+export async function enforceUp(box) {
+  const workdirMessage = await gateWorkdir(box)
+  if (workdirMessage !== null) throw new UserError(workdirMessage)
+
+  for (const mount of box.mounts) {
+    const mountMessage = await gateMount(mount)
+    if (mountMessage !== null) throw new UserError(mountMessage)
+  }
+}
+
+/* The workdir gate's decision, using only resolved box facts. Returns null when `up` may
+   proceed, or the onboarding message string when dir mode is undeclared. */
+export async function gateWorkdir(box) {
+  const {path, workdir_path: workdir, is_repo: isRepo} = box.host
+
+  // Physical repo detection needs no declaration; the effective mode may be overridden.
   if (isRepo) return null
 
   // Any declaration (flag or `workdir.mode` in a config layer) lets the dir-mode `up` through.
-  if (declared !== null && declared !== undefined) return null
+  if (box.config.mode_declared) return null
 
   // Consent by existence: a provisioned box (store symlink) needs no re-declaration.
-  if (provisioned) return null
+  if (box.status.provisioned) return null
 
   const stats = await enumerate(path)
   return renderGateMessage(path, workdir, stats)

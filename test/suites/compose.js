@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {agentVolumes, assertStoreRoot, volumesOverride} from '#runner/lib/compose.js'
+import {agentVolumes, assertStoreRoot, upOptions, volumesOverride} from '#runner/lib/compose.js'
 import {storeRoot} from '#runner/resolvers/host.js'
 
 // Every bind source below must start with this store root or agentVolumes' invariant throws.
@@ -84,6 +84,40 @@ describe('assertStoreRoot', () => {
       `${storeRootNow}/projects/box-abc12345/workdir:/data`,
       '/etc/passwd:/leak:ro'
     ], storeRootNow)).toThrow(/outside the store root/)
+  })
+})
+
+describe('upOptions', () => {
+  it('assembles compose files, project, and the full runtime environment', () => {
+    const box = {
+      ...dirBox,
+      host: {
+        ...dirBox.host,
+        path: '/work/data',
+        project: 'slopbox_data-abc12345',
+        compose_path: '/src/docker/compose.yaml'
+      },
+      network: {subnet: '10.200.0.0/24', guard_ip: '10.200.0.2', agent_ip: '10.200.0.3', egress: 'on'},
+      ui_relay: {host_port: 42_000}
+    }
+
+    const opts = upOptions(box, {secretsBlob: 'encrypted-blob', secretsKey: 'secret-key'})
+
+    expect(opts.files).toEqual(['/src/docker/compose.yaml', dirBox.host.compose_volumes_path])
+    expect(opts.project).toBe('slopbox_data-abc12345')
+    expect(opts.env).toMatchObject({
+      SLOPBOX_PATH: '/work/data',
+      SLOPBOX_STORE_DIR: dirBox.host.store_path,
+      SLOPBOX_MODE: 'dir',
+      SLOPBOX_WORKDIR: '/data',
+      SLOPBOX_SUBNET: '10.200.0.0/24',
+      SLOPBOX_GUARD_IP: '10.200.0.2',
+      SLOPBOX_AGENT_IP: '10.200.0.3',
+      SLOPBOX_UI_PORT: '42000',
+      SLOPBOX_EGRESS: 'on',
+      SLOPBOX_SECRETS_KEY: 'secret-key',
+      SLOPBOX_SECRETS_ENCRYPTED: 'encrypted-blob'
+    })
   })
 })
 

@@ -4,6 +4,7 @@ import {Command} from 'commander'
 
 import {up, down, list, clear, status, showHelp} from '#runner/actions/index.js'
 import {err, out} from '#runner/util/logger.js'
+import {UserError} from '#runner/util/user-error.js'
 
 function buildProgram() {
   const program = new Command()
@@ -71,6 +72,6 @@ function run(argv = process.argv) {
 }
 
 run().catch((cause) => {
-  err(cause)
+  err(cause instanceof UserError ? cause.message : cause)
   process.exitCode = 1
 })

@@ -113,12 +113,13 @@ export function mountStorePath(box, agentTarget) {
   return join(storeDir(box), MOUNTS_DIR, basename(agentTarget))
 }
 
-export function resolveHost(base) {
+export function resolveHost(base, {isRepo}) {
   return Object.freeze({
-    // Path-derived core (from box.js) plus the on-disk identity.
+    // Path-derived core (from box.js) plus the on-disk identity and physical repo fact.
     path: base.path,
     name: base.name,
     project: base.project,
+    is_repo: isRepo,
     // Every host-filesystem path lands here (path ownership rule).
     config_path: configPath(base.path),
     root_config_path: rootConfigPath(base.path),
@@ -128,6 +129,8 @@ export function resolveHost(base) {
     compose_path: COMPOSE_PATH,
     // Generated volumes override (see lib/compose.js); passed as a second `-f` to Compose.
     compose_volumes_path: volumesFile(base.path),
+    // Redacted diagnostic snapshot (written by lib/diagnostics.js).
+    resolved_box_path: resolvedBoxPath(base.path),
     // Store root: compose asserts every bind source stays beneath it (store-mediation invariant).
     store_root_path: storeRoot()
   })

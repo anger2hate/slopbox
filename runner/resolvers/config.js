@@ -4,7 +4,7 @@ import types from '#runner/types/index.js'
 
 import {readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
 import {configPath, rootConfigPath, ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
-import {resolveMode, modeOrigin} from '#runner/resolvers/mode.js'
+import {resolveModeFacts, modeOrigin} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
 import {warn} from '#runner/util/logger.js'
 
@@ -80,15 +80,15 @@ function warnConflicts(store, root) {
  * and facts derived *from* it. `configExists` is surfaced here so the orchestrator can pass
  * it to the `status` resolver without the two crossing concerns.
  */
-export async function resolveConfig(base, {mode: flag} = {}) {
+export async function resolveConfig(base, {mode: flag, detectedMode} = {}) {
   const {store, root} = await readConfigLayers(configPath(base.path), rootConfigPath(base.path))
   const configLayers = {store: store !== null, root: root !== null}
   const configExists = configLayers.store || configLayers.root
   const config = configExists ? validateConfigLayers(store, root) : null
-  const mode = await resolveMode(base.path, {flag})
+  const {mode, declared} = resolveModeFacts({flag, store, root, detectedMode})
   const modeOriginLabel = modeOrigin({flag, store, root})
   const apiProxy = await resolveApiProxy(base.path)
-  return {mode, modeOrigin: modeOriginLabel, config, configExists, configLayers, apiProxy}
+  return {mode, modeDeclared: declared, modeOrigin: modeOriginLabel, config, configExists, configLayers, apiProxy}
 }
 
 /* The dot-path leaves where both layers define the path but disagree on the resolved value.

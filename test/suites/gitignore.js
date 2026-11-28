@@ -22,19 +22,23 @@ async function tempRepo() {
   return dir
 }
 
+function boxFor(path, isRepo = true) {
+  return {host: {path, is_repo: isRepo}}
+}
+
 describe('ensureStoreIgnored', () => {
   it('appends .slopbox to an existing .gitignore exactly once', async () => {
     const dir = await tempRepo()
     await writeFile(join(dir, '.gitignore'), 'node_modules\n')
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
       expect(lines.join('\n')).toContain('added \'.slopbox\' to .gitignore')
 
       // Idempotent: a second call is a no-op and appends nothing more.
       lines = []
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
       expect(lines.join('\n')).not.toContain('added \'.slopbox\' to .gitignore')
     } finally {
@@ -47,7 +51,7 @@ describe('ensureStoreIgnored', () => {
     await writeFile(join(dir, '.gitignore'), 'node_modules\n.slopbox\n')
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
       expect(lines.join('\n')).not.toContain('added \'.slopbox\'')
     } finally {
@@ -60,7 +64,7 @@ describe('ensureStoreIgnored', () => {
     await writeFile(join(dir, '.gitignore'), '.slopbox/\n')
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('.slopbox/\n.slopbox\n')
       expect(lines.join('\n')).toContain('added \'.slopbox\'')
     } finally {
@@ -73,7 +77,7 @@ describe('ensureStoreIgnored', () => {
     await writeFile(join(dir, '.gitignore'), 'node_modules')
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('node_modules\n.slopbox\n')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -85,7 +89,7 @@ describe('ensureStoreIgnored', () => {
     await writeFile(join(dir, '.gitignore'), '!.slopbox\n')
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(await readFile(join(dir, '.gitignore'), 'utf8')).toBe('!.slopbox\n')
       expect(lines.join('\n')).not.toContain('added \'.slopbox\'')
     } finally {
@@ -97,7 +101,7 @@ describe('ensureStoreIgnored', () => {
     const dir = await tempRepo()
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir))
       expect(existsSync(join(dir, '.gitignore'))).toBe(false)
       expect(lines.join('\n')).toContain('add ".slopbox" to .gitignore')
       expect(lines.join('\n')).toContain('.git/info/exclude')
@@ -106,11 +110,11 @@ describe('ensureStoreIgnored', () => {
     }
   })
 
-  it('leaves dir boxes (no .git directly in the path) untouched', async () => {
+  it('leaves boxes without the resolved physical repo fact untouched', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slopbox-gitignore-dir-'))
 
     try {
-      ensureStoreIgnored(dir)
+      ensureStoreIgnored(boxFor(dir, false))
       expect(existsSync(join(dir, '.gitignore'))).toBe(false)
       expect(lines.join('\n')).toBe('')
     } finally {

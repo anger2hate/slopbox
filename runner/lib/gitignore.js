@@ -23,10 +23,10 @@ import {out} from '#runner/util/logger.js'
 const ENTRY = '.slopbox'
 
 // Ensure the store symlink is ignored in a repo box; a no-op (and no output) for dir boxes.
-export function ensureStoreIgnored(boxPath) {
-  // Repo boxes only: a `.git` directly in the box path (detectMode), never walking up.
-  if (!existsSync(join(boxPath, '.git'))) return
+export function ensureStoreIgnored(box) {
+  if (!box.host.is_repo) return
 
+  const boxPath = box.host.path
   const gitignore = join(boxPath, '.gitignore')
 
   if (!existsSync(gitignore)) {

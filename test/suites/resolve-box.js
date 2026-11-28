@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
-import {workdirPath, mountStorePath, configPath} from '#runner/resolvers/host.js'
+import {workdirPath, mountStorePath, configPath, resolvedBoxPath} from '#runner/resolvers/host.js'
 import {setEnabled} from '#runner/util/logger.js'
 
 // Stub docker + git seams so read-only resolution returns clean facts without touching the host.
@@ -56,7 +56,10 @@ describe('resolveBox', () => {
       expect(box.agent.workdir).toBe(`/${box.host.name}`)
       expect(box.host.project).toMatch(/^slopbox_[a-z0-9_-]+-[0-9a-f]{8}$/)
       expect(box.config.mode).toBe('dir')
+      expect(box.config.mode_declared).toBe(false)
+      expect(box.host.is_repo).toBe(false)
       expect(box.host.workdir_path).toBe(workdirPath(dir))
+      expect(box.host.resolved_box_path).toBe(resolvedBoxPath(dir))
       expect('workspace_path' in box.host).toBe(false)
       // Resolution is read-only — no local.yaml materializes (that is `up`'s job).
       expect(box.status.config_exists).toBe(false)
@@ -110,6 +113,8 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('dir')
+      expect(box.config.mode_declared).toBe(true)
+      expect(box.host.is_repo).toBe(false)
       expect(box.config.raw.workdir.mode).toBe('dir')
       expect(box.status.config_exists).toBe(true)
       expect(box.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
@@ -126,9 +131,34 @@ describe('resolveBox', () => {
       const box = await resolveBox({path: dir})
 
       expect(box.config.mode).toBe('repo')
+      expect(box.config.mode_declared).toBe(false)
+      expect(box.host.is_repo).toBe(true)
       expect(box.host.workdir_path).toBe(workdirPath(dir))
       // The resolver only REPORTS the workdir fact; it never provisions it (up does).
       expect(box.status.workdir_exists).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('keeps physical repo detection separate from an explicit dir-mode override', async () => {
+    const dir = await tempDir()
+    await mkdir(join(dir, '.git'))
+
+    try {
+      const box = await resolveBox({path: dir, mode: 'dir'})
+      expect(box.host.is_repo).toBe(true)
+      expect(box.config.mode).toBe('dir')
+      expect(box.config.mode_declared).toBe(true)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('rejects an invalid explicit mode during resolution', async () => {
+    const dir = await tempDir()
+    try {
+      await expect(resolveBox({path: dir, mode: 'bogus'})).rejects.toThrow('unknown mode "bogus"')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -5,10 +5,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {
-  detectMode,
-  resolveMode
-} from '#runner/resolvers/mode.js'
+import {detectMode} from '#runner/resolvers/mode.js'
+import {resolveConfig} from '#runner/resolvers/config.js'
 import {projectName, workdirPath, mountStorePath, configPath, storeDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {ensureWorkdir, ensureMount, ensureMounts, ensureContent} from '#runner/lib/workdir.js'
@@ -98,12 +96,17 @@ describe('detectMode', () => {
   })
 })
 
-describe('resolveMode', () => {
+async function resolveWorkdirMode(dir) {
+  const {mode} = await resolveConfig({path: dir}, {detectedMode: detectMode(dir)})
+  return mode
+}
+
+describe('resolved workdir mode', () => {
   it('auto-detects without writing local.yaml (read-only)', async () => {
     const dir = await tempDir()
 
     try {
-      const mode = await resolveMode(dir)
+      const mode = await resolveWorkdirMode(dir)
 
       expect(mode).toBe('dir')
       expect(existsSync(configPath(dir))).toBe(false)
@@ -120,7 +123,7 @@ describe('resolveMode', () => {
       await writeFile(configPath(dir), 'workdir:\n  mode: dir\n')
       await mkdir(join(dir, '.git'))
 
-      expect(await resolveMode(dir)).toBe('dir')
+      expect(await resolveWorkdirMode(dir)).toBe('dir')
 
       // The existing config is left untouched.
       expect(await readFile(configPath(dir), 'utf8')).toBe('workdir:\n  mode: dir\n')
@@ -137,7 +140,7 @@ describe('resolveMode', () => {
       const config = 'runtime: node:22\n'
       await writeFile(configPath(dir), config)
 
-      expect(await resolveMode(dir)).toBe('dir')
+      expect(await resolveWorkdirMode(dir)).toBe('dir')
       expect(await readFile(configPath(dir), 'utf8')).toBe(config)
     } finally {
       await rm(dir, {recursive: true, force: true})

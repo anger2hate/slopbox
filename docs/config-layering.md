@@ -126,7 +126,12 @@ mode is an accidental allowlist. That reasoning holds for the **first** `up`. A 
 that already provisioned was consent given; re-demanding declaration on every repeat
 is ceremony, and the record invented to skip that ceremony is the smell.
 
-New rule for `gateWorkdir` ([gate.js:114](../runner/lib/gate.js#L114)):
+Box resolution exposes the physical repository fact as `box.host.is_repo` and explicit
+mode consent as `box.config.mode_declared`. `gate.enforceUp` consumes those facts and all
+resolved mount records; a rejection raises an expected user error, which the CLI prints
+without a stack trace before setting a non-zero exit status.
+
+New rule for `gateWorkdir` ([gate.js:126](../runner/lib/gate.js#L126)):
 
 - Repo detection passes, as today.
 - Any declaration passes, as today (flag, or `workdir.mode` in either layer).
@@ -135,13 +140,13 @@ New rule for `gateWorkdir` ([gate.js:114](../runner/lib/gate.js#L114)):
 - A **real** `.slopbox` directory does not count: pre-migration or pre-staged store
   material is not consent, matching how `ensureSymlink` already treats real dirs
   ([store.js:33](../runner/lib/store.js#L33)).
-- The gate still runs **before** any store setup ([up.js:29](../runner/actions/up.js#L29)),
+- The gate still runs **before** any store setup ([up.js:17](../runner/actions/up.js#L17)),
   so a gated first `up` never grandfathers itself.
 
 `clear` (bare) deletes the store and the symlink → next `up` is a first `up` again.
 `clear workdir` keeps consent.
 
-The **per-mount** gate ([gate.js:130](../runner/lib/gate.js#L130)) is unchanged:
+The **per-mount** gate ([gate.js:147](../runner/lib/gate.js#L147)) is unchanged:
 mounts arrive via config, so they can always declare `mode: dir` inline, and a
 later-edited config must not be grandfathered by old consent.
 

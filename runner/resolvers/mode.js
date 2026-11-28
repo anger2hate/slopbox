@@ -2,9 +2,9 @@ import {statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {warn} from '#runner/util/logger.js'
-import {configPath, rootConfigPath, CONFIG_FILE, ROOT_CONFIG_FILE} from '#runner/resolvers/host.js'
+import {CONFIG_FILE, ROOT_CONFIG_FILE} from '#runner/resolvers/host.js'
 import {isMode} from '#runner/util/mode.js'
-import {readMergedConfig, readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
+import {mergeConfigs} from '#runner/lib/config.js'
 
 export {MODES} from '#runner/util/mode.js'
 
@@ -18,32 +18,21 @@ export function detectMode(box) {
   }
 }
 
-/* Resolves the effective mode read-only: an explicit valid declaration wins in precedence
-   order (flag → merged config `workdir.mode`), else detection (`.git` directly inside →
-   repo, otherwise dir). An auto-detected `dir` is not itself rejected here — the dir-mode
-   gate (lib/gate.js) turns an *undeclared* dir into an error before provisioning. This
-   resolver never writes; nothing is persisted anywhere (docs/config-layering.md). */
-export async function resolveMode(box, {flag} = {}) {
-  if (isMode(flag)) return flag
+/* Resolves the effective mode and whether it was explicitly declared from config layers
+   already read by the caller. `detectedMode` remains separate: an explicit mode changes
+   provisioning, not the physical repo fact used by the declaration gate. */
+export function resolveModeFacts({flag, store, root, detectedMode}) {
+  if (flag !== undefined && !isMode(flag)) {
+    throw new Error(`slopbox: unknown mode "${flag}" (expected "dir" or "repo")`)
+  }
+  if (isMode(flag)) return {mode: flag, declared: true}
 
-  const {store, root} = await readConfigLayers(configPath(box), rootConfigPath(box))
   const merged = mergeConfigs(root, store)
-  const declared = merged?.workdir?.mode
-  if (isMode(declared)) return declared
+  const requested = merged?.workdir?.mode
+  if (isMode(requested)) return {mode: requested, declared: true}
 
-  warnInvalidMode(declared, store, root)
-  return detectMode(box)
-}
-
-/* Returns the explicitly-declared mode ('dir' | 'repo') in precedence order — flag, then
-   merged config `workdir.mode` — or null when none is set. This is the gate's declaration
-   check: null on a non-repo path means dir mode is undeclared. */
-export async function resolveDeclared(box, {flag} = {}) {
-  if (isMode(flag)) return flag
-
-  const config = await readMergedConfig(configPath(box), rootConfigPath(box))
-  const requested = config?.workdir?.mode
-  return isMode(requested) ? requested : null
+  warnInvalidMode(requested, store, root)
+  return {mode: detectedMode, declared: false}
 }
 
 /* The origin label of the effective mode for `status` (principle 5): the flag, the local
