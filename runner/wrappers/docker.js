@@ -71,9 +71,10 @@ export function publishedPort({name, port, env = process.env} = {}) {
 }
 
 // Stop a named container with a bounded graceful timeout (`docker stop [-t N] <name>`).
+// Captured: `docker stop` echoes the container name to stdout, which we do not want to leak.
 export function stop({name, timeout, env = process.env} = {}) {
-  const args = ['stop', ...(timeout == null ? [] : ['--time', String(timeout)]), name]
-  return run(args, {env})
+  const args = ['stop', ...(timeout == null ? [] : ['--timeout', String(timeout)]), name]
+  return run(args, {capture: true, env})
 }
 
 // Remove a named container, force if still running (`docker rm -f <name>`); best-effort cleanup.

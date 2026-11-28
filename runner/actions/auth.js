@@ -7,6 +7,7 @@ import * as home from '#runner/agent/home.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/auth.js'
+import * as logger from '#runner/util/logger.js'
 import {UserError} from '#runner/util/user-error.js'
 
 /* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
@@ -38,7 +39,12 @@ export async function auth({timeoutMs, intervalMs} = {}) {
 
   // Register signal -> abort before any Docker call (no pre-listener orphan window).
   const controller = new AbortController()
-  const onAbort = () => controller.abort()
+  // Print a newline on intentional interruption: the terminal echos `^C` without one, so
+  // without this the next report line would run into it (e.g. "^C  setup container …").
+  const onAbort = () => {
+    logger.out()
+    controller.abort()
+  }
   process.on('SIGINT', onAbort)
   process.on('SIGTERM', onAbort)
 
