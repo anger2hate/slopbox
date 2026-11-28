@@ -9,7 +9,7 @@ import * as compose from '#runner/lib/compose.js'
 import * as gate from '#runner/lib/gate.js'
 import * as gitignore from '#runner/lib/gitignore.js'
 import * as diagnostics from '#runner/lib/diagnostics.js'
-import * as report from '#runner/lib/up-report.js'
+import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 
 export async function up({path = '.', mode, logs = false} = {}) {

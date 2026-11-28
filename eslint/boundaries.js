@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.url))
 
 /* Layer map for the dependency policies below; checkInternals checks same-layer edges too.
-     actions   runner/actions/    handlers → resolvers, agent, lib, util, wrappers, config
+     actions   runner/actions/    handlers → reports, resolvers, agent, lib, util, wrappers, config
      resolvers runner/resolvers/  read-only fact resolution (never lib/actions/agent)
      lib       runner/lib/        domain logic (never lib→lib)
      agent     runner/agent/      dsh agent integration
@@ -16,7 +16,8 @@ const aliasResolver = fileURLToPath(new URL('./import-resolver.js', import.meta.
      util      runner/util/       leaf helpers
      guard     docker/guard/      standalone package
    File categories: cli=bin/slopbox.js, lib-config=runner/lib/config.js,
-   barrel=runner/actions/index.js, test=test/**+*.test.js (may import anything). */
+   barrel=runner/actions/index.js, action-report=runner/actions/reports/*.js,
+   test=test/**+*.test.js (may import anything). */
 const ELEMENTS = [
   {type: 'actions', pattern: 'runner/actions'},
   {type: 'resolvers', pattern: 'runner/resolvers'},
@@ -32,6 +33,7 @@ const FILES = [
   {pattern: 'bin/slopbox.js', category: 'cli'},
   {pattern: 'runner/lib/config.js', category: 'lib-config'},
   {pattern: 'runner/actions/index.js', category: 'barrel'},
+  {pattern: 'runner/actions/reports/*.js', category: 'action-report'},
   {pattern: 'test/**/*', category: 'test'},
   {pattern: '**/*.test.js', category: 'test'}
 ]
@@ -88,9 +90,9 @@ export default {
         {from: {element: {type: 'agent'}}, allow: {to: {element: {types: ['lib', 'util', 'wrappers']}}}},
         {from: {element: {type: 'agent'}}, allow: {to: {file: {categories: ['lib-config']}}}},
 
-        // actions run handlers: reach resolvers/agent/lib/util/wrappers/config surface, never each other.
+        // Actions reach their reports and supporting layers, but never other action handlers.
         {from: {element: {type: 'actions'}}, allow: {to: {element: {types: ['resolvers', 'agent', 'lib', 'util', 'wrappers']}}}},
-        {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['lib-config']}}}},
+        {from: {element: {type: 'actions'}}, allow: {to: {file: {categories: ['lib-config', 'action-report']}}}},
 
         // The CLI import barrel (runner/actions/index.js) is a flat re-export of the actions.
         {from: {file: {categories: ['barrel']}}, allow: {to: {element: {types: ['actions']}}}},
