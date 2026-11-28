@@ -39,35 +39,44 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
 
 /*
  * Generic token poller (spec §4.4): poll the latest logs for dsh's URL token, returning
- * {kind:'token', token}, {kind:'timeout'}, or {kind:'stopped'}. The `hasExited` lifecycle
- * probe is an adapter the caller supplies; this module owns only polling.
+ * {kind:'token', token}, {kind:'timeout'}, {kind:'stopped'}, or {kind:'interrupted'}. The
+ * `hasExited` lifecycle probe and optional `signal` are adapters the caller supplies; this
+ * module owns only polling.
  *
  * Contract:
  *   - poll the latest logs at `intervalMs` (default 500ms);
  *   - return immediately when a token is found;
  *   - optionally ask whether the resource has exited and return `stopped`;
+ *   - return `interrupted` as soon as `signal` aborts (intentional Ctrl-C, not an exit);
  *   - retry transient log failures while waiting;
  *   - return `timeout` at the `timeoutMs` deadline (default 90s);
- *   - preserve the last polling error as `error` diagnostic context (no secrets dumped).
+ *   - preserve the last polling error as `error` and the last log tail as `logs` (both
+ *     are diagnostic context; the caller is responsible for keeping them credential-safe).
  */
 export async function pollDshToken({
   poll,
   timeoutMs = 90000,
   intervalMs = 500,
-  hasExited = () => false
+  hasExited = () => false,
+  signal = null
 } = {}) {
   const deadline = Date.now() + timeoutMs
   let lastError = null
+  let lastLogs = null
   for (;;) {
+    if (signal?.aborted) return {kind: 'interrupted'}
     let token = null
     try {
-      token = extractToken(await poll())
+      const raw = await poll()
+      lastLogs = raw
+      token = extractToken(raw)
     } catch (cause) {
       lastError = cause // transient log read failure; keep polling.
     }
     if (token !== null) return {kind: 'token', token}
-    if (await hasExited()) return {kind: 'stopped', error: lastError}
-    if (Date.now() >= deadline) return {kind: 'timeout', error: lastError}
+    if (signal?.aborted) return {kind: 'interrupted'}
+    if (await hasExited()) return {kind: 'stopped', error: lastError, logs: lastLogs}
+    if (Date.now() >= deadline) return {kind: 'timeout', error: lastError, logs: lastLogs}
     await sleep(intervalMs)
   }
 }

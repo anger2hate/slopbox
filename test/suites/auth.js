@@ -1,5 +1,5 @@
 import {existsSync} from 'node:fs'
-import {mkdtemp, mkdir, writeFile, stat as statFile, rm} from 'node:fs/promises'
+import {mkdtemp, mkdir, writeFile, stat as statFile, rm, realpath, symlink} from 'node:fs/promises'
 import {homedir, tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
@@ -27,6 +27,22 @@ vi.mock('#runner/wrappers/docker.js', () => ({
 }))
 
 const HOME = '/tmp/master-home'
+const NO_SUCH = new Error('Error: No such object: container')
+const RUNNING = JSON.stringify([{State: {Running: true}}])
+const EXITED = JSON.stringify([{State: {Running: false}}])
+const DAEMON_DOWN = new Error('Cannot connect to the Docker daemon')
+
+// Deterministic inspect sequence consumed in order, repeating the last (Error or JSON string).
+function inspectSequence(responses) {
+  let i = 0
+  docker.inspect.mockReset()
+  docker.inspect.mockImplementation(async () => {
+    const r = responses[Math.min(i, responses.length - 1)]
+    i += 1
+    if (r instanceof Error) throw r
+    return r
+  })
+}
 
 function uid() {
   return process.getuid?.() ?? 1000
@@ -72,6 +88,19 @@ describe('home resolution and preparation', () => {
     }
   })
 
+  it('returns a canonical absolute path (resolves symlinks) for a given home', async () => {
+    const root = await tempDir('slopbox-auth-home-')
+    const real = join(root, 'real-home')
+    const link = join(root, 'link-home')
+    try {
+      await mkdir(real, {recursive: true})
+      await symlink(real, link)
+      expect(await prepareMasterHome(link)).toBe(await realpath(real))
+    } finally {
+      await rm(root, {recursive: true, force: true})
+    }
+  })
+
   it('derives a deterministic container name and non-secret labels from the path', () => {
     const name = authContainerName(HOME)
     expect(name).toMatch(/^slopbox-auth-[0-9a-f]{12}$/)
@@ -94,9 +123,10 @@ describe('pollDshToken', () => {
     expect(calls).toBe(2)
   })
 
-  it('returns timeout at the deadline', async () => {
+  it('returns timeout at the deadline, preserving the last log tail', async () => {
     const result = await pollDshToken({poll: async () => 'booting...', timeoutMs: 10, intervalMs: 2})
     expect(result.kind).toBe('timeout')
+    expect(result.logs).toBe('booting...')
   })
 
   it('retries transient log failures', async () => {
@@ -109,7 +139,7 @@ describe('pollDshToken', () => {
     await expect(pollDshToken({poll, intervalMs: 1})).resolves.toEqual({kind: 'token', token: 'tok123'})
   })
 
-  it('returns stopped on early exit, preserving the last error', async () => {
+  it('returns stopped on early exit, preserving the last error and logs', async () => {
     const result = await pollDshToken({
       poll: async () => { throw new Error('container gone') },
       hasExited: async () => true,
@@ -117,6 +147,18 @@ describe('pollDshToken', () => {
     })
     expect(result.kind).toBe('stopped')
     expect(result.error.message).toBe('container gone')
+  })
+
+  it('returns interrupted when the signal aborts, without waiting for the deadline', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const result = await pollDshToken({
+      poll: async () => 'booting...',
+      timeoutMs: 90000,
+      intervalMs: 500,
+      signal: controller.signal
+    })
+    expect(result.kind).toBe('interrupted')
   })
 })
 
@@ -197,10 +239,12 @@ describe('auth lifecycle and cleanup', () => {
   let lines
   let errors
   let root
+  let stopped
 
   beforeEach(async () => {
     lines = []
     errors = []
+    stopped = false
     setOutput((...args) => lines.push(...args))
     setError((...args) => errors.push(...args))
     root = await tempDir('slopbox-auth-run-')
@@ -210,9 +254,16 @@ describe('auth lifecycle and cleanup', () => {
     docker.runDetached.mockReset().mockResolvedValue('cid123')
     docker.containerLogs.mockReset().mockResolvedValue('dsh web: http://127.0.0.1:3080/?token=tok456')
     docker.publishedPort.mockReset().mockResolvedValue('127.0.0.1:52184')
-    docker.inspect.mockReset().mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
-    docker.stop.mockReset().mockResolvedValue(undefined)
+    docker.stop.mockReset().mockImplementation(async () => { stopped = true })
     docker.remove.mockReset().mockResolvedValue(undefined)
+
+    // inspect: duplicate check rejects "not found", then running until stop() flags teardown.
+    docker.inspect.mockReset()
+    docker.inspect.mockRejectedValueOnce(NO_SUCH)
+    docker.inspect.mockImplementation(async () => {
+      if (stopped) throw NO_SUCH
+      return RUNNING
+    })
   })
 
   afterEach(async () => {
@@ -221,9 +272,6 @@ describe('auth lifecycle and cleanup', () => {
   })
 
   it('runs the happy path, prints the loopback URL, and stops on interrupt', async () => {
-    // First inspect is the duplicate check (container absent → reject), later ones are running().
-    docker.inspect.mockRejectedValueOnce(new Error('no such container: slopbox-auth-...'))
-
     const timer = setTimeout(() => process.emit('SIGINT'), 60)
     try {
       await auth()
@@ -238,29 +286,81 @@ describe('auth lifecycle and cleanup', () => {
     expect(lines.join('\n')).toContain('setup container stopped and removed')
   })
 
-  it('fails with safe recovery instructions on a duplicate setup container', async () => {
-    // The duplicate check sees a running container.
-    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+  it('surfaces a cleanup failure on Ctrl-C instead of claiming removal', async () => {
+    docker.remove.mockRejectedValue(new Error('permission denied'))
 
-    await expect(auth()).rejects.toThrow(/already running/)
-    await expect(auth()).rejects.toThrow(/docker rm -f/)
+    const timer = setTimeout(() => process.emit('SIGINT'), 60)
+    try {
+      await expect(auth()).rejects.toThrow(/failed to remove/)
+    } finally {
+      clearTimeout(timer)
+    }
+    expect(lines.join('\n')).not.toContain('setup container stopped and removed')
+  })
+
+  it('distinguishes an interrupted startup (Ctrl-C before URL) from a timeout', async () => {
+    docker.containerLogs.mockResolvedValue('booting...')
+    const timer = setTimeout(() => process.emit('SIGINT'), 30)
+    try {
+      await auth()
+    } finally {
+      clearTimeout(timer)
+    }
+    // Did not wait 90s and did not throw a timeout; printed the interrupted notice instead.
+    expect(lines.join('\n')).toContain('setup interrupted')
+    expect(lines.join('\n')).not.toContain('setup UI :')
+  })
+
+  it('fails with safe recovery instructions on a duplicate setup container', async () => {
+    const homePath = join(root, '.dsh')
+    await mkdir(homePath, {recursive: true})
+    const canonical = await realpath(homePath)
+    docker.inspect.mockReset()
+    docker.inspect.mockResolvedValue(JSON.stringify([{
+      State: {Running: true},
+      Config: {Labels: authLabels(canonical)}
+    }]))
+
+    const outcome = auth()
+    await expect(outcome).rejects.toThrow(/already running/)
+    await expect(outcome).rejects.toThrow(/docker rm -f/)
     expect(docker.build).not.toHaveBeenCalled()
   })
 
-  it('throws and stops on early container exit before the URL prints', async () => {
-    // Duplicate check sees no container; the poll's hasExited then sees it exited (no token).
-    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
-    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: false}}]))
-    docker.containerLogs.mockResolvedValue('booting...')
+  it('reports a name collision without suggesting deletion for an unlabelled container', async () => {
+    docker.inspect.mockReset()
+    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}, Config: {Labels: {}}}]))
 
-    await expect(auth()).rejects.toThrow(/exited before printing/)
-    // Cleanup is attempted even on the failure path.
+    const outcome = auth()
+    await expect(outcome).rejects.toThrow(/not a slopbox auth setup/)
+    await expect(outcome).rejects.not.toThrow(/docker rm -f/)
+    expect(docker.build).not.toHaveBeenCalled()
+  })
+
+  it('propagates an unexpected inspect failure rather than treating it as exit', async () => {
+    // First inspect is the duplicate check (not found); the poll then hits a daemon failure.
+    inspectSequence([NO_SUCH, DAEMON_DOWN])
+
+    await expect(auth()).rejects.toThrow(/could not inspect/)
+  })
+
+  it('throws and stops on early container exit before the URL prints, with diagnostics', async () => {
+    docker.containerLogs.mockResolvedValue('booting...\nsome boot error')
+    inspectSequence([NO_SUCH, EXITED])
+
+    const outcome = auth()
+    await expect(outcome).rejects.toThrow(/exited before printing its URL/)
+    await expect(outcome).rejects.toThrow(/some boot error/)
     expect(docker.stop).toHaveBeenCalled()
   })
 
   it('throws on URL timeout and still attempts cleanup', async () => {
-    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
-    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+    docker.inspect.mockReset()
+    docker.inspect.mockRejectedValueOnce(NO_SUCH)
+    docker.inspect.mockImplementation(async () => {
+      if (stopped) throw NO_SUCH
+      return RUNNING
+    })
     docker.containerLogs.mockResolvedValue('booting...')
 
     await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow(/timed out/)
@@ -271,8 +371,6 @@ describe('auth lifecycle and cleanup', () => {
     const home = join(root, '.dsh')
     await mkdir(home, {recursive: true})
     await writeFile(join(home, 'keep.txt'), 'keep')
-    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
-    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
     docker.containerLogs.mockResolvedValue('booting...')
 
     await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow()

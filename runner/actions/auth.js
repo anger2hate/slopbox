@@ -9,9 +9,9 @@ import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/auth.js'
 import {UserError} from '#runner/util/user-error.js'
 
-/* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the master home,
-   build the pinned setup image, run dsh Web as a non-root, loopback-only setup container,
-   discover the token, wait for Ctrl-C, then clean up while preserving the host home. */
+/* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
+   home, build the pinned setup image, run dsh Web as a non-root, loopback-only setup
+   container, discover the token, wait for Ctrl-C, then clean up while preserving the home. */
 
 const AGENT_DOCKERFILE = fileURLToPath(new URL('../../docker/agent/Dockerfile', import.meta.url))
 const AGENT_CONTEXT = fileURLToPath(new URL('../../docker/agent/', import.meta.url))
@@ -24,58 +24,63 @@ const WEB_PORT = 3080
 const CONTAINER_HOME = '/dsh-home'
 const CONTAINER_WORKDIR = '/tmp'
 
+// Sentinel thrown when an intentional Ctrl-C/SIGTERM arrives outside the token poller.
+const INTERRUPTED = Symbol('interrupted')
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function auth({timeoutMs, intervalMs} = {}) {
-  const master = home.masterHome()
-  await home.prepareMasterHome(master)
-  report.preparing(master)
+  const canonical = await home.prepareMasterHome()
+  report.preparing(canonical)
 
-  const name = home.authContainerName(master)
-  const labels = home.authLabels(master)
+  const name = home.authContainerName(canonical)
+  const labels = home.authLabels(canonical)
 
-  await assertNoExistingAuth(name)
+  // Register signal -> abort before any Docker call (no pre-listener orphan window).
+  const controller = new AbortController()
+  const onAbort = () => controller.abort()
+  process.on('SIGINT', onAbort)
+  process.on('SIGTERM', onAbort)
 
-  report.building()
-  await docker.build({tag: home.AUTH_IMAGE_TAG, file: AGENT_DOCKERFILE, context: AGENT_CONTEXT})
-
-  report.starting()
-  const runArgs = runArgsFor(master, name, labels)
-  await docker.runDetached({args: runArgs})
-
-  return runSetup({master, name, timeoutMs, intervalMs})
-}
-
-/*
- * Run the setup loop from container creation onward: discover the token (or report a
- * startup failure), then keep the foreground CLI alive until an intentional Ctrl-C or an
- * unexpected exit. `finally` guarantees cleanup while the host home is preserved.
- */
-async function runSetup({master, name, timeoutMs, intervalMs}) {
-  const stop = async () => {
-    try {
-      await docker.stop({name, timeout: 10})
-    } catch {
-      // `--rm` removes a stopped container; a stop failure must not hide the primary error.
-    }
-  }
-
-  let interruptedBySignal = false
-  const onSignal = () => { interruptedBySignal = true }
-  process.on('SIGINT', onSignal)
-  process.on('SIGTERM', onSignal)
+  let started = false
+  let interrupted = false
+  let error = null
 
   try {
-    const poll = async () => docker.containerLogs({name})
-    const hasExited = async () => !(await running(name))
+    throwInterruptedIf(controller.signal)
+    await assertNoExistingAuth(name, labels)
+    throwInterruptedIf(controller.signal)
 
-    const result = await dsh.pollDshToken({poll, hasExited, timeoutMs, intervalMs})
+    report.building()
+    await docker.build({tag: home.AUTH_IMAGE_TAG, file: AGENT_DOCKERFILE, context: AGENT_CONTEXT})
+    throwInterruptedIf(controller.signal)
 
+    report.starting()
+    await docker.runDetached({args: runArgsFor(canonical, name, labels)})
+    started = true
+
+    const result = await dsh.pollDshToken({
+      poll: async () => docker.containerLogs({name}),
+      hasExited: async () => !(await containerRunning(name)),
+      timeoutMs,
+      intervalMs,
+      signal: controller.signal
+    })
+
+    if (result.kind === 'interrupted') throw INTERRUPTED
     if (result.kind === 'stopped') {
-      throw new UserError('slopbox: the setup container exited before printing its URL')
+      throw new UserError(report.startupFailureText({
+        reason: 'the setup container exited before printing its URL',
+        error: result.error,
+        logs: result.logs
+      }))
     }
     if (result.kind === 'timeout') {
-      throw new UserError('slopbox: timed out waiting for the setup URL')
+      throw new UserError(report.startupFailureText({
+        reason: 'timed out waiting for the setup URL',
+        error: result.error,
+        logs: result.logs
+      }))
     }
 
     const address = await docker.publishedPort({name, port: WEB_PORT})
@@ -85,22 +90,46 @@ async function runSetup({master, name, timeoutMs, intervalMs}) {
     report.ready(address, result.token)
 
     // Keep the CLI alive until Ctrl-C or an unexpected container exit.
-    while (!interruptedBySignal && (await running(name))) {
+    while (!controller.signal.aborted && (await containerRunning(name))) {
       await sleep(250)
     }
-
-    if (!interruptedBySignal) {
+    if (!controller.signal.aborted) {
       throw new UserError('slopbox: the setup container exited unexpectedly')
     }
-
-    report.stopped(master)
-    await postflight(master)
-    report.nextSteps()
+    // Intentional Ctrl-C after the URL printed: fall through to the success path.
+  } catch (cause) {
+    if (cause === INTERRUPTED) interrupted = true
+    else error = cause
   } finally {
-    process.removeListener('SIGINT', onSignal)
-    process.removeListener('SIGTERM', onSignal)
-    await stop()
+    process.removeListener('SIGINT', onAbort)
+    process.removeListener('SIGTERM', onAbort)
   }
+
+  // Clean up the container (if created) before reporting success, on every exit path.
+  if (started) {
+    try {
+      await teardown(name)
+    } catch (teardownCause) {
+      if (error) report.cleanupWarning(name)
+      else error = teardownCause // success/interrupt path: cleanup failure is the real problem
+    }
+  }
+
+  if (error) throw error
+
+  if (interrupted) {
+    report.interrupted()
+    return
+  }
+
+  report.stopped(canonical)
+  await postflight(canonical)
+  report.nextSteps()
+}
+
+// Throw the interruption sentinel when the signal has already aborted.
+function throwInterruptedIf(signal) {
+  if (signal?.aborted) throw INTERRUPTED
 }
 
 // Build the `docker run` argument list per spec §4.3 (non-root, loopback-only, no DinD/socket).
@@ -133,27 +162,61 @@ export function runArgsFor(master, name, labels) {
   ]
 }
 
-// Is a named container currently running? inspect failure (missing container) => false.
-async function running(name) {
+// Stop the setup container gracefully, force-remove as fallback, then verify it is gone.
+async function teardown(name) {
   try {
-    const raw = await docker.inspect({ids: [name]})
-    const info = JSON.parse(raw)[0]
-    return info?.State?.Running === true
+    await docker.stop({name, timeout: 10})
   } catch {
-    return false
+    // Graceful stop failed (or already removed); fall through to forced removal.
+  }
+  try {
+    await docker.remove({name})
+  } catch (cause) {
+    if (!isNotFound(cause)) {
+      throw new UserError(`slopbox: failed to remove setup container "${name}": ${cause.message}`)
+    }
+  }
+  if (await inspectOne(name)) {
+    throw new UserError(`slopbox: setup container "${name}" still exists after cleanup`)
   }
 }
 
-// Fail fast when a setup container for this master path already exists (spec §5/§4.5).
-async function assertNoExistingAuth(name) {
-  let exists = false
+// Inspect a named container: null when absent, raw object otherwise; failures become UserError.
+async function inspectOne(name) {
+  let raw
   try {
-    const raw = await docker.inspect({ids: [name]})
-    exists = JSON.parse(raw).length > 0
-  } catch {
-    // inspect failed (no such container) — nothing to guard against.
+    raw = await docker.inspect({ids: [name]})
+  } catch (cause) {
+    if (isNotFound(cause)) return null
+    throw new UserError(`slopbox: could not inspect setup container "${name}": ${cause.message}`)
   }
-  if (exists) throw new UserError(report.duplicateAuthText(name))
+  return JSON.parse(raw)[0] ?? null
+}
+
+// Is a named container currently running? Absent => false; inspection failure propagates.
+async function containerRunning(name) {
+  const info = await inspectOne(name)
+  return info?.State?.Running === true
+}
+
+// A Docker CLI "no such object" is absence, not an error; everything else is a real failure.
+function isNotFound(error) {
+  const msg = String(error?.message ?? error ?? '')
+  return /no such (object|container)/i.test(msg) || /\bnot found\b/i.test(msg)
+}
+
+// Fail fast on a name collision (auth-labelled duplicate/orphan vs unrelated container).
+async function assertNoExistingAuth(name, expectedLabels) {
+  const info = await inspectOne(name)
+  if (!info) return
+
+  const actual = info.Config?.Labels ?? {}
+  const isOurs =
+    actual[home.AUTH_LABEL] === expectedLabels[home.AUTH_LABEL] &&
+    actual[home.AUTH_HOME_LABEL] === expectedLabels[home.AUTH_HOME_LABEL]
+
+  if (isOurs) throw new UserError(report.duplicateAuthText(name))
+  throw new UserError(report.nameCollisionText(name))
 }
 
 /*
