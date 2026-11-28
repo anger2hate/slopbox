@@ -172,13 +172,20 @@ slopbox up --path ~/repo
 working directory; every verb that takes a path takes it as `--path`:
 
 ```sh
-slopbox up           # start the agent (resume if one already exists)
-slopbox down         # tear down the agent
-slopbox status       # show the session, mode, mounted scope, and config
+slopbox up            # start the agent (resume if one already exists)
+slopbox down          # tear down the agent
+slopbox status        # show the session, mode, mounted scope, and config
 slopbox clear [scope] # remove the agent and all of the slopbox store for the box
-                     #   scope: 'docker', 'workdir', or omit for everything
-slopbox list         # list all boxes on this machine
+                      #   scope: 'docker', 'workdir', or omit for everything
+slopbox list          # list all boxes on this machine
+slopbox auth          # temp dsh setup UI to configure providers and credentials
 ```
+
+`slopbox auth` starts a short-lived, trusted dsh Web container (non-root, loopback-only)
+that mounts your host dsh home so you can configure providers and API keys through
+**Settings → Models**. Press Ctrl-C when done; the container is removed and your dsh
+configuration persists. See the [`slopbox auth` specification](docs/slopbox-auth-spec.md)
+and the [credential security guide](docs/slopbox-auth-security.md) for details.
 
 To tail the agent's output, run `slopbox up --logs` (follows after the URL prints), or use
 the `docker compose logs -f ...` command that `slopbox up` prints for your box.

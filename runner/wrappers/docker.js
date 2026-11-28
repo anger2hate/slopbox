@@ -44,6 +44,43 @@ function fileArgs(files) {
   return (files ?? []).flatMap((f) => ['-f', f])
 }
 
+/*
+ * Non-compose `docker` transport for the auth setup flow: building the setup image and
+ * running/inspecting a single detached container. Policy (names, labels, mounts, ports,
+ * capabilities) lives in the caller; these are thin 1:1 arg shims like the compose ones above.
+ */
+
+// Build the setup image: `docker build -t <tag> -f <file> <context>` (cached every run).
+export function build({tag, file, context, env = process.env} = {}) {
+  return run(['build', '--tag', tag, '--file', file, context], {env})
+}
+
+// Run a detached --rm container; captures id; `args` is the run tail sans the rm/detach flags.
+export function runDetached({args = [], env = process.env} = {}) {
+  return run(['run', '--rm', '--detach', ...args], {capture: true, env})
+}
+
+// Latest logs of a named container as a string (`docker logs --no-color <name>`).
+export function containerLogs({name, env = process.env} = {}) {
+  return run(['logs', '--no-color', name], {capture: true, env})
+}
+
+// Published host address of a named container's port (`docker port <name> <port>`).
+export function publishedPort({name, port, env = process.env} = {}) {
+  return run(['port', name, String(port)], {capture: true, env})
+}
+
+// Stop a named container with a bounded graceful timeout (`docker stop [-t N] <name>`).
+export function stop({name, timeout, env = process.env} = {}) {
+  const args = ['stop', ...(timeout == null ? [] : ['--time', String(timeout)]), name]
+  return run(args, {env})
+}
+
+// Remove a named container, force if still running (`docker rm -f <name>`); best-effort cleanup.
+export function remove({name, env = process.env} = {}) {
+  return run(['rm', '--force', name], {capture: true, env})
+}
+
 // Builds `docker compose -f <file...> [-p <project>] <args...>`.
 function composeArgs(project, args, files) {
   const base = ['compose', ...fileArgs(files)]

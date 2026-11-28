@@ -1,11 +1,11 @@
 import {randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {mkdir, readdir, writeFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {dirname, join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
 import {AGENT_MANIFEST_REL} from '#runner/util/agent-paths.js'
+import {masterHome} from '#runner/util/master-home.js'
 
 /*
  * Agent-side credential generation + manifest: producing the generated fake credential
@@ -33,11 +33,6 @@ export function agentManifestPath(box) {
 
 // Default manifest agent.path: the container dsh credential store (~ expanded in-container).
 const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
-
-// The shared master dsh home the profile tree copies from (same source seedDshHome uses).
-function masterHome() {
-  return process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
-}
 
 /*
  * Produces a fresh agent-side fake for one credential name: a new random 32-byte

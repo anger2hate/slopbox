@@ -1,0 +1,281 @@
+import {existsSync} from 'node:fs'
+import {mkdtemp, mkdir, writeFile, stat as statFile, rm} from 'node:fs/promises'
+import {homedir, tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+
+import * as docker from '#runner/wrappers/docker.js'
+import {
+  masterHome,
+  prepareMasterHome,
+  authContainerName,
+  authLabels,
+  AUTH_IMAGE_TAG
+} from '#runner/agent/home.js'
+import {pollDshToken, waitForToken} from '#runner/agent/dsh.js'
+import {auth, runArgsFor} from '#runner/actions/auth.js'
+import {setOutput, setError} from '#runner/util/logger.js'
+
+vi.mock('#runner/wrappers/docker.js', () => ({
+  build: vi.fn(),
+  runDetached: vi.fn(),
+  containerLogs: vi.fn(),
+  publishedPort: vi.fn(),
+  inspect: vi.fn(),
+  stop: vi.fn(),
+  remove: vi.fn()
+}))
+
+const HOME = '/tmp/master-home'
+
+function uid() {
+  return process.getuid?.() ?? 1000
+}
+function gid() {
+  return process.getgid?.() ?? 1000
+}
+
+async function tempDir(prefix) {
+  return await mkdtemp(join(tmpdir(), prefix))
+}
+
+describe('home resolution and preparation', () => {
+  it('defaults to ~/.dsh when DSH_HOME_MASTER is unset', () => {
+    expect(masterHome({})).toBe(join(homedir(), '.dsh'))
+  })
+
+  it('prefers DSH_HOME_MASTER and ignores DSH_HOME', () => {
+    expect(masterHome({DSH_HOME_MASTER: '/x/.dsh', DSH_HOME: '/in-container'})).toBe('/x/.dsh')
+  })
+
+  it('creates a missing master home with mode 0700 without pre-creating credentials', async () => {
+    const root = await tempDir('slopbox-auth-home-')
+    const home = join(root, '.dsh')
+    try {
+      await prepareMasterHome(home)
+      expect((await statFile(home)).mode & 0o777).toBe(0o700)
+      expect(existsSync(join(home, '.credentials.yaml'))).toBe(false)
+    } finally {
+      await rm(root, {recursive: true, force: true})
+    }
+  })
+
+  it('does not chmod an existing directory', async () => {
+    const root = await tempDir('slopbox-auth-home-')
+    const home = join(root, '.dsh')
+    try {
+      await mkdir(home, {mode: 0o755})
+      await prepareMasterHome(home)
+      expect((await statFile(home)).mode & 0o777).toBe(0o755)
+    } finally {
+      await rm(root, {recursive: true, force: true})
+    }
+  })
+
+  it('derives a deterministic container name and non-secret labels from the path', () => {
+    const name = authContainerName(HOME)
+    expect(name).toMatch(/^slopbox-auth-[0-9a-f]{12}$/)
+    expect(authContainerName(HOME)).toBe(name)
+    expect(authLabels(HOME)).toEqual({
+      'slopbox.auth': 'true',
+      'slopbox.auth.home': name.slice('slopbox-auth-'.length)
+    })
+  })
+})
+
+describe('pollDshToken', () => {
+  it('returns the token as soon as it appears', async () => {
+    let calls = 0
+    const poll = async () => {
+      calls += 1
+      return calls >= 2 ? 'dsh web: http://127.0.0.1:3080/?token=tok123' : 'booting...'
+    }
+    await expect(pollDshToken({poll, intervalMs: 1})).resolves.toEqual({kind: 'token', token: 'tok123'})
+    expect(calls).toBe(2)
+  })
+
+  it('returns timeout at the deadline', async () => {
+    const result = await pollDshToken({poll: async () => 'booting...', timeoutMs: 10, intervalMs: 2})
+    expect(result.kind).toBe('timeout')
+  })
+
+  it('retries transient log failures', async () => {
+    let calls = 0
+    const poll = async () => {
+      calls += 1
+      if (calls === 1) throw new Error('no logs yet')
+      return 'dsh web: http://127.0.0.1:3080/?token=tok123'
+    }
+    await expect(pollDshToken({poll, intervalMs: 1})).resolves.toEqual({kind: 'token', token: 'tok123'})
+  })
+
+  it('returns stopped on early exit, preserving the last error', async () => {
+    const result = await pollDshToken({
+      poll: async () => { throw new Error('container gone') },
+      hasExited: async () => true,
+      intervalMs: 1
+    })
+    expect(result.kind).toBe('stopped')
+    expect(result.error.message).toBe('container gone')
+  })
+})
+
+describe('waitForToken (compat adapter)', () => {
+  const boxStub = {
+    host: {compose_path: '/repo/docker/compose.yaml', project: 'p'},
+    agent: {service: 'agent'}
+  }
+
+  it('maps token to the token; timeout to null', async () => {
+    await expect(waitForToken(boxStub, {
+      readLogs: async () => 'dsh web: http://x/?token=tok',
+      intervalMs: 1
+    })).resolves.toBe('tok')
+    await expect(waitForToken(boxStub, {
+      readLogs: async () => 'booting...',
+      timeoutMs: 5,
+      intervalMs: 1
+    })).resolves.toBeNull()
+  })
+})
+
+describe('runArgsFor (docker arguments)', () => {
+  const labels = {'slopbox.auth': 'true', 'slopbox.auth.home': 'abc123'}
+
+  it('emits exactly one host bind and all required overrides', () => {
+    const args = runArgsFor(HOME, 'slopbox-auth-abc123', labels)
+
+    expect(args).toContain('--init')
+    expect(args).toContain('--name')
+    expect(args).toContain('slopbox-auth-abc123')
+    expect(args).toContain('--entrypoint')
+    expect(args).toContain('dsh')
+    expect(args).toContain('--user')
+    expect(args).toContain(`${uid()}:${gid()}`)
+    expect(args).toContain('--workdir')
+    expect(args).toContain('/tmp')
+    expect(args).toContain('--cap-drop')
+    expect(args).toContain('ALL')
+    expect(args).toContain('--security-opt')
+    expect(args).toContain('no-new-privileges')
+    expect(args).toContain(AUTH_IMAGE_TAG)
+    expect(args).toContain('--profile')
+    expect(args).toContain('web')
+    expect(args).toContain('--no-open')
+
+    expect(args).toContain('--volume')
+    expect(args).toContain(`${HOME}:/dsh-home`)
+    expect(args).toContain('--env')
+    expect(args).toContain('DSH_HOME=/dsh-home')
+    expect(args).toContain('HOME=/tmp')
+
+    expect(args.filter((a) => a === '--volume')).toHaveLength(1)
+    expect(args.filter((a) => a === '--publish')).toHaveLength(1)
+    expect(args).toContain('127.0.0.1::3080')
+  })
+
+  it('emits no project, socket, manifest, CA, sealed-secret, or provider-key inputs', () => {
+    const args = runArgsFor(HOME, 'slopbox-auth-abc123', labels).join(' ')
+    for (const forbidden of [
+      'SLOPBOX_SECRETS_ENCRYPTED',
+      'SLOPBOX_SECRETS_KEY',
+      'secrets.key',
+      'manifest.json',
+      'ca.crt',
+      '/var/run/docker.sock',
+      'API_KEY',
+      '--privileged',
+      '--cap-add',
+      'SLOPBOX_WORKDIR'
+    ]) {
+      expect(args).not.toContain(forbidden)
+    }
+  })
+})
+
+describe('auth lifecycle and cleanup', () => {
+  let lines
+  let errors
+  let root
+
+  beforeEach(async () => {
+    lines = []
+    errors = []
+    setOutput((...args) => lines.push(...args))
+    setError((...args) => errors.push(...args))
+    root = await tempDir('slopbox-auth-run-')
+    vi.stubEnv('DSH_HOME_MASTER', join(root, '.dsh'))
+
+    docker.build.mockReset().mockResolvedValue(undefined)
+    docker.runDetached.mockReset().mockResolvedValue('cid123')
+    docker.containerLogs.mockReset().mockResolvedValue('dsh web: http://127.0.0.1:3080/?token=tok456')
+    docker.publishedPort.mockReset().mockResolvedValue('127.0.0.1:52184')
+    docker.inspect.mockReset().mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+    docker.stop.mockReset().mockResolvedValue(undefined)
+    docker.remove.mockReset().mockResolvedValue(undefined)
+  })
+
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, {recursive: true, force: true})
+  })
+
+  it('runs the happy path, prints the loopback URL, and stops on interrupt', async () => {
+    // First inspect is the duplicate check (container absent → reject), later ones are running().
+    docker.inspect.mockRejectedValueOnce(new Error('no such container: slopbox-auth-...'))
+
+    const timer = setTimeout(() => process.emit('SIGINT'), 60)
+    try {
+      await auth()
+    } finally {
+      clearTimeout(timer)
+    }
+
+    expect(docker.build).toHaveBeenCalled()
+    expect(docker.runDetached).toHaveBeenCalled()
+    expect(docker.stop).toHaveBeenCalledWith({name: expect.stringMatching(/^slopbox-auth-/), timeout: 10})
+    expect(lines.join('\n')).toContain('http://127.0.0.1:52184/?token=tok456')
+    expect(lines.join('\n')).toContain('setup container stopped and removed')
+  })
+
+  it('fails with safe recovery instructions on a duplicate setup container', async () => {
+    // The duplicate check sees a running container.
+    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+
+    await expect(auth()).rejects.toThrow(/already running/)
+    await expect(auth()).rejects.toThrow(/docker rm -f/)
+    expect(docker.build).not.toHaveBeenCalled()
+  })
+
+  it('throws and stops on early container exit before the URL prints', async () => {
+    // Duplicate check sees no container; the poll's hasExited then sees it exited (no token).
+    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
+    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: false}}]))
+    docker.containerLogs.mockResolvedValue('booting...')
+
+    await expect(auth()).rejects.toThrow(/exited before printing/)
+    // Cleanup is attempted even on the failure path.
+    expect(docker.stop).toHaveBeenCalled()
+  })
+
+  it('throws on URL timeout and still attempts cleanup', async () => {
+    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
+    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+    docker.containerLogs.mockResolvedValue('booting...')
+
+    await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow(/timed out/)
+    expect(docker.stop).toHaveBeenCalled()
+  })
+
+  it('preserves the master home across a failed run', async () => {
+    const home = join(root, '.dsh')
+    await mkdir(home, {recursive: true})
+    await writeFile(join(home, 'keep.txt'), 'keep')
+    docker.inspect.mockRejectedValueOnce(new Error('no such container'))
+    docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}}]))
+    docker.containerLogs.mockResolvedValue('booting...')
+
+    await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow()
+    expect(existsSync(join(home, 'keep.txt'))).toBe(true)
+  })
+})

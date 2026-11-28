@@ -1,11 +1,11 @@
 import {createCipheriv, randomBytes} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {mkdir, rm, writeFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
 
 import {readYaml} from '#runner/util/yaml.js'
 import {getPath} from '#runner/util/credentials.js'
+import {masterHome} from '#runner/util/master-home.js'
 
 /*
  * Runner-side secret handling.
@@ -77,7 +77,7 @@ export async function reapSecretsKey(box) {
 
 // Seal master creds + resolved api_proxy table for the guard; returns the SLOPBOX_SECRETS_* env.
 export async function sealBoxSecrets(box, seeded) {
-  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
+  const master = masterHome()
   const masterCreds = await readMasterCredentials(master)
 
   const fakes = seeded?.fakes

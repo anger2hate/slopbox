@@ -1,11 +1,11 @@
 import {randomUUID} from 'node:crypto'
 import {existsSync} from 'node:fs'
 import {mkdir, writeFile} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {basename, join} from 'node:path'
 
 import {logs} from '#runner/wrappers/docker.js'
 import {copyTree} from '#runner/util/fs.js'
+import {masterHome} from '#runner/util/master-home.js'
 
 /*
  * Everything slopbox knows about *driving the dsh agent itself*: seeding its durable home
@@ -29,16 +29,45 @@ export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, en
   const {compose_path: composePath, project} = box.host
   const {service} = box.agent
   const poll = readLogs ?? (async () => logs({files: [composePath], project, service, env}))
+  const result = await pollDshToken({
+    poll,
+    timeoutMs,
+    intervalMs
+  })
+  return result.kind === 'token' ? result.token : null
+}
+
+/*
+ * Generic token poller (spec §4.4): poll the latest logs for dsh's URL token, returning
+ * {kind:'token', token}, {kind:'timeout'}, or {kind:'stopped'}. The `hasExited` lifecycle
+ * probe is an adapter the caller supplies; this module owns only polling.
+ *
+ * Contract:
+ *   - poll the latest logs at `intervalMs` (default 500ms);
+ *   - return immediately when a token is found;
+ *   - optionally ask whether the resource has exited and return `stopped`;
+ *   - retry transient log failures while waiting;
+ *   - return `timeout` at the `timeoutMs` deadline (default 90s);
+ *   - preserve the last polling error as `error` diagnostic context (no secrets dumped).
+ */
+export async function pollDshToken({
+  poll,
+  timeoutMs = 90000,
+  intervalMs = 500,
+  hasExited = () => false
+} = {}) {
   const deadline = Date.now() + timeoutMs
+  let lastError = null
   for (;;) {
     let token = null
     try {
       token = extractToken(await poll())
-    } catch {
-      // The container may not be producing logs yet; retry.
+    } catch (cause) {
+      lastError = cause // transient log read failure; keep polling.
     }
-    if (token !== null) return token
-    if (Date.now() >= deadline) return null
+    if (token !== null) return {kind: 'token', token}
+    if (await hasExited()) return {kind: 'stopped', error: lastError}
+    if (Date.now() >= deadline) return {kind: 'timeout', error: lastError}
     await sleep(intervalMs)
   }
 }
@@ -103,7 +132,7 @@ async function seedWorkspace(box, workdir) {
  */
 export async function seedDshHome(box) {
   const {workdir} = box.agent
-  const master = process.env.DSH_HOME_MASTER || join(homedir(), '.dsh')
+  const master = masterHome()
   await seedProfiles(box, master)
   await seedWorkspace(box, workdir)
 }

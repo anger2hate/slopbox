@@ -2,7 +2,7 @@
 
 import {Command} from 'commander'
 
-import {up, down, list, clear, status, showHelp} from '#runner/actions/index.js'
+import {up, down, list, clear, status, auth, showHelp} from '#runner/actions/index.js'
 import {err, out} from '#runner/util/logger.js'
 import {UserError} from '#runner/util/user-error.js'
 
@@ -62,6 +62,12 @@ function buildProgram() {
     .option('-q, --quiet', 'print one box name per line')
     .allowExcessArguments(false)
     .action(list)
+
+  program
+    .command('auth')
+    .description('start a temporary dsh setup UI to configure providers and credentials')
+    .allowExcessArguments(false)
+    .action(auth)
 
   return program
 }
