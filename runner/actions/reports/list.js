@@ -1,9 +1,9 @@
 import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
-import {out} from '#runner/util/logger.js'
+import * as logger from '#runner/util/logger.js'
 
 export function names(boxes) {
   for (const box of boxes) {
-    out(box.Name)
+    logger.out(box.Name)
   }
 }
 
@@ -16,7 +16,7 @@ export function table(rows) {
   }))
   const headers = ['NAME', 'STATUS', 'DISK', 'MEMORY (GB)']
   if (formattedRows.length === 0) {
-    out(headers.join('   '))
+    logger.out(headers.join('   '))
     return
   }
 
@@ -30,8 +30,8 @@ export function table(rows) {
     return cells.map((cell, j) => cell.padEnd(widths[j])).join('   ').trimEnd()
   }
 
-  out(headers.map((header, i) => header.padEnd(widths[i])).join('   ').trimEnd())
+  logger.out(headers.map((header, i) => header.padEnd(widths[i])).join('   ').trimEnd())
   for (const row of formattedRows) {
-    out(format(row))
+    logger.out(format(row))
   }
 }

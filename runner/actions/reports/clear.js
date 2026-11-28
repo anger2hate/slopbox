@@ -1,21 +1,21 @@
-import {out} from '#runner/util/logger.js'
+import * as logger from '#runner/util/logger.js'
 
 export function stoppingAgent(box) {
-  out(`stopping agent on ${box.host.path}`)
+  logger.out(`stopping agent on ${box.host.path}`)
 }
 
 export function agentStopped() {
-  out('agent stopped')
+  logger.out('agent stopped')
 }
 
 export function noAgentRunning(box) {
-  out(`no agent running on ${box.host.path}`)
+  logger.out(`no agent running on ${box.host.path}`)
 }
 
 export function removingStore(box) {
-  out(`removing slopbox store at ${box.host.store_path}`)
+  logger.out(`removing slopbox store at ${box.host.store_path}`)
 }
 
 export function removingWorkdir(box) {
-  out(`removing agent workdir at ${box.host.workdir_path}`)
+  logger.out(`removing agent workdir at ${box.host.workdir_path}`)
 }

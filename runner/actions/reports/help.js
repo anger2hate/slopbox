@@ -1,13 +1,13 @@
-import {err, out} from '#runner/util/logger.js'
+import * as logger from '#runner/util/logger.js'
 
 export function unknownCommand(command) {
-  err(`slopbox: no help for unknown command "${command}"`)
+  logger.err(`slopbox: no help for unknown command "${command}"`)
 }
 
 export function commandHelp(command) {
-  out(command.helpInformation())
+  logger.out(command.helpInformation())
 }
 
 export function generalHelp(program) {
-  out(program.helpInformation())
+  logger.out(program.helpInformation())
 }
