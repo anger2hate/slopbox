@@ -53,16 +53,8 @@ their laptop. Give the agent the folder, keep the keys, stop babysitting.
 npm i -g slopbox        # or: npm i -g slopbox@latest to make sure you're current
 ```
 
-> A zero-dependency single binary (`brew install slopbox`,
-> `curl -fsSL https://install.slopbox.sh | sh`) is on the roadmap — see
-> [What's not done yet](#whats-not-done-yet). Until then, `npm i -g` installs the `slopbox`
-> command and its Node runtime automatically.
->
 > **You need Docker installed and running.** Docker is what *provides* the isolation, so
-> it's a hard prerequisite — the one-shot colima/Docker-Desktop setup you'd do for anything
-> else. slopbox handles *everything* Docker-shaped from there, but you'll still see its
-> boxes show up in `docker ps` / `docker compose`, and if a container wedges you may need
-> a `docker` command to smoke it out (slopbox prints the exact `docker compose` command to run).
+> it's a hard prerequisite.
 
 ---
 
@@ -71,7 +63,8 @@ npm i -g slopbox        # or: npm i -g slopbox@latest to make sure you're curren
 **Expose a folder to an agent (no code):**
 
 ```sh
-slopbox up --path /data
+cd ~/path/to/some/data
+slopbox up --dir
 ```
 
 `slopbox` detects that `/data` is a plain directory (not a git repository) and
@@ -80,7 +73,8 @@ starts an agent with access to *only* that directory.
 **Run an agent on a code repository:**
 
 ```sh
-slopbox up --path ~/my-repo
+cd ~/path/to/some/repo
+slopbox up
 ```
 
 `slopbox` sees a git repository, so it gives the agent a **workdir** — a `git
