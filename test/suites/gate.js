@@ -18,7 +18,7 @@ import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, storeDir, workdirPath, mountStorePath, rootConfigPath} from '#runner/resolvers/host.js'
 import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
 import {up} from '#runner/actions/up.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled} from '#runner/util/renderer.js'
 
 /* The `up` action resolves full box facts (which queries docker), so stub the docker seams;
    the gate short-circuits before any real docker work, so only the runtime probes are hit. */

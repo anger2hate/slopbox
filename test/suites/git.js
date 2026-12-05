@@ -15,7 +15,7 @@ import {
 } from '#runner/lib/agent-remote.js'
 import {runGitPassThrough, gitRemoteUrl} from '#runner/wrappers/git.js'
 import {git} from '#runner/actions/git.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled} from '#runner/util/renderer.js'
 
 // `resolveBox` queries docker for runtime facts; stub those seams so resolution is read-only.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

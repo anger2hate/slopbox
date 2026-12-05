@@ -2,7 +2,7 @@
 import {readdirSync, statSync} from 'node:fs'
 import {join, resolve, relative} from 'node:path'
 
-import {err, out} from '#runner/util/logger.js'
+import {log, output} from '#runner/util/renderer.js'
 import {checkDuplicateKeys} from '#eslint/rules/duplicate-key.js'
 
 const IGNORE_DIRS = new Set(['node_modules', '.git', '.slopbox', '.dsh', 'build', 'exp'])
@@ -47,13 +47,13 @@ for (const root of roots) {
     const rel = relative(cwd, file)
     for (const p of problems) {
       exitCode = 1
-      err(`${rel}:${p.line}:${p.col}  duplicate key '${p.key}'`)
+      log.raw(`${rel}:${p.line}:${p.col}  duplicate key '${p.key}'`)
     }
   }
 }
 
 if (exitCode === 0) {
-  out('No duplicate YAML keys found.')
+  output.line('No duplicate YAML keys found.')
 }
 
 process.exitCode = exitCode

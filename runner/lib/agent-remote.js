@@ -2,7 +2,7 @@ import {realpath} from 'node:fs/promises'
 import {join, isAbsolute} from 'node:path'
 
 import {gitRemoteCommand, gitRemoteUrl} from '#runner/wrappers/git.js'
-import {warn} from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 
 /*
  * The `agent` remote wiring — `up`'s default side effect (spec §3). Registers an in-repo
@@ -62,6 +62,6 @@ export async function ensureAgentRemote(box) {
     return REMOTE_REFRESHED
   }
 
-  warn(`slopbox: ${AGENT_REMOTE} remote already exists and does not point at this box's workdir; left untouched`)
+  log.warn(`${AGENT_REMOTE} remote already exists and does not point at this box's workdir; left untouched`)
   return REMOTE_UNTOUCHED
 }

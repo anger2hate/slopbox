@@ -1,13 +1,13 @@
-import * as logger from '#runner/util/logger.js'
+import {output} from '#runner/util/renderer.js'
 import {ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
 
 export function status(box) {
   outBoxDetails(box)
 
   if (box.runtime.running) {
-    logger.out(`Status  running${box.runtime.address ? ` — ${box.runtime.address}` : ''}`)
+    output.line(`Status  running${box.runtime.address ? ` — ${box.runtime.address}` : ''}`)
   } else {
-    logger.out('Status  stopped')
+    output.line('Status  stopped')
   }
 }
 
@@ -22,11 +22,11 @@ function originLabel(origin) {
 }
 
 function outBoxDetails(box) {
-  logger.out(`Box     ${box.host.path}`)
-  logger.out(`Mode    ${box.config.mode}  (${originLabel(box.status.mode_origin)})`)
-  logger.out(`Workdir ${box.status.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
+  output.line(`Box     ${box.host.path}`)
+  output.line(`Mode    ${box.config.mode}  (${originLabel(box.status.mode_origin)})`)
+  output.line(`Workdir ${box.status.config_exists ? `${box.host.workdir_path} → ${box.agent.workdir}` : '<resolved on start>'}`)
   outMounts(box)
-  logger.out(`Config  ${configPaths(box)}`)
+  output.line(`Config  ${configPaths(box)}`)
 }
 
 // Only name files that exist: either layer may be the sole source, or both may coexist.
@@ -42,10 +42,10 @@ function outMounts(box) {
   if (box.mounts.length === 0) return
   for (const mount of box.mounts) {
     if (mount.scratch) {
-      logger.out(`Mount   ${mount.agent}  (scratch → ${mount.store_path})`)
+      output.line(`Mount   ${mount.agent}  (scratch → ${mount.store_path})`)
     } else {
       const ro = mount.read_only ? 'read-only' : 'writable'
-      logger.out(`Mount   ${mount.agent}  (${ro} ${mount.mode} → ${mount.store_path})`)
+      output.line(`Mount   ${mount.agent}  (${ro} ${mount.mode} → ${mount.store_path})`)
     }
   }
 }

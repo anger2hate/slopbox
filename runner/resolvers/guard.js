@@ -1,7 +1,7 @@
 import {resolveCredential} from '#runner/util/credentials.js'
 import {readMergedConfig} from '#runner/lib/config.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
-import {warn} from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 
 /*
  * Resolves the box's `local.yaml` `api_proxy:` table into the normalized table the
@@ -39,7 +39,7 @@ async function resolveService(name, raw, secret, boxPath) {
 
   // Short custom fakes risk swap-collision (schema floors 16; warn <32): tokens cannot collide.
   if (manualFake !== null && manualFake.length < 32) {
-    warn(`slopbox: api_proxy.${name} fake is ${manualFake.length} chars — ` +
+    log.warn(`api_proxy.${name} fake is ${manualFake.length} chars — ` +
       'use >=32 chars (or omit it for a random 32-byte token) so the guard\'s ' +
       'substring swap cannot collide with real keys or header content')
   }

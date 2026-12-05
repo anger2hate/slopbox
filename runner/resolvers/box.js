@@ -26,7 +26,7 @@ import {detectMode} from '#runner/resolvers/mode.js'
 function resolveBase({path = '.'} = {}) {
   const absolute = resolvePath(path)
   if (!isDirectory(absolute)) {
-    throw new Error(`slopbox: no directory at ${absolute}`)
+    throw new Error(`no directory at ${absolute}`)
   }
 
   return Object.freeze({

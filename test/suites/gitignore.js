@@ -5,15 +5,15 @@ import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
 import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
-import {setOutput} from '#runner/util/logger.js'
+import {setError} from '#runner/util/renderer.js'
 
 let lines
 beforeEach(() => {
   lines = []
-  setOutput((...args) => lines.push(...args))
+  setError((...args) => lines.push(...args))
 })
 afterEach(() => {
-  setOutput((...args) => {})
+  setError((...args) => {})
 })
 
 async function tempRepo() {

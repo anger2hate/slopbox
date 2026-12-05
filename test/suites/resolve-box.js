@@ -6,7 +6,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
 import {workdirPath, mountStorePath, configPath, resolvedBoxPath} from '#runner/resolvers/host.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled} from '#runner/util/renderer.js'
 
 // Stub docker + git seams so read-only resolution returns clean facts without touching the host.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

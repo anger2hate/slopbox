@@ -1,7 +1,7 @@
 import {statSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {warn} from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 import {CONFIG_FILE, ROOT_CONFIG_FILE} from '#runner/resolvers/host.js'
 import {isMode} from '#runner/util/mode.js'
 import {mergeConfigs} from '#runner/lib/config.js'
@@ -23,7 +23,7 @@ export function detectMode(box) {
    provisioning, not the physical repo fact used by the declaration gate. */
 export function resolveModeFacts({flag, store, root, detectedMode}) {
   if (flag !== undefined && !isMode(flag)) {
-    throw new Error(`slopbox: unknown mode "${flag}" (expected "dir" or "repo")`)
+    throw new Error(`unknown mode "${flag}" (expected "dir" or "repo")`)
   }
   if (isMode(flag)) return {mode: flag, declared: true}
 
@@ -50,8 +50,8 @@ function warnInvalidMode(value, store, root) {
   if (value === undefined || value === null) return
   const source = (store?.workdir && 'mode' in store.workdir) ? CONFIG_FILE : ROOT_CONFIG_FILE
   if (typeof value === 'string') {
-    warn(`slopbox: unknown mode "${value}" in ${source}; auto-detecting instead`)
+    log.warn(`unknown mode "${value}" in ${source}; auto-detecting instead`)
   } else {
-    warn(`slopbox: unknown mode ${JSON.stringify(value)} in ${source}; auto-detecting instead`)
+    log.warn(`unknown mode ${JSON.stringify(value)} in ${source}; auto-detecting instead`)
   }
 }

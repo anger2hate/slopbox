@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {up} from '#runner/actions/up.js'
 import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled} from '#runner/util/renderer.js'
 import {storeDir} from '#runner/resolvers/host.js'
 
 /* Focused integration test for `up`'s `agent`-remote side effect (spec §3): wired by default,

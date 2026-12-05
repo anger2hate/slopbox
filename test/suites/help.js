@@ -2,7 +2,7 @@ import {Command} from 'commander'
 import {beforeEach, describe, expect, it} from 'vitest'
 
 import {showHelp} from '#runner/actions/help.js'
-import {setError, setOutput} from '#runner/util/logger.js'
+import {setError, setOutput} from '#runner/util/renderer.js'
 
 function buildProgram() {
   const program = new Command()

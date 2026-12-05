@@ -10,7 +10,7 @@ const SCOPES = ['docker', 'workdir']
 // Remove a materialized box and/or its store; validates the scope before resolving box facts.
 export async function clear(scope, {path = '.'} = {}) {
   if (scope !== undefined && !SCOPES.includes(scope)) {
-    throw new Error(`slopbox: unknown clear scope "${scope}" (expected "docker", "workdir", or nothing)`)
+    throw new Error(`unknown clear scope "${scope}" (expected "docker", "workdir", or nothing)`)
   }
 
   const box = await resolveBox({path})

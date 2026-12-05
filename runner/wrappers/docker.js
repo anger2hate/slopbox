@@ -1,42 +1,68 @@
-import {execFile, spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import {execa} from 'execa'
 
-/* Thin transport over the `docker` CLI. Every function maps 1:1 to a docker (or docker
-   compose) invocation; slopbox-specific meaning (service names, ports, project naming,
-   log parsing) lives in runner/lib and is passed in as explicit arguments here. */
+import {log, redact} from '#runner/util/renderer.js'
+import {createBoundedBuffer, createLineBuffer} from '#runner/util/subprocess.js'
+
+/* Thin transport over the `docker` CLI via Execa (spec §3.1). Every function maps 1:1 to a
+   docker (or docker compose) invocation; slopbox-specific meaning (service names, ports,
+   project naming, log parsing) lives in runner/lib and is passed in as explicit arguments here.
+
+   Internal operations capture stdout and retain a bounded stderr tail for diagnostics; they do
+   not parse unstable human progress output. At verbosity ≥ 1, child diagnostics are forwarded
+   to stderr with a stable `docker:` prefix via the renderer. The former inherit-for-convenience
+   streaming is removed. */
 
 // All docker commands run from the repo root (the parent of runner/wrappers/).
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
-// Run docker <args> from the repo root; capture resolves stdout, else streams.
-function run(args, {capture = false, env = process.env} = {}) {
-  const opts = {cwd: repoRoot, env, stdio: capture ? 'pipe' : 'inherit'}
+// The bounded tail retained for structured failures (never an unbounded stream).
+const TAIL_MAX = 4000
 
-  if (capture) {
-    return new Promise((resolve, reject) => {
-      execFile('docker', args, opts, (err, stdout, stderr) => {
-        if (err) {
-          const detail = String(stderr).trim()
-          const base = `docker ${args.join(' ')} failed`
-          reject(new Error(detail ? `${base}:\n${detail}` : base))
-          return
-        }
-        resolve(String(stdout).trim())
-      })
-    })
-  }
+/* Run docker <args> from the repo root. `capture` resolves trimmed stdout, else resolves
+   undefined once the streaming child exits (stdout is consumed into a bounded buffer). On
+   failure, rejects with a structured error preserving the exit code/signal and a short
+   redacted stderr tail. */
+async function run(args, {capture = true, env = process.env} = {}) {
+  let stdoutBuf = capture ? '' : createBoundedBuffer(TAIL_MAX)
+  const stderrTail = createBoundedBuffer(TAIL_MAX)
+  const childLines = createLineBuffer((line) => log.child('docker', line))
 
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', args, opts)
-    child.on('error', reject)
-    child.on('close', (code, signal) => {
-      if (code === 0) {
-        resolve(signal)
-      } else {
-        reject(new Error(`docker ${args.join(' ')} exited with code ${code}`))
-      }
-    })
+  const subprocess = execa('docker', args, {
+    cwd: repoRoot,
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    buffer: false,
+    reject: false,
+    stripFinalNewline: false
   })
+
+  subprocess.stdout.on('data', (chunk) => {
+    if (capture) stdoutBuf += chunk.toString()
+    else stdoutBuf.write(chunk)
+    childLines.write(chunk)
+  })
+  subprocess.stderr.on('data', (chunk) => {
+    stderrTail.write(chunk)
+    childLines.write(chunk)
+  })
+
+  const result = await subprocess
+  childLines.end()
+
+  if (result.failed) {
+    throw failureError(args, result, stderrTail.value)
+  }
+  return capture ? stdoutBuf.trim() : undefined
+}
+
+// Build a redacted, greppable failure from the exit code/signal and the bounded tail.
+function failureError(args, result, tail) {
+  const detail = redact(String(tail).trim())
+  const base = `docker ${args.join(' ')} failed`
+  if (result.signal) return new Error(`${base}: terminated by ${result.signal}`)
+  return new Error(detail ? `${base}:\n${detail}` : base)
 }
 
 // Expand an ordered compose-file list into -f args (empty = let compose pick its default).
@@ -47,12 +73,12 @@ function fileArgs(files) {
 /*
  * Non-compose `docker` transport for the auth setup flow: building the setup image and
  * running/inspecting a single detached container. Policy (names, labels, mounts, ports,
- * capabilities) lives in the caller; these are thin 1:1 arg shims like the compose ones above.
+ * capabilities) lives in the caller; these are thin 1:1 arg shims like the compose ones below.
  */
 
 // Build the setup image: `docker build -t <tag> -f <file> <context>` (cached every run).
 export function build({tag, file, context, env = process.env} = {}) {
-  return run(['build', '--tag', tag, '--file', file, context], {env})
+  return run(['build', '--tag', tag, '--file', file, context], {capture: false, env})
 }
 
 // Run a detached --rm container; captures id; `args` is the run tail sans the rm/detach flags.
@@ -94,12 +120,12 @@ function compose(project, args, {capture = false, env = process.env, files} = {}
 
 // Build + start the stack; --force-recreate re-mounts the fresh secrets/ dir each up.
 export function up({files, project, env} = {}) {
-  return compose(project, ['up', '-d', '--build', '--force-recreate'], {env, files})
+  return compose(project, ['up', '-d', '--build', '--force-recreate'], {capture: false, env, files})
 }
 
 // Stops and removes the stack.
 export function down({files, project, env} = {}) {
-  return compose(project, ['down'], {env, files})
+  return compose(project, ['down'], {capture: false, env, files})
 }
 
 // Is a service running? Compose failures (never-up stack) return false, mirroring hostPort.
@@ -127,16 +153,25 @@ export async function logs({files, project, service, env} = {}) {
   return compose(project, ['logs', '--no-color', service], {capture: true, env, files})
 }
 
-// Follows `service`'s logs. Resolves with {code, signal} when the follow ends.
+/* Follows `service`'s logs (spec §3.2: `up --logs`). Forwards each line to stderr with a
+   `docker:` prefix via the renderer; verbosity is not additionally required. Output is NOT
+   redacted (explicitly requested and may expose secrets). Resolves {code, signal}. */
 export function followLogs({files, project, service, env} = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', composeArgs(project, ['logs', '-f', service], files), {
-      cwd: repoRoot,
-      env,
-      stdio: 'inherit'
-    })
-    child.on('error', reject)
-    child.on('close', (code, signal) => resolve({code, signal}))
+  const lines = createLineBuffer((line) => log.follow('docker', line))
+  const subprocess = execa('docker', composeArgs(project, ['logs', '-f', service], files), {
+    cwd: repoRoot,
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    buffer: false,
+    reject: false,
+    stripFinalNewline: false
+  })
+  subprocess.stdout.on('data', (chunk) => lines.write(chunk))
+  subprocess.stderr.on('data', (chunk) => lines.write(chunk))
+  return subprocess.then((result) => {
+    lines.end()
+    return {code: result.signal ? null : (result.exitCode ?? 1), signal: result.signal ?? null}
   })
 }
 

@@ -1,17 +1,17 @@
+import {EventEmitter} from 'node:events'
 import {describe, expect, it, vi} from 'vitest'
 
 import {isRunning, hostPort} from '#runner/wrappers/docker.js'
 
-// Stub docker CLI: execFile fails "no such service" (the never-up stack shape that crashed reads).
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    ...actual,
-    execFile: vi.fn((_cmd, _args, _opts, cb) => {
-      process.nextTick(() => cb(new Error('exit 1'), '', 'no such service: agent\n'))
-    })
-  }
-})
+// Stub execa: docker CLI fails "no such service" (the never-up stack shape that crashed reads).
+vi.mock('execa', () => ({
+  execa: vi.fn(() => {
+    const subprocess = Promise.resolve({failed: true, exitCode: 1, signal: null})
+    subprocess.stdout = new EventEmitter()
+    subprocess.stderr = new EventEmitter()
+    return subprocess
+  })
+}))
 
 describe('isRunning', () => {
   it('returns false (not an exception) when compose ps fails — e.g. no such service', async () => {

@@ -19,7 +19,7 @@ export default [
       'n/no-unpublished-import': 'off'
     }
   }, {
-    files: ['bin/slopbox.js', 'runner/util/logger.js', 'docker/guard/server.js', 'docker/guard/services/dns-server.js', 'docker/guard/util/logger.js'],
+    files: ['bin/slopbox.js', 'docker/guard/server.js', 'docker/guard/services/dns-server.js', 'docker/guard/util/logger.js'],
     rules: {
       'no-console': 'off'
     }

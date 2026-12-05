@@ -1,13 +1,13 @@
-import * as logger from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 
 export function notRunning(box) {
-  logger.out(`no agent running on ${box.host.path}`)
+  log.info(`no agent running on ${box.host.path}`)
 }
 
 export function takingDown(box) {
-  logger.out(`taking down agent on ${box.host.path}`)
+  log.info(`taking down agent on ${box.host.path}`)
 }
 
 export function down() {
-  logger.out('agent down')
+  log.success('agent down')
 }

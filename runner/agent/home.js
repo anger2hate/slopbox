@@ -69,7 +69,7 @@ export async function prepareMasterHome(home = masterHome()) {
   }
   if (!canonical) {
     throw new UserError(
-      `slopbox: master dsh home ${abs} is not an accessible directory`
+      `master dsh home ${abs} is not an accessible directory`
     )
   }
   return canonical

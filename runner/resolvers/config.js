@@ -6,7 +6,7 @@ import {readConfigLayers, mergeConfigs} from '#runner/lib/config.js'
 import {configPath, rootConfigPath, ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
 import {resolveModeFacts, modeOrigin} from '#runner/resolvers/mode.js'
 import {resolveApiProxy} from '#runner/resolvers/guard.js'
-import {warn} from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 
 const {check} = types.use('config')
 
@@ -72,7 +72,7 @@ function warnConflicts(store, root) {
   if (diverging.length === 0) return
 
   const lines = diverging.map((path) => `  ${path}: ${describeValue(pick(store, path))}`)
-  warn(`slopbox: ${STORE_LABEL} overrides ${ROOT_LABEL} on ${diverging.length} key(s):\n${lines.join('\n')}`)
+  log.warn(`${STORE_LABEL} overrides ${ROOT_LABEL} on ${diverging.length} key(s):\n${lines.join('\n')}`)
 }
 
 /*

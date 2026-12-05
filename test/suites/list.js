@@ -5,7 +5,7 @@ import {projectDiskAndMemory} from '#runner/lib/usage.js'
 import {isBoxProject} from '#runner/resolvers/boxes.js'
 import {formatBytes, formatMemoryGB, parseMemUsageBytes} from '#runner/util/format.js'
 import {list} from '#runner/actions/list.js'
-import {setOutput} from '#runner/util/logger.js'
+import {setOutput} from '#runner/util/renderer.js'
 
 // The action resolves its own box facts internally, so the tests call it directly.
 

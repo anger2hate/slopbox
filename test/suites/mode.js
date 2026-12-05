@@ -10,7 +10,7 @@ import {resolveConfig} from '#runner/resolvers/config.js'
 import {projectName, workdirPath, mountStorePath, configPath, storeDir} from '#runner/resolvers/host.js'
 import {containerWorkdir} from '#runner/resolvers/agent.js'
 import {ensureWorkdir, ensureMount, ensureMounts, ensureContent} from '#runner/lib/workdir.js'
-import {setEnabled} from '#runner/util/logger.js'
+import {setEnabled} from '#runner/util/renderer.js'
 
 // Point the canonical store at a temp dir so workdir/config never touch the real $HOME.
 let store

@@ -1,7 +1,7 @@
 import {appendFileSync, existsSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 
-import {out} from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 
 /*
  * Git-ignore hygiene for the one in-tree artifact the runner writes: the `<box>/.slopbox`
@@ -30,7 +30,7 @@ export function ensureStoreIgnored(box) {
   const gitignore = join(boxPath, '.gitignore')
 
   if (!existsSync(gitignore)) {
-    out(`note: add "${ENTRY}" to .gitignore (or .git/info/exclude, or a global core.excludesFile) so the store symlink is not committed`)
+    log.info(`note: add "${ENTRY}" to .gitignore (or .git/info/exclude, or a global core.excludesFile) so the store symlink is not committed`)
     return
   }
 
@@ -46,5 +46,5 @@ export function ensureStoreIgnored(box) {
   // Do not corrupt a final unterminated line when appending a new one.
   const separator = contents !== '' && !contents.endsWith('\n') ? '\n' : ''
   appendFileSync(gitignore, `${separator}${ENTRY}\n`)
-  out(`added '${ENTRY}' to .gitignore`)
+  log.info(`added '${ENTRY}' to .gitignore`)
 }

@@ -6,7 +6,7 @@ import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 import {readConfigLayers, readMergedConfig, mergeConfigs} from '#runner/lib/config.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
-import {setEnabled, setError} from '#runner/util/logger.js'
+import {setEnabled, setError} from '#runner/util/renderer.js'
 
 // Stub docker so read-only resolution returns clean facts.
 vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {

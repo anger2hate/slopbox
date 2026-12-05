@@ -14,7 +14,7 @@ import {
 } from '#runner/agent/home.js'
 import {pollDshToken, waitForToken} from '#runner/agent/dsh.js'
 import {auth, runArgsFor} from '#runner/actions/auth.js'
-import {setOutput, setError} from '#runner/util/logger.js'
+import {setOutput, setError} from '#runner/util/renderer.js'
 
 vi.mock('#runner/wrappers/docker.js', () => ({
   build: vi.fn(),
@@ -274,7 +274,7 @@ describe('auth lifecycle and cleanup', () => {
     expect(docker.runDetached).toHaveBeenCalled()
     expect(docker.stop).toHaveBeenCalledWith({name: expect.stringMatching(/^slopbox-auth-/), timeout: 10})
     expect(lines.join('\n')).toContain('http://127.0.0.1:52184/?token=tok456')
-    expect(lines.join('\n')).toContain('setup container stopped and removed')
+    expect(errors.join('\n')).toContain('setup container stopped and removed')
   })
 
   it('surfaces a cleanup failure on Ctrl-C instead of claiming removal', async () => {
@@ -298,8 +298,8 @@ describe('auth lifecycle and cleanup', () => {
       clearTimeout(timer)
     }
     // Did not wait 90s and did not throw a timeout; printed the interrupted notice instead.
-    expect(lines.join('\n')).toContain('setup interrupted')
-    expect(lines.join('\n')).not.toContain('setup UI :')
+    expect(errors.join('\n')).toContain('setup interrupted')
+    expect(lines.join('\n')).not.toContain('http://127.0.0.1')
   })
 
   it('fails with safe recovery instructions on a duplicate setup container', async () => {

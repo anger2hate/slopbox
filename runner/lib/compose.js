@@ -48,7 +48,7 @@ export function assertStoreRoot(binds, storeRoot) {
     const source = bind.split(':')[0]
     if (source === storeRoot || source.startsWith(storeRoot + '/')) continue
     throw new Error(
-      `slopbox: compose bind source "${source}" is outside the store root "${storeRoot}" — store-mediation invariant violated`
+      `compose bind source "${source}" is outside the store root "${storeRoot}" — store-mediation invariant violated`
     )
   }
 }

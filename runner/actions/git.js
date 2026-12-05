@@ -18,7 +18,7 @@ import {UserError} from '#runner/util/user-error.js'
 async function resolveProvisionedBox({path}) {
   const box = await resolveBox({path})
   if (!box.status.workdir_exists) {
-    throw new UserError('slopbox: no workdir yet — run `slopbox up`')
+    throw new UserError('no workdir yet — run `slopbox up`')
   }
   return box
 }

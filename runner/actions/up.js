@@ -44,7 +44,16 @@ export async function up({path = '.', mode, logs = false} = {}) {
   // The URL is the deliverable — print it last, before optional log following.
   report.waitingForUrl()
   const token = await dsh.waitForToken(box, opts)
-  report.started(box, token)
+
+  // Tokenless readiness is a failed result: empty stdout + nonzero exit (spec §4).
+  if (token === null) {
+    if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)
+    report.notReady(box)
+    process.exitCode = 1
+    return
+  }
+
+  report.ready(box, token)
 
   // Reap the backstop to the guard's delete-on-use; warn if it was never consumed.
   if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)

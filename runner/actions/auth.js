@@ -7,7 +7,7 @@ import * as home from '#runner/agent/home.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/auth.js'
-import * as logger from '#runner/util/logger.js'
+import {log} from '#runner/util/renderer.js'
 import {UserError} from '#runner/util/user-error.js'
 
 /* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
@@ -41,7 +41,7 @@ export async function auth({timeoutMs, intervalMs} = {}) {
   const controller = new AbortController()
   // A newline on Ctrl-C: `^C` echoes no newline, so the next report line would run into it.
   const onAbort = () => {
-    logger.out()
+    log.info('')
     controller.abort()
   }
   process.on('SIGINT', onAbort)
@@ -90,7 +90,7 @@ export async function auth({timeoutMs, intervalMs} = {}) {
 
     const address = await docker.publishedPort({name, port: WEB_PORT})
     if (!address) {
-      throw new UserError('slopbox: could not read the published setup port')
+      throw new UserError('could not read the published setup port')
     }
     report.ready(address, result.token)
 
@@ -99,7 +99,7 @@ export async function auth({timeoutMs, intervalMs} = {}) {
       await sleep(250)
     }
     if (!controller.signal.aborted) {
-      throw new UserError('slopbox: the setup container exited unexpectedly')
+      throw new UserError('the setup container exited unexpectedly')
     }
     // Intentional Ctrl-C after the URL printed: fall through to the success path.
   } catch (cause) {
@@ -168,11 +168,11 @@ async function teardown(name) {
     await docker.remove({name})
   } catch (cause) {
     if (!isNotFound(cause)) {
-      throw new UserError(`slopbox: failed to remove setup container "${name}": ${cause.message}`)
+      throw new UserError(`failed to remove setup container "${name}": ${cause.message}`)
     }
   }
   if (await inspectOne(name)) {
-    throw new UserError(`slopbox: setup container "${name}" still exists after cleanup`)
+    throw new UserError(`setup container "${name}" still exists after cleanup`)
   }
 }
 
@@ -183,7 +183,7 @@ async function inspectOne(name) {
     raw = await docker.inspect({ids: [name]})
   } catch (cause) {
     if (isNotFound(cause)) return null
-    throw new UserError(`slopbox: could not inspect setup container "${name}": ${cause.message}`)
+    throw new UserError(`could not inspect setup container "${name}": ${cause.message}`)
   }
   return JSON.parse(raw)[0] ?? null
 }

@@ -52,7 +52,7 @@ function resolveMount(boxPath, raw) {
 
   const host = expandHome(raw.host)
   if (!isDirectory(host)) {
-    throw new Error(`slopbox: mount agent "${agent}": host path "${raw.host}" does not exist or is not a directory`)
+    throw new Error(`mount agent "${agent}": host path "${raw.host}" does not exist or is not a directory`)
   }
 
   const mode = raw.mode ?? detectMode(host)
@@ -90,7 +90,7 @@ export function resolveMounts(boxPath, raw) {
 
     if (seenAgents.has(record.agent)) {
       throw new Error(
-        `slopbox: duplicate mount agent "${record.agent}" — agent paths must be unique (and not collide with the workdir "${workdirAgent}")`
+        `duplicate mount agent "${record.agent}" — agent paths must be unique (and not collide with the workdir "${workdirAgent}")`
       )
     }
     seenAgents.add(record.agent)
