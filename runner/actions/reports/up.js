@@ -23,12 +23,9 @@ export function waitingForUrl() {
 export function ready(box, token) {
   const host = `127.0.0.1:${box.ui_relay.host_port}`
   const url = `http://${host}/?token=${token}`
-  const compose = composePrefix(box)
 
   output.link(url)
   log.success('agent ready')
-  log.info(`  logs : ${style.cmd(`${compose} logs -f ${box.agent.service}`)}   (Ctrl-C keeps it running)`)
-  log.info(`  down : ${style.cmd(`${compose} down`)}`)
 }
 
 // Tokenless readiness: empty stdout and a stderr explanation (spec §4 failed-readiness).
