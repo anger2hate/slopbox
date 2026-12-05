@@ -1,6 +1,7 @@
 import {runGitPassThrough} from '#runner/wrappers/git.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {UserError} from '#runner/util/user-error.js'
+import {log, style} from '#runner/util/renderer.js'
 
 /*
  * `slopbox git <args...>` — pure passthrough (spec §1). Resolve the box the same way
@@ -31,5 +32,6 @@ async function passThrough(box, gitArgs) {
 
 export async function git(gitArgs = [], {path = '.'} = {}) {
   const box = await resolveProvisionedBox({path})
+  log.info(`running ${style.cmd('git')} in the ${style.key('agent workdir repo')} — ${style.path(box.host.workdir_path)}`)
   await passThrough(box, gitArgs)
 }
