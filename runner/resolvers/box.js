@@ -43,7 +43,7 @@ export async function resolveBox({path = '.', mode} = {}) {
   const host = resolveHost(base, {isRepo: detectedMode === 'repo'})
   const resolved = await resolveConfig(base, {mode, detectedMode})
   const {mode: resolvedMode, modeDeclared, modeOrigin, config, configExists, configLayers, apiProxy} = resolved
-  const agent = resolveAgent(host)
+  const agent = resolveAgent(host, config)
   const network = resolveNetwork(host, config)
   const uiRelay = resolveUiRelay(host)
   const status = resolveStatus(host, {configExists, configLayers, modeOrigin})

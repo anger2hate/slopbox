@@ -12,6 +12,19 @@ set('config-file', {
   'type': 'object',
   'additionalProperties': false,
   'properties': {
+    // Agent-container capabilities. `dind` opts the agent back into the Docker-in-Docker
+    // behavior removed by default: it installs the docker daemon into the image, runs
+    // dockerd at boot, and marks the agent container privileged (the secure default is off).
+    'agent': {
+      'type': 'object',
+      'additionalProperties': false,
+      'properties': {
+        'dind': {
+          'type': 'boolean',
+          'default': false
+        }
+      }
+    },
     // The workdir (the box path): no host (it IS the path), no agent (derived /<basename>).
     'workdir': {
       'type': 'object',

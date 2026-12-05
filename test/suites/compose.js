@@ -22,7 +22,7 @@ const dirBox = {
     compose_volumes_path: '/store/projects/data-abc12345/docker/compose.volumes.yaml',
     store_root_path: '/store'
   },
-  agent: {workdir: '/data'},
+  agent: {workdir: '/data', dind: false},
   // No declared extra mounts — the default of one workdir bind.
   mounts: []
 }
@@ -115,9 +115,21 @@ describe('upOptions', () => {
       SLOPBOX_AGENT_IP: '10.200.0.3',
       SLOPBOX_UI_PORT: '42000',
       SLOPBOX_EGRESS: 'on',
+      SLOPBOX_AGENT_DIND: 'false',
       SLOPBOX_SECRETS_KEY: 'secret-key',
       SLOPBOX_SECRETS_ENCRYPTED: 'encrypted-blob'
     })
+  })
+
+  it('flags the agent privileged/dind when agent.dind is true', () => {
+    const box = {
+      ...dirBox,
+      network: {subnet: '10.200.0.0/24', guard_ip: '10.200.0.2', agent_ip: '10.200.0.3', egress: 'on'},
+      ui_relay: {host_port: 42_000},
+      agent: {workdir: '/data', dind: true}
+    }
+    const opts = upOptions(box, {secretsBlob: 'encrypted-blob', secretsKey: 'secret-key'})
+    expect(opts.env).toMatchObject({SLOPBOX_AGENT_DIND: 'true'})
   })
 })
 

@@ -1,42 +1,27 @@
 #!/bin/sh
-#
-# Agent entrypoint: start the DinD daemon, then dsh.
-#
-# Egress note (see docs/guard-services/egress.md): the agent must reach the internet only
-# through the guard. The default route is pinned here rather than in compose.yaml (compose has
-# no per-service `gateway` key); the guard's NAT router (docker/guard/egress.sh) then
-# forwards and logs every outbound flow, including inner DinD containers egressing through
-# this namespace.
 
 set -eu
 
-mount -o remount,rw /sys/fs/cgroup 2>/dev/null || true
+# Docker-in-Docker opt-in (agent.dind): only when enabled, remount cgroup read-write
+# (dockerd is the sole consumer) and start the daemon before dsh.
+if [ "${SLOPBOX_DIND:-false}" = "true" ]; then
+  mount -o remount,rw /sys/fs/cgroup 2>/dev/null || true
+  dockerd --storage-driver=vfs &
+fi
 
-# Enforce the guard as the sole default gateway. Best-effort: a missing `ip` or
-# an already-correct route must not stop the container. (sandbox_net is internal,
-# so the bridge's own .1 gateway is a dead end anyway — this route is what makes
-# the guard the real exit.)
+# Enforce the guard as the sole default gateway.
 if [ -n "${SLOPBOX_GUARD_IP:-}" ]; then
   ip route replace default via "${SLOPBOX_GUARD_IP}" 2>/dev/null || true
 fi
 
-# Install the guard's internal CA cert (public only) so the agent trusts the certs the
-# interceptor mints for intercepted TLS. Mounted read-only at SLOPBOX_CA_CERT; the CA key
-# never reaches the agent. Best-effort: a missing cert just leaves the transparent path off.
+# Install the guard's internal CA cert (public only) so the agent trusts the certs
 if [ -n "${SLOPBOX_CA_CERT:-}" ] && [ -f "${SLOPBOX_CA_CERT}" ]; then
   cp "${SLOPBOX_CA_CERT}" /usr/local/share/ca-certificates/slopbox-ca.crt
   update-ca-certificates 2>/dev/null || true
   export NODE_EXTRA_CA_CERTS="${SLOPBOX_CA_CERT}"
 fi
 
-dockerd --storage-driver=vfs &
-
-# Place the agent-side fake credentials into each service's container-resolved credential
-# store. The placement logic lives in services/credentials.js (installed alongside this
-# script); it reads the read-only-mounted manifest (/root/.slopbox/agent/manifest.json), which
-# carries each service's generated fake inline, resolves each `agent.path` in-container, and
-# overwrites the fake into its `agent.name` slot (fresh fake every `up`). The real key never
-# reaches us; the guard swaps fake -> real key on the way out.
+# Place the agent-side fake credentials into each service's container-resolved credential store.
 if [ -f /root/.slopbox/agent/manifest.json ]; then
   SLOPBOX_AGENT_MANIFEST=/root/.slopbox/agent/manifest.json \
     node /usr/local/agent/services/credentials.js

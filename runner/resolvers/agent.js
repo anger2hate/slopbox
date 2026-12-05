@@ -12,11 +12,14 @@ export function containerWorkdir(box) {
   return `/${basename(box) || 'slopbox'}`
 }
 
-export function resolveAgent(host) {
+export function resolveAgent(host, config) {
   return Object.freeze({
     service: SERVICE,
     port: AGENT_PORT,
     // Container workdir (a path *inside the agent*), derived from the box basename.
-    workdir: containerWorkdir(host.path)
+    workdir: containerWorkdir(host.path),
+    // Docker-in-Docker opt-in (agent.dind): installs dockserd, boots it, and marks the
+    // container privileged. Default off; only reflected into compose/image when true.
+    dind: config?.agent?.dind === true
   })
 }

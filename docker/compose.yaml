@@ -1,40 +1,34 @@
+# Setup sandbox and egress networks.
 networks:
-  # sandbox_net is internal (no bridge-NAT default route to host/internet): the agent's only path out is its pinned gateway (the guard). See docs/guard-services/egress.md.
   sandbox_net:
     internal: true
     ipam:
       config:
         - subnet: ${SLOPBOX_SUBNET}
-
-  # egress_net: the guard is trusted and keeps its own outbound path (DNS upstream, forwarded agent egress, model-provider calls) over this normal NAT'd bridge, guard-only.
   egress_net:
     driver: bridge
 
+# Setup agent and guard containers.
 services:
   agent:
     build:
       context: ./agent/.
       args:
         WORKDIR: ${SLOPBOX_WORKDIR}
-
+        DIND: ${SLOPBOX_AGENT_DIND:-false}
+    # Docker-in-Docker opt-in (agent.dind): mark privileged only when dockerd runs in the agent.
+    privileged: ${SLOPBOX_AGENT_DIND:-false}
     networks:
-      # A static IP lets entrypoint.sh pin the default route to the guard (see docker/agent/bin/entrypoint.sh). sandbox_net is internal, so the bridge's own .1 default route is a dead end anyway.
       sandbox_net:
         ipv4_address: ${SLOPBOX_AGENT_IP}
-
     environment:
-      # the guard's sandbox_net address, the agent's enforced default gateway (see docker/agent/bin/entrypoint.sh)
       SLOPBOX_GUARD_IP: ${SLOPBOX_GUARD_IP}
-      # the guard's internal CA cert (public only) mounted below; entrypoint installs it into the trust store and NODE_EXTRA_CA_CERTS (see docker/agent/bin/entrypoint.sh)
       SLOPBOX_CA_CERT: /root/.slopbox/ca/ca.crt
-
+      SLOPBOX_DIND: ${SLOPBOX_AGENT_DIND:-false}
+    cap_add:
+      - NET_ADMIN # needed to allow agent to set guard as default gateway 
     dns:
       - ${SLOPBOX_GUARD_IP}
-
-    # The agent's bind mounts are assembled by the runner and written to the generated docker/compose.volumes.yaml override (see runner/lib/compose.js): Compose can't expand a single env var into a `volumes:` list, so the concrete `src:target[:ro]` entries no longer live here. The override is merged in via `-f` at up/down/status/clear.
-
-    # privileged is safe because the real boundary is the VM file-share: only ~/.slopbox is shared into the docker VM, so any escape reaches disposable store, never ~/.ssh/~/.aws/projects.
-    privileged: true
     stdin_open: true
     tty: true
     init: true
@@ -45,47 +39,30 @@ services:
   guard:
     build:
       context: ./guard/.
-
     networks:
       sandbox_net:
         ipv4_address: ${SLOPBOX_GUARD_IP}
       egress_net: {}
-
-    # NET_ADMIN lets the guard install the FORWARD/NAT rules that route the agent's egress.
     cap_add:
-      - NET_ADMIN
-
-    # ip_forward is netns-scoped and raised by Docker from the host side here; a non-privileged container's /proc/sys is read-only so NET_ADMIN alone cannot set it (egress.sh verifies it is on at startup).
+      - NET_ADMIN # lets the guard install the FORWARD/NAT rules that route the agent's egress
     sysctls:
-      - net.ipv4.ip_forward=1
-
-    # The agent's dsh UI publishes here (egress_net leg): Docker can't publish through the internal sandbox_net, so the guard's ui-relay forwards to the agent.
+      - net.ipv4.ip_forward=1 # ip_forward is netns-scoped and raised by Docker from the host side here
     ports:
       - "127.0.0.1:${SLOPBOX_UI_PORT}:3080"
-
     environment:
-      # the AES-256-GCM ciphertext of the master credentials (+ resolved services allowlist), plus the path to the mounted key file; the guard decrypts once on startup and deletes the key.
-      SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED}
+      SECRETS_ENCRYPTED: ${SLOPBOX_SECRETS_ENCRYPTED} # the AES-256-GCM cipher of the master credentials
       SECRETS_KEY_FILE: /usr/local/guard/secrets/secrets.key
-      # The box's internal CA is NOT secret: mounted read-only below (plaintext on the host); the guard reads key+cert here to mint per-SNI leaf certs.
       CA_DIR: /usr/local/guard/ca
       GUARD_LOG_DIR: /usr/local/guard/logs
-      # the guard's own sandbox_net IP, used by egress.sh to discover its internal interface
-      GUARD_IP: ${SLOPBOX_GUARD_IP}
-      # network egress policy (on | off); off blocks all agent egress except the guard and api_proxy hosts (see docs/network-egress.md)
-      SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
-
+      GUARD_IP: ${SLOPBOX_GUARD_IP} # used to discover its internal interface
+      SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on} # network egress policy (on | off)
     volumes:
-      # The AES key DIR (0700) is mounted rw as a directory so delete-on-use unlinks a plain directory entry and removes the key from the host; NO `:ro` (EROFS would silently re-break it). See docs/guard-services/secret-key-mount.md.
       - ${SLOPBOX_STORE_DIR}/secrets:/usr/local/guard/secrets
       - ${SLOPBOX_STORE_DIR}/ca:/usr/local/guard/ca:ro
       - ${SLOPBOX_STORE_DIR}/logs:/usr/local/guard/logs
-
     expose:
       - "53/udp"
       - "53/tcp"
-      # tls-interceptor listeners (80/443 REDIRECT targets, reached over loopback)
       - "8080"
       - "8443"
-
     init: true

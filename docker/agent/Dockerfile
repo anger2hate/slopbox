@@ -3,18 +3,27 @@ FROM node:22.23.4-slim
 
 ARG DSH_VERSION=0.2.0-rc.2
 
-# Install dependencies for Docker in Docker.
-RUN apt-get update && apt-get install -y curl \
-    && curl -fsSL https://get.docker.com -o get-docker.sh \
-    && sh get-docker.sh \
-    && rm get-docker.sh \
-    && rm -rf /var/lib/apt/lists/*
+# Docker-in-Docker opt-in (agent.dind, consumed by the entrypoint's dockerd gate).
+# Off by default: the docker daemon is only installed when DIND=true is passed as a
+# build-arg (from docker/compose.yaml build.args, fed by SLOPBOX_AGENT_DIND).
+ARG DIND=false
 
 # Install prereqs for dsh, plus iproute2 (for `ip route replace` in entrypoint.sh
 # to pin the default route to the guard).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git iproute2 \
  && rm -rf /var/lib/apt/lists/*
+
+# Conditionally install Docker (Docker-in-Docker) only when opted in. Kept as a single
+# `if` so the default image stays lean and the apt cache is always cleaned.
+RUN if [ "${DIND}" = "true" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends curl \
+      && curl -fsSL https://get.docker.com -o get-docker.sh \
+      && sh get-docker.sh \
+      && rm get-docker.sh \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # Install dsh.
 RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
