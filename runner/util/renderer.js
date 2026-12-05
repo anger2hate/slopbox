@@ -103,8 +103,7 @@ const stderrChalk = () => new Chalk({level: colorLevel(process.stderr)})
  * `styleOut`→ stdout chalk (values inside output.line/output.table cells).
  */
 function makeStyle(chalkFactory) {
-  // Each helper resolves a fresh Chalk instance so a mid-process colorMode/TTY change takes
-  // effect immediately (the CLI sets `--color` in its preAction hook, after module load).
+  // Each helper resolves a fresh Chalk so a mid-process colorMode/TTY change applies immediately.
   const chalk = () => chalkFactory()
   return {
     path: (v) => chalk().dim(v), // filesystem paths: pushed back so verbs/labels stand out
@@ -112,6 +111,8 @@ function makeStyle(chalkFactory) {
     key: (v) => chalk().bold(v), // label/column keys
     mode: (v) => chalk().green(v), // dir | repo
     running: (v) => chalk().green(v),
+    green: (v) => chalk().green(v),
+    greenBold: (v) => chalk().green.bold(v),
     stopped: (v) => chalk().red(v),
     err: (v) => chalk().red(v),
     cmd: (v) => chalk().dim(v), // copyable command snippets
