@@ -32,6 +32,6 @@ async function passThrough(box, gitArgs) {
 
 export async function git(gitArgs = [], {path = '.'} = {}) {
   const box = await resolveProvisionedBox({path})
-  log.info(`${style.greenBold('git')} ${style.green('running in the')} ${style.greenBold('agent workdir repo')}`)
+  log.info(`${style.green('agent git output:')}`)
   await passThrough(box, gitArgs)
 }
