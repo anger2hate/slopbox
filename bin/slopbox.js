@@ -2,7 +2,7 @@
 
 import {Command} from 'commander'
 
-import {up, down, list, clear, status, auth, showHelp} from '#runner/actions/index.js'
+import {up, down, list, clear, status, auth, git, showHelp} from '#runner/actions/index.js'
 import {err, out} from '#runner/util/logger.js'
 import {UserError} from '#runner/util/user-error.js'
 
@@ -68,6 +68,15 @@ function buildProgram() {
     .description('start a temporary dsh setup UI to configure providers and credentials')
     .allowExcessArguments(false)
     .action(auth)
+
+  program
+    .command('git')
+    .description('run git in the box workdir (passthrough)')
+    .argument('[args...]', 'git arguments')
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .allowUnknownOption(true)
+    .allowExcessArguments(false)
+    .action(git)
 
   return program
 }

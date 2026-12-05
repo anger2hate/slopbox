@@ -26,7 +26,7 @@ services:
       SLOPBOX_CA_CERT: /root/.slopbox/ca/ca.crt
       SLOPBOX_DIND: ${SLOPBOX_AGENT_DIND:-false}
     cap_add:
-      - NET_ADMIN # needed to allow agent to set guard as default gateway 
+      - NET_ADMIN # needed to allow agent to set guard as default gateway
     dns:
       - ${SLOPBOX_GUARD_IP}
     stdin_open: true
@@ -55,7 +55,7 @@ services:
       CA_DIR: /usr/local/guard/ca
       GUARD_LOG_DIR: /usr/local/guard/logs
       GUARD_IP: ${SLOPBOX_GUARD_IP} # used to discover its internal interface
-      SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on} # network egress policy (on | off)
+      SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
     volumes:
       - ${SLOPBOX_STORE_DIR}/secrets:/usr/local/guard/secrets
       - ${SLOPBOX_STORE_DIR}/ca:/usr/local/guard/ca:ro

@@ -18,8 +18,7 @@ export function resolveAgent(host, config) {
     port: AGENT_PORT,
     // Container workdir (a path *inside the agent*), derived from the box basename.
     workdir: containerWorkdir(host.path),
-    // Docker-in-Docker opt-in (agent.dind): installs dockserd, boots it, and marks the
-    // container privileged. Default off; only reflected into compose/image when true.
+    // Docker-in-Docker opt-in (agent.dind); default off, reflected only when true.
     dind: config?.agent?.dind === true
   })
 }

@@ -66,7 +66,9 @@ export async function resolveBox({path = '.', mode} = {}) {
       // Whether the effective mode came from an explicit flag/config declaration.
       mode_declared: modeDeclared,
       // Workdir read-only: declared value ?? mode default (dir → true); shared by compose + provisioning.
-      read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir')
+      read_only: config?.workdir?.read_only ?? (resolvedMode === 'dir'),
+      // Whether `up` wires the host repo's `agent` remote (declared value ?? on).
+      git_remote: config?.workdir?.git_remote !== false
     }),
     runtime
   })

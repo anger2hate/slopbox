@@ -9,6 +9,7 @@ import * as compose from '#runner/lib/compose.js'
 import * as gate from '#runner/lib/gate.js'
 import * as gitignore from '#runner/lib/gitignore.js'
 import * as diagnostics from '#runner/lib/diagnostics.js'
+import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 
@@ -25,6 +26,11 @@ export async function up({path = '.', mode, logs = false} = {}) {
   await workdir.ensureWorkdir(box)
   await workdir.ensureMounts(box)
   await ca.ensureBoxCa(box)
+
+  // Wire the host repo's `agent` remote (default on; opt out via workdir.git_remote: false).
+  if (box.config.git_remote) {
+    await ensureAgentRemote(box)
+  }
 
   const seeded = await credentials.seedAgentConfig(box)
   const sealed = await secrets.sealBoxSecrets(box, seeded)

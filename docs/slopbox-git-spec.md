@@ -68,10 +68,10 @@ By default, `slopbox up` registers an `agent` remote in the **host** repository
 (`<box>/.git/config`) so the agent's clone can be inspected from inside the host
 repo (`git diff agent/main`, `git fetch agent`, `git log agent..HEAD`).
 
-The remote URL is the in-repo symlink form, not a raw store path:
+The remote URL is the in-repo symlink form:
 
 ```text
-git remote add agent ./.slopbox/workdir
+git remote add agent .slopbox/workdir
 ```
 
 `./.slopbox/workdir` dereferences through the box's `.slopbox` symlink to the
@@ -98,7 +98,7 @@ The default is documented and can be disabled per box:
 
 ```yaml
 workdir:
-  gitRemote: false
+  git_remote: false
 ```
 
 When disabled, `up` neither adds nor refreshes the `agent` remote, and leaves an
@@ -117,13 +117,10 @@ without forcing `up` to carry the wiring as an un-surfaced side effect.
 
 ```text
 slopbox git <args...>            # run git in the box workdir (passthrough)
-slopbox git remote               # add/refresh the `agent` remote (idempotent)
-slopbox git remote --remove      # remove the `agent` remote, if present-and-ours
 ```
 
 Resolution flags mirror the rest of the CLI (`--path`, default `.`). The
-passthrough arm accepts arbitrary git arguments; the `remote` arm is restricted
-to its two explicit verbs.
+passthrough arm accepts arbitrary git arguments.
 
 ## 5. Relationship to the agent's own origin
 

@@ -12,9 +12,7 @@ set('config-file', {
   'type': 'object',
   'additionalProperties': false,
   'properties': {
-    // Agent-container capabilities. `dind` opts the agent back into the Docker-in-Docker
-    // behavior removed by default: it installs the docker daemon into the image, runs
-    // dockerd at boot, and marks the agent container privileged (the secure default is off).
+    // Agent capabilities. `dind` opts back into Docker-in-Docker (secure default off).
     'agent': {
       'type': 'object',
       'additionalProperties': false,
@@ -32,6 +30,10 @@ set('config-file', {
       'properties': {
         'mode': modeProperty,
         'read_only': {
+          'type': 'boolean'
+        },
+        // Whether `up` should register the `agent` remote in the host repo (default true).
+        'git_remote': {
           'type': 'boolean'
         }
       }
