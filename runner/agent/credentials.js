@@ -48,7 +48,7 @@ const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
  * types/config.js) trades that guarantee away and must be validated separately.
  */
 export function fakeFor() {
-  return randomBytes(32).toString('base64url')
+  return `fake-${randomBytes(32).toString('base64url')}`
 }
 
 /*
