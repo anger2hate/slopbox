@@ -13,23 +13,23 @@ export async function list({all = false, quiet = false} = {}) {
     return
   }
 
-  // Print the header, then fire every probe concurrently and emit each row as it resolves
+  // Fire every probe concurrently and emit the header plus each row as results land.
   const widths = report.columnWidths(boxes)
-  report.header(widths)
 
   // Animate while the first result is in flight, with a minimum visible duration.
   if (boxes.length > 0) startSpinner('collecting box usage')
   const startedAt = Date.now()
-  let first = true
+  let headerShown = false
 
   await Promise.all(boxes.map(async (box) => {
     const {diskBytes, memoryBytes} = await projectDiskAndMemory(box.Name)
-    if (first) {
-      first = false
+    if (!headerShown) {
+      headerShown = true
       const elapsed = Date.now() - startedAt
       const remainder = MIN_SPINNER_MS - elapsed
       if (remainder > 0) setTimeout(stopSpinner, remainder)
       else stopSpinner()
+      report.header(widths)
     }
     report.row({
       name: box.Name,

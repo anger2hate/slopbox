@@ -148,11 +148,11 @@ describe('list (table)', () => {
     expect(lines[2]).toContain('0.00')
   })
 
-  it('prints only the header when no boxes match', async () => {
+  it('prints nothing when no boxes match', async () => {
     composeLs.mockResolvedValue([])
 
     await list({})
 
-    expect(lines).toEqual(['NAME   STATUS   DISK       MEMORY (GB)'])
+    expect(lines).toEqual([])
   })
 })
