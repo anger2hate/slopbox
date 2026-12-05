@@ -63,9 +63,9 @@ contains no ANSI escapes. Use stdout- and stderr-aware Chalk instances independe
 Contractual machine output (`up`, `auth`, and `list -q`) is always unstyled. Human tables and
 `status` may use color when enabled. Unicode and ANSI cell widths must not affect alignment.
 
-A URL deliverable may be *repeated* on stderr as a human-facing, blue/underlined clickable
-hint (`style.link` / `log.hintUrl`); the stdout copy stays raw and unstyled regardless. That
-hint obeys the same color policy (stripped when stderr is not a TTY, unless `FORCE_COLOR`).
+A URL deliverable is written **once**, to stdout, as a blue/underlined clickable link
+(`output.link`). That styling obeys the stdout color policy — it is stripped when stdout is not
+a TTY (unless `FORCE_COLOR`), so the URL bytes are still machine-readable when piped.
 
 ## 2. Rendering and libraries
 
@@ -130,10 +130,10 @@ placeholder, instructions, or blank report block. Progress, store/mount details,
 warnings, and copyable `logs`/`down` hints use stderr. Optional log following starts only after
 the URL has been written.
 
-A blue/underlined clickable copy of the URL is also written to stderr for human convenience;
-stdout never carries that styling. The host may auto-open the browser when stdout is a local
-interactive TTY (not piped, not SSH, not CI); `--no-open` disables it, and it is suppressed when
-`up --logs` follows output. A failed auto-open is a stderr hint, never a failure.
+The URL is written once, blue/underlined on stdout; a piped (non-TTY) stdout sees the bare URL
+bytes with no escapes. The host may auto-open the browser when stdout is a local interactive
+TTY (not piped, not SSH, not CI); `--no-open` disables it, and it is suppressed when `up --logs`
+follows output. A failed auto-open is a stderr hint, never a failure.
 
 If the container starts but no token appears by the deadline, this is a failed readiness result:
 **empty stdout and a nonzero exit**. stderr explains that the agent may still be running and how
@@ -146,8 +146,8 @@ stdout is exactly the setup URL once ready. Intro/progress text, provider instru
 “setup only” guidance, Ctrl-C instructions, shutdown status, and next steps all use stderr.
 Keep the existing interrupted/successful cleanup distinction and postflight warnings.
 
-As with `up`, a blue/underlined clickable copy is also written to stderr, and the host may
-auto-open the browser when stdout is a local interactive TTY; `--no-open` disables it.
+As with `up`, the URL is written once, blue/underlined on stdout, and the host may auto-open the
+browser when stdout is a local interactive TTY; `--no-open` disables it.
 
 The existing `AbortController` and `INTERRUPTED` sentinel remain responsible for cancellation;
 presentation code must not swallow signals or bypass cleanup.

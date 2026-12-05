@@ -19,14 +19,13 @@ export function waitingForUrl() {
   log.info('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
 }
 
-// The authenticated URL is the sole stdout deliverable; hints use stderr (spec §4).
+// The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
 export function ready(box, token) {
   const host = `127.0.0.1:${box.ui_relay.host_port}`
   const url = `http://${host}/?token=${token}`
   const compose = composePrefix(box)
 
-  output.line(url)
-  log.hintUrl(url) // blue/underlined clickable copy on stderr (never the stdout contract)
+  output.link(url)
   log.success('agent ready')
   log.info(`  logs : ${style.cmd(`${compose} logs -f ${box.agent.service}`)}   (Ctrl-C keeps it running)`)
   log.info(`  down : ${style.cmd(`${compose} down`)}`)

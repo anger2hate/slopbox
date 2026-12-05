@@ -147,6 +147,11 @@ export const output = {
     if (enabled) writeOutLine(String(msg))
   },
 
+  // A clickable URL deliverable on stdout, blue/underlined (degrades to plain text when piped).
+  link(url) {
+    if (enabled) writeOutLine(styleOut.link(String(url)))
+  },
+
   // Raw stdout passthrough for help/version frames (they carry their own newlines).
   raw(msg) {
     if (enabled) writeOutRaw(String(msg))
@@ -183,12 +188,6 @@ export const log = {
   // Green ✓ done frame; an informational success frame, suppressed in silent runs.
   success(msg) {
     if (enabled && !silent) writeErr(chalkFor(process.stderr).green(`✓ ${msg}`))
-  },
-
-  /* Clickable-link hint (stderr): a blue/underlined URL meant for a human, never the stdout
-     machine contract (spec §1.2 keeps `up`/`auth` stdout unstyled). Suppressed in silent runs. */
-  hintUrl(url) {
-    if (enabled && !silent) writeErr(chalkFor(process.stderr).blue.underline(url))
   },
 
   // Yellow ⚠ recoverable problem; never suppressed by silent (spec §1.2).
