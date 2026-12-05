@@ -9,11 +9,11 @@ export async function list({all = false, quiet = false} = {}) {
     return
   }
 
-  // Print the header, then probe each box in turn and emit its row the moment it is ready
+  // Print the header, then fire every probe concurrently and emit each row as it resolves
   const widths = report.columnWidths(boxes)
   report.header(widths)
 
-  for (const box of boxes) {
+  await Promise.all(boxes.map(async (box) => {
     const {diskBytes, memoryBytes} = await projectDiskAndMemory(box.Name)
     report.row({
       name: box.Name,
@@ -21,5 +21,5 @@ export async function list({all = false, quiet = false} = {}) {
       diskBytes,
       memoryBytes
     }, widths)
-  }
+  }))
 }
