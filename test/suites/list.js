@@ -153,6 +153,6 @@ describe('list (table)', () => {
 
     await list({})
 
-    expect(lines).toEqual(['NAME   STATUS   DISK   MEMORY (GB)'])
+    expect(lines).toEqual(['NAME   STATUS   DISK       MEMORY (GB)'])
   })
 })

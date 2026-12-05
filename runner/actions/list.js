@@ -9,17 +9,18 @@ export async function list({all = false, quiet = false} = {}) {
     return
   }
 
-  // Resolve usage before rendering so columns line up regardless of probe time.
-  const rows = []
-  for (const box of boxes) {
+  // Print the header immediately, then stream each row as its own probe resolves.
+  const widths = report.columnWidths(boxes)
+  report.header(widths)
+
+  // Fire every probe concurrently and emit each row the moment it resolves.
+  await Promise.all(boxes.map(async (box) => {
     const {diskBytes, memoryBytes} = await projectDiskAndMemory(box.Name)
-    rows.push({
+    report.row({
       name: box.Name,
       status: box.Status || '-',
       diskBytes,
       memoryBytes
-    })
-  }
-
-  report.table(rows)
+    }, widths)
+  }))
 }

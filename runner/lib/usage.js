@@ -1,13 +1,52 @@
+import {readdir, stat} from 'node:fs/promises'
+import {homedir} from 'node:os'
+import {join} from 'node:path'
+
 import {ps, inspect, stats} from '#runner/wrappers/docker.js'
 import {parseMemUsageBytes} from '#runner/util/format.js'
 
-// Sum per-box disk (writable layers + image sizes) and memory; best-effort, 0 on failure.
+// The compose project prefix a store dir name is derived from (see resolvers/host.js).
+const PROJECT_PREFIX = 'slopbox_'
+
+// Host-level store root (~/.slopbox or SLOPBOX_STORE); mirrors resolvers/host.js storeRoot.
+function storeRoot() {
+  return process.env.SLOPBOX_STORE || join(homedir(), '.slopbox')
+}
+
+// On-disk size of the box's store dir (~/.slopbox/projects/<name>/) in bytes; 0 if absent.
+async function storeDiskBytes(project) {
+  const dirName = project.slice(PROJECT_PREFIX.length)
+  const dir = join(storeRoot(), 'projects', dirName)
+  try {
+    return await dirSize(dir)
+  } catch {
+    return 0
+  }
+}
+
+// Recursive byte count; symlinks are skipped so the store's symlink view never double-counts.
+async function dirSize(dir) {
+  let total = 0
+  const entries = await readdir(dir, {withFileTypes: true})
+  for (const entry of entries) {
+    const path = join(dir, entry.name)
+    if (entry.isSymbolicLink()) continue
+    if (entry.isDirectory()) total += await dirSize(path)
+    else if (entry.isFile()) total += (await stat(path)).size
+  }
+  return total
+}
+
+// Sum per-box disk (layers + image + store) and memory; best-effort, 0 on failure.
 export async function projectDiskAndMemory(project, {env = process.env} = {}) {
   const empty = {diskBytes: 0, memoryBytes: 0}
   try {
     const idsOut = await ps({filter: `label=com.docker.compose.project=${project}`, all: true, quiet: true, env})
     const ids = idsOut.split('\n').map((line) => line.trim()).filter(Boolean)
-    if (ids.length === 0) return empty
+
+    // The store exists even for stopped boxes, so it is counted apart from docker probes.
+    const storeBytes = await storeDiskBytes(project)
+    if (ids.length === 0) return {diskBytes: storeBytes, memoryBytes: 0}
 
     const containers = JSON.parse(await inspect({ids, env}))
     const imageIds = new Set()
@@ -38,7 +77,7 @@ export async function projectDiskAndMemory(project, {env = process.env} = {}) {
       }
     }
 
-    return {diskBytes, memoryBytes}
+    return {diskBytes: diskBytes + storeBytes, memoryBytes}
   } catch {
     return empty
   }
