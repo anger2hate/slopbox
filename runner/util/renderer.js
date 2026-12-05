@@ -88,6 +88,41 @@ function chalkFor(stream) {
   return new Chalk({level: colorLevel(stream)})
 }
 
+// Per-stream Chalk instance factories; each evaluates colorLevel anew so tests may flip policy/TTY.
+const stdoutChalk = () => new Chalk({level: colorLevel(process.stdout)})
+const stderrChalk = () => new Chalk({level: colorLevel(process.stderr)})
+
+/* Muted-semantic styled-value helpers for report authors.
+ *
+ * These are the ONLY sanctioned way to color a value embedded in a `log.*` or `output.*` string.
+ * Reports never import chalk directly: that would bypass the per-stream color policy and leak
+ * stdout escapes into stderr (or vice versa). Every helper degrades to the raw string when the
+ * color level is 0, so pipe/`-q` and machine deliverables stay byte-clean exactly as before.
+ *
+ * `style`   → stderr chalk (values inside log.info/log.success/... strings).
+ * `styleOut`→ stdout chalk (values inside output.line/output.table cells).
+ */
+function makeStyle(chalkFactory) {
+  // Each helper resolves a fresh Chalk instance so a mid-process colorMode/TTY change takes
+  // effect immediately (the CLI sets `--color` in its preAction hook, after module load).
+  const chalk = () => chalkFactory()
+  return {
+    path: (v) => chalk().dim(v), // filesystem paths: pushed back so verbs/labels stand out
+    dim: (v) => chalk().dim(v),
+    key: (v) => chalk().bold(v), // label/column keys
+    mode: (v) => chalk().green(v), // dir | repo
+    running: (v) => chalk().green(v),
+    stopped: (v) => chalk().red(v),
+    err: (v) => chalk().red(v),
+    cmd: (v) => chalk().dim(v), // copyable command snippets
+    uri: (v) => chalk().cyan.underline(v), // the URL deliverable, only for a hint copy (never stdout)
+    label: (v) => chalk().bold(v)
+  }
+}
+
+export const style = makeStyle(stderrChalk)
+export const styleOut = makeStyle(stdoutChalk)
+
 function colorLevel(stream) {
   if (colorMode === 'always') return 1
   if (colorMode === 'never') return 0

@@ -1,7 +1,7 @@
-import {log} from '#runner/util/renderer.js'
+import {log, style} from '#runner/util/renderer.js'
 
 export function stoppingAgent(box) {
-  log.info(`stopping agent on ${box.host.path}`)
+  log.info(`stopping agent on ${style.path(box.host.path)}`)
 }
 
 export function agentStopped() {
@@ -9,13 +9,13 @@ export function agentStopped() {
 }
 
 export function noAgentRunning(box) {
-  log.info(`no agent running on ${box.host.path}`)
+  log.info(`no agent running on ${style.path(box.host.path)}`)
 }
 
 export function removingStore(box) {
-  log.info(`removing slopbox store at ${box.host.store_path}`)
+  log.info(`removing slopbox store at ${style.path(box.host.store_path)}`)
 }
 
 export function removingWorkdir(box) {
-  log.info(`removing agent workdir at ${box.host.workdir_path}`)
+  log.info(`removing agent workdir at ${style.path(box.host.workdir_path)}`)
 }

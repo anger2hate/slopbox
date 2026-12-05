@@ -1,7 +1,7 @@
-import {log, output} from '#runner/util/renderer.js'
+import {log, output, style} from '#runner/util/renderer.js'
 
 export function preparing(master) {
-  log.info(`preparing dsh configuration at ${master}`)
+  log.info(`preparing dsh configuration at ${style.path(master)}`)
 }
 
 export function building() {
@@ -23,7 +23,7 @@ export function ready(address, token) {
 // Successful intentional shutdown: the container is already gone (cleanup precedes this).
 export function stopped(master) {
   log.success('setup container stopped and removed')
-  log.info(`  dsh configuration remains at ${master}`)
+  log.info(`  dsh configuration remains at ${style.path(master)}`)
 }
 
 // An intentional Ctrl-C that arrived before the URL was ready (still cleaned up).
@@ -32,7 +32,7 @@ export function interrupted() {
 }
 
 export function nextSteps() {
-  log.info('  next: cd ~/repo && slopbox up')
+  log.info(`  next: cd ~/repo && ${style.cmd('slopbox up')}`)
   log.info('  note: rerun `slopbox up` in each existing box after changing credentials')
 }
 

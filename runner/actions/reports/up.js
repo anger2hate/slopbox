@@ -1,16 +1,16 @@
-import {log, output} from '#runner/util/renderer.js'
+import {log, output, style} from '#runner/util/renderer.js'
 
 export function preBuild(box) {
   outProxyWarnings(box)
 
-  log.info(`starting agent on ${box.host.path}`)
-  log.info(`  → store at ${box.host.store_path}`)
+  log.info(`starting agent on ${style.path(box.host.path)}`)
+  log.info(`  → store at ${style.path(box.host.store_path)}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
-    log.info(`  → repo mode — ${readonly} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
+    log.info(`  → ${style.mode('repo')} mode — ${readonly} at ${style.path(box.host.workdir_path)} (mounted at ${style.path(box.agent.workdir)})`)
   } else {
     const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
-    log.info(`  → dir mode — ${copy} at ${box.host.workdir_path} (mounted at ${box.agent.workdir})`)
+    log.info(`  → ${style.mode('dir')} mode — ${copy} at ${style.path(box.host.workdir_path)} (mounted at ${style.path(box.agent.workdir)})`)
   }
   for (const mount of box.mounts) outMount(mount)
 }
@@ -26,15 +26,15 @@ export function ready(box, token) {
 
   output.line(`http://${host}/?token=${token}`)
   log.success('agent ready')
-  log.info(`  logs : ${compose} logs -f ${box.agent.service}   (Ctrl-C keeps it running)`)
-  log.info(`  down : ${compose} down`)
+  log.info(`  logs : ${style.cmd(`${compose} logs -f ${box.agent.service}`)}   (Ctrl-C keeps it running)`)
+  log.info(`  down : ${style.cmd(`${compose} down`)}`)
 }
 
 // Tokenless readiness: empty stdout and a stderr explanation (spec §4 failed-readiness).
 export function notReady(box) {
   const compose = composePrefix(box)
   log.warn('no dsh web: line found by the deadline — the agent may still be booting.')
-  log.info(`  check: ${compose} logs ${box.agent.service}`)
+  log.info(`  check: ${style.cmd(`${compose} logs ${box.agent.service}`)}`)
   log.info('  or re-run this command once it\'s up (it\'s quick).')
 }
 
@@ -72,12 +72,12 @@ function outProxyWarnings(box) {
 
 function outMount(mount) {
   if (mount.scratch) {
-    log.info(`  → scratch  — empty store dir at ${mount.store_path} (mounted at ${mount.agent}, writable, persists)`)
+    log.info(`  → scratch  — empty store dir at ${style.path(mount.store_path)} (mounted at ${style.path(mount.agent)}, writable, persists)`)
     return
   }
   const mode = mount.mode === 'repo' ? 'clone' : 'synced copy'
   const ro = mount.read_only ? 'read-only' : 'writable'
-  log.info(`  → mount    — ${ro} ${mode} at ${mount.store_path} (mounted at ${mount.agent})`)
+  log.info(`  → mount    — ${ro} ${mode} at ${style.path(mount.store_path)} (mounted at ${style.path(mount.agent)})`)
 }
 
 // Full compose -f/-p prefix, so copied commands work from any directory.
