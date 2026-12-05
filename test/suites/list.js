@@ -111,8 +111,8 @@ describe('list (quiet)', () => {
     await list({quiet: true})
 
     expect(lines).toEqual([
-      'slopbox_alpha-11111111',
-      'slopbox_beta-22222222'
+      'alpha-11111111',
+      'beta-22222222'
     ])
   })
 })
@@ -138,11 +138,11 @@ describe('list (table)', () => {
 
     // NAME column is padded to the widest name, so assert on labels, not exact spacing.
     expect(lines[0]).toMatch(/^NAME\s+STATUS\s+DISK\s+MEMORY \(GB\)$/)
-    expect(lines[1]).toContain('slopbox_one-11111111')
+    expect(lines[1]).toContain('one-11111111')
     expect(lines[1]).toContain('running(1)')
     expect(lines[1]).toContain('1MiB')
     expect(lines[1]).toContain('0.13')
-    expect(lines[2]).toContain('slopbox_two-22222222')
+    expect(lines[2]).toContain('two-22222222')
     expect(lines[2]).toContain('exited(1)')
     expect(lines[2]).toContain('0B')
     expect(lines[2]).toContain('0.00')
