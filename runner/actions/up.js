@@ -12,8 +12,11 @@ import * as diagnostics from '#runner/lib/diagnostics.js'
 import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
+import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
 
-export async function up({path = '.', mode, logs = false} = {}) {
+export async function up({path = '.', mode, logs = false, open, noOpen, opener, autoOpenGate} = {}) {
+  // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
+  if (noOpen === undefined) noOpen = open === false
   const box = await boxResolver.resolveBox({path, mode})
   await gate.enforceUp(box)
 
@@ -54,6 +57,13 @@ export async function up({path = '.', mode, logs = false} = {}) {
   }
 
   report.ready(box, token)
+
+  /* Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort; a
+     failed open never fails the command, and it is suppressed when following logs owns focus. */
+  const host = `127.0.0.1:${box.ui_relay.host_port}`
+  const url = `http://${host}/?token=${token}`
+  const autoOpen = !noOpen && (autoOpenGate ?? shouldAutoOpen)()
+  if (autoOpen && !logs) await openUrl(url, {opener})
 
   // Reap the backstop to the guard's delete-on-use; warn if it was never consumed.
   if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)

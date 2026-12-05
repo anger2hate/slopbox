@@ -117,6 +117,7 @@ function makeStyle(chalkFactory) {
     err: (v) => chalk().red(v),
     cmd: (v) => chalk().dim(v), // copyable command snippets
     uri: (v) => chalk().cyan.underline(v), // the URL deliverable, only for a hint copy (never stdout)
+    link: (v) => chalk().blue.underline(v), // a clickable URL on stderr (never the stdout contract)
     label: (v) => chalk().bold(v)
   }
 }
@@ -182,6 +183,12 @@ export const log = {
   // Green ✓ done frame; an informational success frame, suppressed in silent runs.
   success(msg) {
     if (enabled && !silent) writeErr(chalkFor(process.stderr).green(`✓ ${msg}`))
+  },
+
+  /* Clickable-link hint (stderr): a blue/underlined URL meant for a human, never the stdout
+     machine contract (spec §1.2 keeps `up`/`auth` stdout unstyled). Suppressed in silent runs. */
+  hintUrl(url) {
+    if (enabled && !silent) writeErr(chalkFor(process.stderr).blue.underline(url))
   },
 
   // Yellow ⚠ recoverable problem; never suppressed by silent (spec §1.2).

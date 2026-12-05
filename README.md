@@ -184,6 +184,11 @@ and the [credential security guide](docs/slopbox-auth-security.md) for details.
 To tail the agent's output, run `slopbox up --logs` (follows after the URL prints), or use
 the `docker compose logs -f ...` command that `slopbox up` prints for your box.
 
+`slopbox up` and `slopbox auth` print the agent/setup URL to stdout (for scripts) and, on a
+local interactive terminal, also open it in your browser automatically. They repeat the URL
+as a blue, clickable link on stderr so it stands out. Pass `--no-open` to skip the browser
+popup (and `SLOPBOX_OPEN=1` / `=0` to force the behavior in automation).
+
 ```sh
 slopbox up --path /data             # any verb: target a box outside the current directory
 slopbox up --path /data --mode=dir  # declare dir mode for a non-repo directory (the gate)

@@ -14,7 +14,9 @@ export function starting() {
 
 // The setup URL is the sole stdout deliverable; instructions use stderr (spec §4).
 export function ready(address, token) {
-  output.line(`http://${address}/?token=${token}`)
+  const url = `http://${address}/?token=${token}`
+  output.line(url)
+  log.hintUrl(url) // blue/underlined clickable copy on stderr (never the stdout contract)
   log.info('Open Settings → Models to configure a provider and API key.')
   log.info('Use this instance for setup only, not for agent tasks.')
   log.info('Press Ctrl-C when finished.')

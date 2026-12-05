@@ -52,6 +52,7 @@ function buildProgram() {
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .option('--mode <mode>', 'declare the workdir mode (dir | repo) for a non-repo directory')
     .option('--logs', 'follow the agent\'s output after the URL prints')
+    .option('--no-open', 'do not open the agent UI in the browser')
     .allowExcessArguments(false)
     .action(up)
 
@@ -88,6 +89,7 @@ function buildProgram() {
   program
     .command('auth')
     .description('start a temporary dsh setup UI to configure providers and credentials')
+    .option('--no-open', 'do not open the setup UI in the browser')
     .allowExcessArguments(false)
     .action(auth)
 

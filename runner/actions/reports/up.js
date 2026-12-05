@@ -22,9 +22,11 @@ export function waitingForUrl() {
 // The authenticated URL is the sole stdout deliverable; hints use stderr (spec §4).
 export function ready(box, token) {
   const host = `127.0.0.1:${box.ui_relay.host_port}`
+  const url = `http://${host}/?token=${token}`
   const compose = composePrefix(box)
 
-  output.line(`http://${host}/?token=${token}`)
+  output.line(url)
+  log.hintUrl(url) // blue/underlined clickable copy on stderr (never the stdout contract)
   log.success('agent ready')
   log.info(`  logs : ${style.cmd(`${compose} logs -f ${box.agent.service}`)}   (Ctrl-C keeps it running)`)
   log.info(`  down : ${style.cmd(`${compose} down`)}`)
