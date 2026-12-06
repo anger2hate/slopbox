@@ -6,7 +6,13 @@ set -eu
 # (dockerd is the sole consumer) and start the daemon before dsh.
 if [ "${SLOPBOX_DIND:-false}" = "true" ]; then
   mount -o remount,rw /sys/fs/cgroup 2>/dev/null || true
-  dockerd --storage-driver=vfs &
+  # Point inner containers at the guard's DNS proxy, not Docker's 8.8.8.8 default, which is
+  # unreachable under egress=off. SLOPBOX_GUARD_IP is the agent's default gateway (see below).
+  if [ -n "${SLOPBOX_GUARD_IP:-}" ]; then
+    dockerd --storage-driver=vfs --dns "${SLOPBOX_GUARD_IP}" &
+  else
+    dockerd --storage-driver=vfs &
+  fi
 fi
 
 # Enforce the guard as the sole default gateway.
