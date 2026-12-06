@@ -51,7 +51,7 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
   }
 
   // The URL is the deliverable — print it last, before optional log following.
-  startSpinner('agent web UI starting (up to 90s on a cold boot)')
+  startSpinner(`${style.dimBold('agent')}: web UI starting (up to 90s on a cold boot)`)
   let token
   try {
     token = await dsh.waitForToken(box, opts)
