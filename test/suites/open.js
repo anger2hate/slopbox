@@ -1,6 +1,7 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 
 import {shouldAutoOpen, openCommand, openUrl} from '#runner/wrappers/open.js'
+import {log} from '#runner/util/renderer.js'
 
 /* The host-side "open in browser" decision + transport (spec §4: interactive local TTY only). */
 
@@ -55,5 +56,19 @@ describe('openUrl', () => {
       opener: async () => { throw new Error('no display') }
     })
     expect(result).toBe(false)
+  })
+
+  it('warns when the opener reports failure without throwing', async () => {
+    const warning = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await openUrl('http://x/?token=t', {
+        opener: async () => ({failed: true, message: 'exit 1'})
+      })
+
+      expect(result).toBe(false)
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('could not open a browser automatically'))
+    } finally {
+      warning.mockRestore()
+    }
   })
 })

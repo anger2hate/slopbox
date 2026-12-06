@@ -21,6 +21,7 @@ import Table from 'cli-table3'
 // ---- Sinks (swappable for tests; defaults write a trailing newline to the real streams) ---
 
 let enabled = true
+let spinner = null
 // writeOutLine appends a newline; writeOutRaw writes exact bytes (help/version carry their own).
 let writeOutLine = (msg) => process.stdout.write(`${msg}\n`)
 let writeOutRaw = (msg) => process.stdout.write(msg)
@@ -38,6 +39,20 @@ export function setOutput(fn) {
 
 export function setError(fn) {
   writeErr = (msg) => fn(String(msg))
+}
+
+// Keep ordinary diagnostics on stderr from interleaving with Ora's animation frame.
+function writeErrorLine(msg) {
+  if (!spinner) {
+    writeErr(msg)
+    return
+  }
+  spinner.clear()
+  try {
+    writeErr(msg)
+  } finally {
+    spinner.render()
+  }
 }
 
 // ---- Policy state (set once at CLI startup; defaults are plain/unstyled) ---------------
@@ -183,12 +198,12 @@ export const output = {
 
 export const log = {
   info(msg) {
-    if (enabled && !silent) writeErr(String(msg))
+    if (enabled && !silent) writeErrorLine(String(msg))
   },
 
   // Green ✓ done frame; an informational success frame, suppressed in silent runs.
   success(msg) {
-    if (enabled && !silent) writeErr(chalkFor(process.stderr).green(`✓ ${msg}`))
+    if (enabled && !silent) writeErrorLine(chalkFor(process.stderr).green(`✓ ${msg}`))
   },
 
   // Yellow ⚠ recoverable problem; never suppressed by silent (spec §1.2).
@@ -196,7 +211,7 @@ export const log = {
     if (!enabled) return
     const lines = String(msg).split('\n')
     const head = `${chalkFor(process.stderr).yellow('⚠')} ${lines.shift()}`
-    writeErr([head, ...lines.map((l) => `  ${l}`)].join('\n'))
+    writeErrorLine([head, ...lines.map((l) => `  ${l}`)].join('\n'))
   },
 
   // Red fatal diagnostic; the renderer adds the `slopbox:` prefix exactly once (spec §1.1).
@@ -204,32 +219,30 @@ export const log = {
     if (!enabled) return
     const lines = String(msg).split('\n')
     const head = `${chalkFor(process.stderr).red('slopbox:')} ${lines.shift()}`
-    writeErr([head, ...lines.map((l) => `  ${l}`)].join('\n'))
+    writeErrorLine([head, ...lines.map((l) => `  ${l}`)].join('\n'))
   },
 
   debug(msg) {
-    if (enabled && !silent && verbosity >= 1) writeErr(String(msg))
+    if (enabled && !silent && verbosity >= 1) writeErrorLine(String(msg))
   },
 
   // Attributed verbose child output (verbosity ≥ 1).
   child(tool, line) {
-    if (enabled && !silent && verbosity >= 1) writeErr(`${tool}: ${line}`)
+    if (enabled && !silent && verbosity >= 1) writeErrorLine(`${tool}: ${line}`)
   },
 
   // Explicit requested follow output (`up --logs`): always stderr, no verbosity gate (spec §3.2).
   follow(tool, line) {
-    if (enabled) writeErr(`${tool}: ${line}`)
+    if (enabled) writeErrorLine(`${tool}: ${line}`)
   },
 
   // Raw stderr with no prefix/glyph (Commander usage errors, verbosity-2 stacks).
   raw(msg) {
-    if (enabled) writeErr(String(msg))
+    if (enabled) writeErrorLine(String(msg))
   }
 }
 
 // ---- Spinner (spec §2): at most one, stderr-only, stopped via stopSpinner --------------
-
-let spinner = null
 
 export function startSpinner(text) {
   if (spinner) return spinner
@@ -242,6 +255,22 @@ export function stopSpinner() {
   if (spinner) {
     spinner.stop()
     spinner = null
+  }
+}
+
+/* Run one operation behind a spinner and return its result. The callback receives a progress
+   reporter for child output; attribution, redaction, and spinner cleanup stay out of actions.
+   Set fallback=false when the caller already emitted equivalent plain progress narration. */
+export async function withSpinner(text, operation, {tool = null, fallback = true} = {}) {
+  const prefix = tool ? `${style.dimBold(tool)}: ` : ''
+  const ownsSpinner = spinner === null
+  const frame = ownsSpinner ? startSpinner(`${prefix}${text}`) : null
+  if (ownsSpinner && !frame && fallback) log.info(`${prefix}${text}`)
+
+  try {
+    return await operation((line) => updateSpinnerText(`${prefix}${redact(line)}`))
+  } finally {
+    if (frame) stopSpinner()
   }
 }
 

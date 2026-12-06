@@ -13,12 +13,10 @@ import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
-import {startSpinner, stopSpinner, updateSpinnerText, redact, style} from '#runner/util/renderer.js'
+import {withSpinner} from '#runner/util/renderer.js'
 
-export async function up({path = '.', mode, logs = false, open, noOpen, opener, autoOpenGate} = {}) {
+export async function up({path = '.', mode, logs = false, open = true, opener, autoOpenGate} = {}) {
   const startedAt = performance.now()
-  // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
-  if (noOpen === undefined) noOpen = open === false
   const box = await boxResolver.resolveBox({path, mode})
   await gate.enforceUp(box)
 
@@ -44,21 +42,17 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
 
   const opts = compose.upOptions(box, sealed)
   report.preBuild(box)
-  startSpinner('starting agent')
-  try {
-    await docker.up({...opts, onOutput: (line) => updateSpinnerText(`${style.dimBold('docker')}: ${redact(line)}`)})
-  } finally {
-    stopSpinner()
-  }
+  await withSpinner('starting agent', (onOutput) => docker.up({...opts, onOutput}), {
+    tool: 'docker',
+    fallback: false
+  })
 
   // The URL is the deliverable — print it last, before optional log following.
-  startSpinner(`${style.dimBold('agent')}: web UI starting (up to 90s on a cold boot)`)
-  let token
-  try {
-    token = await dsh.waitForToken(box, opts)
-  } finally {
-    stopSpinner()
-  }
+  const token = await withSpinner(
+    'web UI starting (up to 90s on a cold boot)',
+    () => dsh.waitForToken(box, opts),
+    {tool: 'agent'}
+  )
 
   // Tokenless readiness is a failed result: empty stdout + nonzero exit (spec §4).
   if (token === null) {
@@ -68,17 +62,17 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
     return
   }
 
-  report.ready(box, token, performance.now() - startedAt)
+  const address = `127.0.0.1:${box.ui_relay.host_port}`
+  const url = dsh.webUrl(address, token)
+  report.ready(url, performance.now() - startedAt)
+
+  // Reap the backstop before optional host-browser work; warn if it was never consumed.
+  if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)
 
   /* Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort; a
      failed open never fails the command, and it is suppressed when following logs owns focus. */
-  const host = `127.0.0.1:${box.ui_relay.host_port}`
-  const url = `http://${host}/?token=${token}`
-  const autoOpen = !noOpen && (autoOpenGate ?? shouldAutoOpen)()
+  const autoOpen = open && (autoOpenGate ?? shouldAutoOpen)()
   if (autoOpen && !logs) await openUrl(url, {opener})
-
-  // Reap the backstop to the guard's delete-on-use; warn if it was never consumed.
-  if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)
 
   if (!logs) return
   const {code, signal} = await docker.followLogs({...opts, service: box.agent.service})

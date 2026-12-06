@@ -46,7 +46,8 @@ export async function openUrl(url, {opener = null} = {}) {
     await execa(cmd, [...cmdArgs, u], {stdio: 'ignore', reject: false})
   })
   try {
-    await run(command, args, url)
+    const result = await run(command, args, url)
+    if (result?.failed) throw new Error(result.shortMessage ?? result.message ?? 'browser opener failed')
     return true
   } catch {
     log.warn(`could not open a browser automatically; open this URL manually:\n  ${url}`)

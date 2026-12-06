@@ -7,7 +7,7 @@ import {afterAll, afterEach, beforeEach, beforeAll, describe, expect, it, vi} fr
 
 import {parse, stringify} from 'yaml'
 
-import {extractToken, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
+import {extractToken, webUrl, waitForToken, seedDshHome, boxDshHome} from '#runner/agent/dsh.js'
 import {seedAgentConfig} from '#runner/agent/credentials.js'
 import {sealBoxSecrets, sealSecrets} from '#runner/lib/secrets.js'
 import {resolveBox} from '#runner/resolvers/box.js'
@@ -97,6 +97,12 @@ describe('extractToken', () => {
     expect(extractToken('dsh-entrypoint: more logs')).toBeNull()
     expect(extractToken(null)).toBeNull()
     expect(extractToken(undefined)).toBeNull()
+  })
+})
+
+describe('webUrl', () => {
+  it('builds the authenticated URL used by output and browser opening', () => {
+    expect(webUrl('127.0.0.1:3080', 'abc_123-XYZ')).toBe('http://127.0.0.1:3080/?token=abc_123-XYZ')
   })
 })
 

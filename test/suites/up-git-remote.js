@@ -23,10 +23,14 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
     followLogs: vi.fn(async () => ({code: 0, signal: null}))
   }
 })
-vi.mock('#runner/agent/dsh.js', () => ({
-  seedDshHome: vi.fn(async () => undefined),
-  waitForToken: vi.fn(async () => 'token')
-}))
+vi.mock('#runner/agent/dsh.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    seedDshHome: vi.fn(async () => undefined),
+    waitForToken: vi.fn(async () => 'token')
+  }
+})
 vi.mock('#runner/agent/credentials.js', () => ({
   seedAgentConfig: vi.fn(async () => undefined)
 }))

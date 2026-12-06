@@ -16,10 +16,7 @@ export function preBuild(box) {
 }
 
 // The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
-export function ready(box, token, elapsedMs) {
-  const host = `127.0.0.1:${box.ui_relay.host_port}`
-  const url = `http://${host}/?token=${token}`
-
+export function ready(url, elapsedMs) {
   output.link(url)
   log.success(`agent up (${seconds(elapsedMs)})`)
 }

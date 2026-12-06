@@ -31,9 +31,7 @@ const INTERRUPTED = Symbol('interrupted')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function auth({timeoutMs, intervalMs, noOpen, open, opener, autoOpenGate} = {}) {
-  // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
-  if (noOpen === undefined) noOpen = open === false
+export async function auth({timeoutMs, intervalMs, open = true, opener, autoOpenGate} = {}) {
   const canonical = await home.prepareMasterHome()
   report.preparing(canonical)
 
@@ -95,11 +93,12 @@ export async function auth({timeoutMs, intervalMs, noOpen, open, opener, autoOpe
     if (!address) {
       throw new UserError('could not read the published setup port')
     }
-    report.ready(address, result.token)
+    const url = dsh.webUrl(address, result.token)
+    report.ready(url)
 
     // Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort.
-    const autoOpen = !noOpen && (autoOpenGate ?? shouldAutoOpen)()
-    if (autoOpen) await openUrl(`http://${address}/?token=${result.token}`, {opener})
+    const autoOpen = open && (autoOpenGate ?? shouldAutoOpen)()
+    if (autoOpen) await openUrl(url, {opener})
 
     // Keep the CLI alive until Ctrl-C or an unexpected container exit.
     while (!controller.signal.aborted && (await containerRunning(name))) {

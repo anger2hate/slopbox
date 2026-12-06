@@ -24,6 +24,11 @@ export function extractToken(rawLogs) {
   return match ? match[1] : null
 }
 
+// The single authenticated dsh Web URL shape used for both delivery and browser opening.
+export function webUrl(address, token) {
+  return `http://${address}/?token=${token}`
+}
+
 // Poll the agent logs for dsh's URL token (up to ~90s); returns the token or null on deadline.
 export async function waitForToken(box, {timeoutMs = 90000, intervalMs = 500, env = process.env, readLogs} = {}) {
   const {compose_path: composePath, project} = box.host
