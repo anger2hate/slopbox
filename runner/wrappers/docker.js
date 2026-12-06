@@ -23,10 +23,13 @@ const TAIL_MAX = 4000
    undefined once the streaming child exits (stdout is consumed into a bounded buffer). On
    failure, rejects with a structured error preserving the exit code/signal and a short
    redacted stderr tail. */
-async function run(args, {capture = true, env = process.env} = {}) {
+async function run(args, {capture = true, env = process.env, onOutput} = {}) {
   let stdoutBuf = capture ? '' : createBoundedBuffer(TAIL_MAX)
   const stderrTail = createBoundedBuffer(TAIL_MAX)
-  const childLines = createLineBuffer((line) => log.child('docker', line))
+  const childLines = createLineBuffer((line) => {
+    log.child('docker', line)
+    onOutput?.(line)
+  })
 
   const subprocess = execa('docker', args, {
     cwd: repoRoot,
@@ -114,18 +117,18 @@ function composeArgs(project, args, files) {
 }
 
 // Runs `docker compose -f <file...> [-p <project>] <args>`; `capture` resolves stdout.
-function compose(project, args, {capture = false, env = process.env, files} = {}) {
-  return run(composeArgs(project, args, files), {capture, env})
+function compose(project, args, {capture = false, env = process.env, files, onOutput} = {}) {
+  return run(composeArgs(project, args, files), {capture, env, onOutput})
 }
 
-// Build + start the stack; --force-recreate re-mounts the fresh secrets/ dir each up.
-export function up({files, project, env} = {}) {
-  return compose(project, ['up', '-d', '--build', '--force-recreate'], {capture: false, env, files})
+// Build + start the stack (--force-recreate re-mounts secrets/). `onOutput` sees each child line.
+export function up({files, project, env, onOutput} = {}) {
+  return compose(project, ['up', '-d', '--build', '--force-recreate'], {capture: false, env, files, onOutput})
 }
 
 // Stops and removes the stack.
-export function down({files, project, env} = {}) {
-  return compose(project, ['down'], {capture: false, env, files})
+export function down({files, project, env, onOutput} = {}) {
+  return compose(project, ['down'], {capture: false, env, files, onOutput})
 }
 
 // Is a service running? Compose failures (never-up stack) return false, mirroring hostPort.

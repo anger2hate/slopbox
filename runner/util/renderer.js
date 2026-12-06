@@ -243,3 +243,9 @@ export function stopSpinner() {
     spinner = null
   }
 }
+
+/* Update the active spinner's message in place (e.g. to surface the latest child line).
+   No-op when no spinner is running (non-TTY/silent runs degrade to the plain log lines). */
+export function updateSpinnerText(text) {
+  if (spinner) spinner.text = String(text)
+}

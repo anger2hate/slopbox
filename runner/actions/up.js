@@ -13,6 +13,7 @@ import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
+import {startSpinner, stopSpinner, updateSpinnerText, redact} from '#runner/util/renderer.js'
 
 export async function up({path = '.', mode, logs = false, open, noOpen, opener, autoOpenGate} = {}) {
   // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
@@ -42,7 +43,12 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
 
   const opts = compose.upOptions(box, sealed)
   report.preBuild(box)
-  await docker.up(opts)
+  startSpinner('starting agent')
+  try {
+    await docker.up({...opts, onOutput: (line) => updateSpinnerText(`docker: ${redact(line)}`)})
+  } finally {
+    stopSpinner()
+  }
 
   // The URL is the deliverable — print it last, before optional log following.
   report.waitingForUrl()

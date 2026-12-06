@@ -1,6 +1,7 @@
 import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/down.js'
 import {resolveBox} from '#runner/resolvers/box.js'
+import {startSpinner, stopSpinner, updateSpinnerText, redact} from '#runner/util/renderer.js'
 
 // Tear down a materialized box's agent stack; exits cleanly when nothing is running.
 export async function down({path = '.'} = {}) {
@@ -13,6 +14,11 @@ export async function down({path = '.'} = {}) {
   }
 
   report.takingDown(box)
-  await docker.down(opts)
+  startSpinner('taking down agent')
+  try {
+    await docker.down({...opts, onOutput: (line) => updateSpinnerText(`docker: ${redact(line)}`)})
+  } finally {
+    stopSpinner()
+  }
   report.down()
 }
