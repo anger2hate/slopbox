@@ -15,10 +15,6 @@ export function preBuild(box) {
   for (const mount of box.mounts) outMount(mount)
 }
 
-export function waitingForUrl() {
-  log.info('waiting for dsh to print its URL (up to 90s on a cold boot) ...')
-}
-
 // The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
 export function ready(box, token) {
   const host = `127.0.0.1:${box.ui_relay.host_port}`

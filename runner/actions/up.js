@@ -13,7 +13,7 @@ import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
-import {startSpinner, stopSpinner, updateSpinnerText, redact} from '#runner/util/renderer.js'
+import {startSpinner, stopSpinner, updateSpinnerText, redact, style} from '#runner/util/renderer.js'
 
 export async function up({path = '.', mode, logs = false, open, noOpen, opener, autoOpenGate} = {}) {
   // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
@@ -45,14 +45,19 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
   report.preBuild(box)
   startSpinner('starting agent')
   try {
-    await docker.up({...opts, onOutput: (line) => updateSpinnerText(`docker: ${redact(line)}`)})
+    await docker.up({...opts, onOutput: (line) => updateSpinnerText(`${style.dimBold('docker')}: ${redact(line)}`)})
   } finally {
     stopSpinner()
   }
 
   // The URL is the deliverable — print it last, before optional log following.
-  report.waitingForUrl()
-  const token = await dsh.waitForToken(box, opts)
+  startSpinner('agent web UI starting (up to 90s on a cold boot)')
+  let token
+  try {
+    token = await dsh.waitForToken(box, opts)
+  } finally {
+    stopSpinner()
+  }
 
   // Tokenless readiness is a failed result: empty stdout + nonzero exit (spec §4).
   if (token === null) {
