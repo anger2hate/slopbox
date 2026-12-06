@@ -97,7 +97,13 @@ describe('upOptions', () => {
         project: 'slopbox_data-abc12345',
         compose_path: '/src/docker/compose.yaml'
       },
-      network: {subnet: '10.200.0.0/24', guard_ip: '10.200.0.2', agent_ip: '10.200.0.3', egress: 'on'},
+      network: {
+        subnet: '10.200.0.0/24',
+        guard_ip: '10.200.0.2',
+        agent_ip: '10.200.0.3',
+        egress: 'on',
+        allowlist: [{host: 'registry.example', ports: [443]}]
+      },
       ui_relay: {host_port: 42_000}
     }
 
@@ -115,6 +121,7 @@ describe('upOptions', () => {
       SLOPBOX_AGENT_IP: '10.200.0.3',
       SLOPBOX_UI_PORT: '42000',
       SLOPBOX_EGRESS: 'on',
+      SLOPBOX_ALLOWLIST: '[{"host":"registry.example","ports":[443]}]',
       SLOPBOX_AGENT_DIND: 'false',
       SLOPBOX_SECRETS_KEY: 'secret-key',
       SLOPBOX_SECRETS_ENCRYPTED: 'encrypted-blob'

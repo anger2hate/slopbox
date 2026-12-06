@@ -46,6 +46,13 @@ Domain attribution is therefore best-effort: it comes from the DNS forwarder's
 many-domains-per-IP. The `80/443` paths are the exception — there the interceptor
 moves the guard up to Layer 7.
 
+When `network.egress: off`, `network.allowlist` can admit specific custom TCP
+ports at Layer 3. The guard resolves all declared hostnames at startup, places
+TCP ACCEPTs after the blocklist/DNS drops, and adds an ESTABLISHED,RELATED return
+rule before the terminal REJECT. These flows retain end-to-end transport without
+application-byte inspection. Ports 80/443 instead use the exact-host interceptor
+paths described in [`network-allowlist.md`](network-allowlist.md).
+
 ## DinD (Docker-in-Docker) inner-container egress
 
 The agent runs `dockerd` as a **separate** daemon. Its inner containers live in

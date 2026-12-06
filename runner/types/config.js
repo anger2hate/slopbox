@@ -65,10 +65,28 @@ set('config-file', {
           'type': 'string'
         },
         'egress': {
-          'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and api_proxy hosts.',
+          'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and declared exceptions.',
           'type': 'string',
           'enum': ['on', 'off'],
           'default': 'on'
+        },
+        'allowlist': {
+          'description': 'Exact host:port exceptions enforced only when egress is off.',
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'additionalProperties': false,
+            'required': ['host', 'ports'],
+            'properties': {
+              'host': {'type': 'string', 'minLength': 1},
+              'ports': {
+                'type': 'array',
+                'minItems': 1,
+                'uniqueItems': true,
+                'items': {'type': 'integer', 'minimum': 1, 'maximum': 65535}
+              }
+            }
+          }
         }
       }
     },

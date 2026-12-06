@@ -73,6 +73,7 @@ export function upOptions(box, {secretsBlob, secretsKey}) {
       SLOPBOX_AGENT_IP: box.network.agent_ip,
       SLOPBOX_UI_PORT: String(box.ui_relay.host_port),
       SLOPBOX_EGRESS: box.network.egress,
+      SLOPBOX_ALLOWLIST: JSON.stringify(box.network.allowlist ?? []),
       // agent.dind feeds compose's boolean `privileged` and the Dockerfile dockerd gate.
       SLOPBOX_AGENT_DIND: box.agent.dind ? 'true' : 'false',
       SLOPBOX_SECRETS_KEY: secretsKey,

@@ -4,11 +4,13 @@ import {readFileSync} from 'node:fs'
 import {decryptSecrets} from './util/secrets.js'
 import {startInterceptor} from './services/tls-interceptor.js'
 import {startDnsServer} from './services/dns-server.js'
+import {loadNetworkAllowlist} from './lib/network-policy.js'
 
 // Decrypted payload: master credentials + api_proxy table (real keys), held in memory only.
 const secrets = decryptSecrets()
 const apiProxy = secrets.api_proxy ?? []
 const egressMode = process.env.SLOPBOX_EGRESS === 'off' ? 'off' : 'on'
+const networkAllowlist = loadNetworkAllowlist()
 
 /* The box's internal CA is NOT secret — it is generated on the host and reused across
    restarts; the guard reads key + cert from a plaintext read-only mount (compose.yaml
@@ -29,11 +31,10 @@ if (caDir) {
 /* Transparent 80/443 interception with fake -> real-key swap for allowlisted hosts
    (see docs/guard-services/README.md). The table is resolved from the box's local.yaml
    `api_proxy:` by the runner and shipped inside the sealed payload. */
-startInterceptor({services: apiProxy, ca, egressMode})
+startInterceptor({services: apiProxy, ca, egressMode, networkAllowlist})
 
 /* DNS forwarder with an egress gate: in 'off' mode it REFUSES non-allowlisted lookups so DNS
-   cannot be used to resolve (or exfiltrate to) arbitrary domains. The allowlist is the set of
-   api_proxy origin hostnames; the guard's own compose-internal names keep resolving via the
-   embedded resolver only when they hit an allowlisted / non-gated path. */
+   cannot be used to resolve (or exfiltrate to) arbitrary domains. Admission is the union of
+   api_proxy origins (including their subdomains) and exact network.allowlist hostnames. */
 const dnsAllowlist = apiProxy.map((s) => s.hostname).filter(Boolean)
-startDnsServer({allowlist: dnsAllowlist, egressMode})
+startDnsServer({allowlist: dnsAllowlist, networkAllowlist, egressMode})

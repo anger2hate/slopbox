@@ -20,6 +20,11 @@ import {createProxyMiddleware} from 'http-proxy-middleware'
 
 import {createCaSigner} from '../util/ca-signer.js'
 import {emit} from '../util/logger.js'
+import {
+  allowsHostPort,
+  buildNetworkLookup,
+  resolveDialAddress
+} from '../lib/network-policy.js'
 
 // Log one JSONL line per event (logs/tls.log + stdout) so swap/connection failures stay visible.
 function log(fields) {
@@ -33,6 +38,7 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
    runner and shipped in the sealed payload); maps a service's upstream hostname to
    {name, key, fake} so an intercepted flow can swap the fake for the real key. */
 let hostLookup = new Map() // hostname (lowercased) -> {name, key, fake}
+let networkLookup = new Map() // exact hostname -> allowed TCP port set
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
 
@@ -52,6 +58,26 @@ function buildHostLookup(services) {
 // Return the swap target for a hostname or null; injectable lookup keeps resolution pure/testable.
 function swapFor(hostname, lookup = hostLookup) {
   return lookup.get(String(hostname).toLowerCase()) ?? null
+}
+
+// Ordered 443 selection: credential swapping wins, then exact network admission in off mode.
+export function selectTlsPath(hostname, port, {
+  services = hostLookup,
+  network = networkLookup,
+  mode = egressMode
+} = {}) {
+  if (swapFor(hostname, services)) return 'api_proxy'
+  if (mode === 'off' && allowsHostPort(hostname, port, network)) return 'network'
+  return mode === 'off' ? 'denied' : 'raw'
+}
+
+// Port 80 keeps its legacy redirect in on mode; off mode admits only exact network Host:80.
+export function selectHttpPath(hostname, {
+  network = networkLookup,
+  mode = egressMode
+} = {}) {
+  if (mode !== 'off') return 'redirect'
+  return allowsHostPort(hostname, 80, network) ? 'network' : 'denied'
 }
 
 // Stub for SO_ORIGINAL_DST recovery (Node lacks it); SNI suffices — port 80 301s onto TLS.
@@ -125,6 +151,71 @@ function buildAllowlistProxy() {
   })
 }
 
+function bridgeTls(client, upstream, upstreamHost, upstreamPort) {
+  upstream.on('error', (err) => {
+    log({
+      event: 'tls-upstream-error',
+      host: upstreamHost,
+      port: upstreamPort,
+      code: err.code ?? null,
+      error: err.message
+    })
+    client.destroy()
+  })
+  // Forward FIN as graceful end(), not destroy(), so SSE streams survive client half-close.
+  client.on('error', () => upstream.destroy())
+  client.on('end', () => upstream.end())
+  client.on('close', () => upstream.destroy())
+  upstream.on('end', () => client.end())
+  upstream.on('close', () => client.destroy())
+  upstream.on('secureConnect', () => {
+    client.pipe(upstream)
+    upstream.pipe(client)
+  })
+}
+
+async function pipeTls(client, upstreamHost, upstreamPort, networkPath) {
+  // Network entries re-resolve A records per connection and dial the selected address directly.
+  const address = networkPath ? await resolveDialAddress(upstreamHost) : upstreamHost
+  const upstream = tls.connect({
+    host: address,
+    port: upstreamPort,
+    servername: upstreamHost
+  })
+  bridgeTls(client, upstream, upstreamHost, upstreamPort)
+}
+
+async function handleTlsClient(client) {
+  client.on('error', () => client.destroy())
+  const dest = originalDst(client)
+  const upstreamHost = client.servername || dest.host
+  const upstreamPort = dest.port || 443
+  if (!upstreamHost) {
+    log({event: 'tls-intercept', error: 'no upstream host (SNI absent, SO_ORIGINAL_DST unresolved)'})
+    client.destroy()
+    return
+  }
+
+  const path = selectTlsPath(upstreamHost, upstreamPort)
+  log({
+    event: 'tls-path',
+    host: upstreamHost,
+    port: upstreamPort,
+    path,
+    allowlisted: path === 'api_proxy'
+  })
+  if (path === 'api_proxy') {
+    httpServer.emit('connection', client)
+    return
+  }
+  if (path === 'denied') {
+    log({event: 'tls-denied', host: upstreamHost, reason: 'egress off, not allowlisted'})
+    client.destroy()
+    return
+  }
+  await pipeTls(client, upstreamHost, upstreamPort, path === 'network')
+}
+
 function serveTls(tlsPort) {
   const server = tls.createServer({
     SNICallback: (servername, cb) => {
@@ -138,64 +229,10 @@ function serveTls(tlsPort) {
       cb(null, tls.createSecureContext({cert: leaf.cert, key: leaf.key}))
     }
   }, (client) => {
-    const dest = originalDst(client)
-    const servername = client.servername
-    const upstreamHost = servername || dest.host
-    const upstreamPort = dest.port || 443
-
-    if (!upstreamHost) {
-      log({event: 'tls-intercept', error: 'no upstream host (SNI absent, SO_ORIGINAL_DST unresolved)'})
-      client.destroy()
-      return
-    }
-
-    const service = swapFor(upstreamHost)
-    log({
-      event: 'tls-path',
-      host: upstreamHost,
-      port: upstreamPort,
-      allowlisted: service != null
-    })
-
-    if (service != null) {
-      // Allowlisted: feed the decrypted socket into the HTTP proxy server (framing, key swap).
-      httpServer.emit('connection', client)
-      return
-    }
-
-    if (egressMode === 'off') {
-      // Egress off + not allowlisted: refuse; a raw pipe would leak egress past FORWARD rules.
-      log({event: 'tls-denied', host: upstreamHost, reason: 'egress off, not allowlisted'})
-      client.destroy()
-      return
-    }
-
-    // Non-allowlisted = decrypt+reoriginate too (agent trusts CA): guard sees all 80/443 traffic.
-    const upstream = tls.connect({
-      host: upstreamHost,
-      port: upstreamPort,
-      servername: upstreamHost
-    }, () => {
-      client.pipe(upstream)
-      upstream.pipe(client)
-    })
-
-    upstream.on('error', (err) => {
-      log({
-        event: 'tls-upstream-error',
-        host: upstreamHost,
-        port: upstreamPort,
-        code: err.code ?? null,
-        error: err.message
-      })
+    handleTlsClient(client).catch((err) => {
+      log({event: 'tls-network-error', host: client.servername, error: err.message})
       client.destroy()
     })
-    // Forward FIN as graceful end(), not destroy(), so SSE streams survive client half-close.
-    client.on('error', () => upstream.destroy())
-    client.on('end', () => upstream.end())
-    client.on('close', () => upstream.destroy())
-    upstream.on('end', () => client.end())
-    upstream.on('close', () => client.destroy())
   })
 
   server.on('error', (err) => {
@@ -222,43 +259,82 @@ httpServer.on('clientError', (err, socket) => {
   else socket.destroy()
 })
 
-// Port 80: 301-redirect onto TLS so SNI-recoverable flows land there; read only the Host header.
+export function parseHttpHost(head) {
+  const value = /^host:[\t ]*([a-z0-9.-]+?)(?::(\d+))?[\t ]*\r?$/im.exec(head)
+  if (!value) return null
+  const hostname = value[1].toLowerCase().replace(/\.$/, '')
+  const port = value[2] === undefined ? 80 : Number(value[2])
+  return port === 80 ? hostname : null
+}
+
+function bridgePlainHttp(client, upstream, buffered) {
+  upstream.on('error', (err) => {
+    log({event: 'http-upstream-error', error: err.message})
+    client.destroy()
+  })
+  client.on('error', () => upstream.destroy())
+  client.on('end', () => upstream.end())
+  client.on('close', () => upstream.destroy())
+  upstream.on('end', () => client.end())
+  upstream.on('close', () => client.destroy())
+  upstream.on('connect', () => {
+    // Send every byte already consumed from the agent before resuming the bidirectional pipe.
+    upstream.write(buffered)
+    client.pipe(upstream)
+    upstream.pipe(client)
+    client.resume()
+  })
+}
+
+async function forwardPlainHttp(client, buffered, hostname) {
+  const address = await resolveDialAddress(hostname)
+  const upstream = net.connect({host: address, port: 80})
+  bridgePlainHttp(client, upstream, buffered)
+  log({event: 'http-network-forward', host: hostname, address})
+}
+
+// Port 80 redirects in on mode and forwards intact original requests for off-mode exceptions.
 function servePlainHttp(httpPort) {
   const server = net.createServer((client) => {
     let buf = Buffer.alloc(0)
+    client.on('error', () => client.destroy())
     const onData = (chunk) => {
-      buf = buf.length < 8192 ? Buffer.concat([buf, chunk]) : buf
+      buf = Buffer.concat([buf, chunk])
       const end = findHeadEnd(buf)
       if (end === -1) return
+      client.pause()
       client.removeListener('data', onData)
 
       const head = buf.slice(0, end - 4).toString('latin1')
-      const host = /^host:\s*([^\r\n]+)/im.exec(head)?.[1]?.trim()
-      if (!host) {
+      const hostname = parseHttpHost(head)
+      if (!hostname) {
         client.destroy()
         return
       }
-      const bare = host.replace(/:\d+$/, '')
-
-      if (egressMode === 'off') {
-        // Egress off: refuse plain HTTP outright — a 301 onto TLS would keep HTTP reachable.
-        log({event: 'http-denied', host: bare, reason: 'egress off, plain HTTP refused'})
+      const path = selectHttpPath(hostname)
+      if (path === 'network') {
+        forwardPlainHttp(client, buf, hostname).catch((err) => {
+          log({event: 'http-network-error', host: hostname, error: err.message})
+          client.destroy()
+        })
+        return
+      }
+      if (path === 'denied') {
+        log({event: 'http-denied', host: hostname, reason: 'egress off, not allowlisted'})
         client.destroy()
         return
       }
 
       client.write(
         'HTTP/1.1 301 Moved Permanently\r\n' +
-        `Location: https://${bare}/\r\n` +
+        `Location: https://${hostname}/\r\n` +
         'Connection: close\r\n' +
         'Content-Length: 0\r\n' +
         '\r\n'
       )
-      client.destroy()
+      client.end()
     }
     client.on('data', onData)
-    client.on('error', () => client.destroy())
-    client.on('close', () => client.destroy())
   })
 
   server.on('error', (err) => {
@@ -270,9 +346,10 @@ function servePlainHttp(httpPort) {
   })
 }
 
-// Start interception: services key SNI + secret swap, ca mints leaves, egressMode gates raw pipes.
-export function startInterceptor({services, ca, egressMode: mode = 'on'}) {
+// Start interception with separate credential-swap and no-rewrite network policy tables.
+export function startInterceptor({services, ca, egressMode: mode = 'on', networkAllowlist = []}) {
   hostLookup = buildHostLookup(services)
+  networkLookup = buildNetworkLookup(networkAllowlist)
   egressMode = mode === 'off' ? 'off' : 'on'
 
   // Log the resolved allowlist at startup so a missing/malformed service surfaces immediately.
@@ -285,6 +362,7 @@ export function startInterceptor({services, ca, egressMode: mode = 'on'}) {
   } else {
     log({event: 'tls-allowlist', count: entries.length, hosts: entries})
   }
+  log({event: 'network-allowlist', count: networkAllowlist.length})
 
   signer = createCaSigner(ca)
   allowlistProxy = buildAllowlistProxy()

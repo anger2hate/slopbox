@@ -1,6 +1,13 @@
 import {describe, expect, it} from 'vitest'
 
-import {proxySubnet, guardIp, agentIp, uiHostPort} from '#runner/resolvers/network.js'
+import {
+  proxySubnet,
+  guardIp,
+  agentIp,
+  uiHostPort,
+  resolveAllowlist,
+  resolveNetwork
+} from '#runner/resolvers/network.js'
 
 // Splits "10.a.b.c/29" into its numeric octets and the prefix length.
 function parse(subnet) {
@@ -71,6 +78,61 @@ describe('guardIp', () => {
   it('is two hosts above the subnet base (network is .base, bridge gateway is .base+1)', () => {
     const [, b, c, base] = parse(proxySubnet('/data'))
     expect(guardIp('/data')).toBe(`10.${b}.${c}.${base + 2}`)
+  })
+})
+
+describe('network allowlist resolution', () => {
+  it('defaults to a frozen empty list', () => {
+    expect(resolveAllowlist({})).toEqual([])
+    expect(Object.isFrozen(resolveAllowlist({}))).toBe(true)
+  })
+
+  it('normalizes case/root dots and ports into deeply frozen records without mutating input', () => {
+    const raw = {network: {allowlist: [{host: 'Registry.EXAMPLE.', ports: [8443, 443]}]}}
+    const entries = resolveAllowlist(raw)
+    expect(entries).toEqual([{host: 'registry.example', ports: [443, 8443]}])
+    expect(Object.isFrozen(entries[0])).toBe(true)
+    expect(Object.isFrozen(entries[0].ports)).toBe(true)
+    expect(raw.network.allowlist[0]).toEqual({host: 'Registry.EXAMPLE.', ports: [8443, 443]})
+  })
+
+  it('accepts one IPv4 address and a hostname on custom ports', () => {
+    expect(resolveAllowlist({network: {allowlist: [
+      {host: '172.17.0.1', ports: [8000]},
+      {host: 'registry.npmjs.org', ports: [443]}
+    ]}})).toEqual([
+      {host: '172.17.0.1', ports: [8000]},
+      {host: 'registry.npmjs.org', ports: [443]}
+    ])
+  })
+
+  it('rejects missing and malformed hosts', () => {
+    for (const host of [undefined, '', '10.0.0.0/8', '::1', '2001:db8::1', 'https://example.com', '*.example.com', 'bad..host', '999.1.1.1', '127.1']) {
+      const config = {network: {allowlist: [{host, ports: [8000]}]}}
+      expect(() => resolveAllowlist(config), String(host)).toThrow()
+    }
+  })
+
+  it('rejects missing, empty, duplicate, non-integer, out-of-range, and DNS ports', () => {
+    for (const ports of [undefined, [], [80, 80], [8000.5], ['8000'], [0], [65536], [53]]) {
+      const config = {network: {allowlist: [{host: 'example.com', ports}]}}
+      expect(() => resolveAllowlist(config), JSON.stringify(ports)).toThrow()
+    }
+  })
+
+  it('requires hostnames rather than literal IPv4 for ports 80 and 443', () => {
+    for (const port of [80, 443]) {
+      const config = {network: {allowlist: [{host: '192.0.2.1', ports: [port]}]}}
+      expect(() => resolveAllowlist(config)).toThrow(/requires a hostname/)
+    }
+  })
+
+  it('carries the frozen allowlist on resolved network facts in either egress mode', () => {
+    const config = {network: {egress: 'on', allowlist: [{host: 'EXAMPLE.COM', ports: [8000]}]}}
+    const network = resolveNetwork({path: '/data'}, config)
+    expect(network.egress).toBe('on')
+    expect(network.allowlist).toEqual([{host: 'example.com', ports: [8000]}])
+    expect(Object.isFrozen(network)).toBe(true)
   })
 })
 

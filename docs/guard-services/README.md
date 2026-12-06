@@ -43,7 +43,22 @@ The agent dials real provider URLs (`https://api.example.com/...`) with **no
 `baseUrl` rewrite**. The guard sits in the connection path: it terminates the
 agent's TLS as a server, re-dials the origin as a client, and — for allowlisted
 hosts — blind-replaces the `fake` the agent sent with the real upstream
-key, keyed on the SNI/hostname. All other hosts are piped through raw.
+key, keyed on the SNI/hostname. With `network.egress: on`, other hosts pipe
+through; with it `off`, only declared `api_proxy` and `network.allowlist`
+exceptions are admitted.
+
+### Network allowlist (`network.allowlist`)
+
+[`network-allowlist.md`](network-allowlist.md) declares exact `host:port`
+exceptions for local models and package registries when egress is `off`.
+Custom TCP ports use kernel forwarding and NAT. Exact hostnames on 443 use the
+same TLS termination/re-origination path as `api_proxy`, but with **no credential
+or header rewriting**; an `api_proxy` match takes precedence. Exact hostnames on
+80 forward the intact HTTP request instead of issuing the normal HTTPS redirect.
+
+These network entries do not share credentials and do not enable general
+egress. Subdomains and redirect targets need their own entries. Local services
+must listen on a Docker-reachable interface, not only host `127.0.0.1`.
 
 Source of truth: [`docker/guard/services/tls-interceptor.js`](../../docker/guard/services/tls-interceptor.js),
 started by [`server.js`](../../docker/guard/server.js). The allowlisted path
@@ -64,8 +79,9 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 
 `REDIRECT` rewrites the destination to the guard's loopback, but the kernel
 records the original destination; the interceptor recovers it via
-`SO_ORIGINAL_DST` (falling back to SNI). Port 80 is answered with a `301` redirect
-to HTTPS.
+`SO_ORIGINAL_DST` (falling back to SNI). In `egress: on` mode, port 80 is answered
+with a `301` redirect to HTTPS. In `off` mode it is refused unless an exact
+`network.allowlist` hostname admits direct HTTP forwarding.
 
 ### CA trust
 

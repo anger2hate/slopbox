@@ -9,6 +9,7 @@
   "scripts": {
     "lint": "eslint --fix . && node eslint/duplicate-keys.js",
     "test": "vitest run",
+    "test:network-integration": "node test/integration/network-allowlist/run.js",
     "start": "node bin/slopbox.js up"
   },
   "imports": {

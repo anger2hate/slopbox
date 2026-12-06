@@ -123,6 +123,34 @@ describe('resolveBox', () => {
     }
   })
 
+  it('validates and normalizes network.allowlist before any Compose action', async () => {
+    const dir = await tempDir()
+    await writeConfig(
+      dir,
+      'network:\n  egress: off\n  allowlist:\n    - host: Registry.EXAMPLE\n      ports: [8443, 443]\n'
+    )
+    try {
+      const box = await resolveBox({path: dir})
+      expect(box.network.egress).toBe('off')
+      expect(box.network.allowlist).toEqual([{host: 'registry.example', ports: [443, 8443]}])
+      expect(Object.isFrozen(box.network.allowlist)).toBe(true)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('schema-rejects missing allowlist fields and additional properties', async () => {
+    for (const entry of ['host: example.com', 'ports: [443]', 'host: example.com\n      ports: [443]\n      scheme: https']) {
+      const dir = await tempDir()
+      await writeConfig(dir, `network:\n  allowlist:\n    - ${entry}\n`)
+      try {
+        await expect(resolveBox({path: dir})).rejects.toThrow('invalid .slopbox/config/local.yaml')
+      } finally {
+        await rm(dir, {recursive: true, force: true})
+      }
+    }
+  })
+
   it('materializes a repo-mode box with a workdir mount and repoExists fact (read-only, no clone)', async () => {
     const dir = await tempDir()
     await mkdir(join(dir, '.git'))

@@ -299,9 +299,13 @@ workdir:
 runtime: node:22          # optional — image/runtime hint for the agent
 
 network:
-  egress: on              # on (default) | off — whether the agent may reach the
-                          #   network; off blocks everything except the guard and
-                          #   api_proxy hosts. See docs/guard-services/egress.md.
+  egress: on              # on (default) | off — general network egress
+  allowlist:              # optional exact host:port exceptions when egress is off
+    - host: host.docker.internal
+      ports: [11434]      # local model listening on a Docker-reachable interface
+    - host: registry.npmjs.org
+      ports: [443]        # no credential/header rewrite; subdomains are not inherited
+  # See docs/guard-services/network-allowlist.md and docs/guard-services/egress.md.
 
 # network:                # optional — override the auto-derived subnet (planned)
 #   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict

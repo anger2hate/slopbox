@@ -1,6 +1,14 @@
 import {describe, expect, it} from 'vitest'
 
-import {buildHostLookup, swapFor, swapSecret} from '#guard/services/tls-interceptor.js'
+import {
+  buildHostLookup,
+  parseHttpHost,
+  selectHttpPath,
+  selectTlsPath,
+  swapFor,
+  swapSecret
+} from '#guard/services/tls-interceptor.js'
+import {buildNetworkLookup} from '#guard/lib/network-policy.js'
 
 describe('tls-interceptor swap', () => {
   it('maps a service hostname to its swap target', () => {
@@ -50,5 +58,46 @@ describe('tls-interceptor swap', () => {
     expect(swapFor('api.deepinfra.com', lookup)).toBe(lookup.get('api.deepinfra.com'))
     expect(swapFor('API.DEEPINFRA.COM', lookup)).toBe(lookup.get('api.deepinfra.com'))
     expect(swapFor('other.example.com', lookup)).toBe(null)
+  })
+})
+
+describe('interceptor network selection', () => {
+  const services = buildHostLookup([
+    {name: 'api', hostname: 'shared.example', key: 'real', fake: 'fake'}
+  ])
+  const network = buildNetworkLookup([
+    {host: 'shared.example', ports: [80, 443]},
+    {host: 'registry.example', ports: [80, 443]}
+  ])
+
+  it('gives api_proxy precedence over a duplicate network entry on 443', () => {
+    expect(selectTlsPath('shared.example', 443, {services, network, mode: 'off'})).toBe('api_proxy')
+  })
+
+  it('selects no-rewrite network paths for exact 80/443 entries in off mode', () => {
+    expect(selectTlsPath('REGISTRY.EXAMPLE', 443, {services, network, mode: 'off'})).toBe('network')
+    expect(selectHttpPath('registry.example', {network, mode: 'off'})).toBe('network')
+    expect(selectHttpPath('shared.example', {network, mode: 'off'})).toBe('network')
+  })
+
+  it('denies other hosts, subdomains, and ports only in off mode', () => {
+    expect(selectTlsPath('sub.registry.example', 443, {services, network, mode: 'off'})).toBe('denied')
+    expect(selectTlsPath('registry.example', 8443, {services, network, mode: 'off'})).toBe('denied')
+    expect(selectHttpPath('other.example', {network, mode: 'off'})).toBe('denied')
+  })
+
+  it('preserves legacy raw TLS and HTTP redirect behavior in on mode', () => {
+    expect(selectTlsPath('registry.example', 443, {services, network, mode: 'on'})).toBe('raw')
+    expect(selectTlsPath('other.example', 443, {services, network, mode: 'on'})).toBe('raw')
+    expect(selectHttpPath('registry.example', {network, mode: 'on'})).toBe('redirect')
+    expect(selectHttpPath('other.example', {network, mode: 'on'})).toBe('redirect')
+  })
+
+  it('parses only a usable hostname with an explicit or implied port 80', () => {
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: Registry.EXAMPLE:80\r\n')).toBe('registry.example')
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: registry.example.\r\n')).toBe('registry.example')
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: registry.example:8080\r\n')).toBe(null)
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: 192.0.2.1\r\n')).toBe('192.0.2.1')
+    expect(parseHttpHost('GET / HTTP/1.1\r\n\r\n')).toBe(null)
   })
 })

@@ -81,12 +81,11 @@ iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -p udp --dport 53 -j D
 iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -p tcp --dport 53 -j DROP
 
 if [ "${EGRESS_MODE}" = "off" ]; then
-  # Hard boundary: reject EVERYTHING the agent forwards out (all ports, all destinations,
-  # including RFC1918/LAN and public IPs). The guard's own listeners (DNS/80/443/UI) are
-  # reached as INPUT and stay reachable; api_proxy origins are re-dialed by the guard out
-  # egress_net, so they stay reachable too. No per-destination allow rules are needed.
-  iptables -A FORWARD -i "${INTERNAL_IF}" -j REJECT
-  log "egress=off: terminal FORWARD REJECT installed — agent may reach only the guard (+ api_proxy hosts via the interceptor)"
+  # Custom-port network exceptions are resolved before any of these rules are installed.
+  # The helper installs ordered, deduplicated ACCEPTs, one ESTABLISHED/RELATED return rule when
+  # needed, and the terminal REJECT. Ports 80/443 are handled by the interceptor instead.
+  node /usr/local/guard/bin/install-network-allowlist.js "${INTERNAL_IF}" "${EGRESS_IF}"
+  log "egress=off: allowlisted Layer-3 exceptions and terminal FORWARD REJECT installed"
 else
   # ---- forward + NAT the rest ----
   iptables -A FORWARD -i "${INTERNAL_IF}" -o "${EGRESS_IF}" -j ACCEPT

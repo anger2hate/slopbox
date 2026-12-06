@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import {isIPv4} from 'node:net'
 
 export function proxySubnet(box) {
   const digest = createHash('sha256').update(box).digest('hex')
@@ -57,6 +58,59 @@ export function resolveEgress(config) {
   return config?.network?.egress === 'off' ? 'off' : 'on'
 }
 
+const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+// Normalize one DNS hostname or reject syntax that v1 deliberately does not support.
+export function normalizeAllowlistHost(value, index = 0) {
+  const label = `network.allowlist[${index}].host`
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new TypeError(`${label} must be a DNS hostname or one IPv4 address`)
+  }
+  if (value.includes(':')) throw new TypeError(`${label} does not support IPv6 or port shorthand`)
+  if (value.includes('/')) throw new TypeError(`${label} does not support CIDRs, schemes, or paths`)
+
+  const host = value.toLowerCase().replace(/\.$/, '')
+  if (isIPv4(host)) return host
+  if (/^[\d.]+$/.test(host)) throw new TypeError(`${label} must be one complete, valid IPv4 address`)
+  if (host.length > 253 || !host.split('.').every((part) => DNS_LABEL.test(part))) {
+    throw new TypeError(`${label} must be a valid DNS hostname without wildcards`)
+  }
+  return host
+}
+
+// Validate and deeply freeze the host/integer-port contract carried to the guard.
+export function resolveAllowlist(config) {
+  const raw = config?.network?.allowlist
+  if (raw === undefined) return Object.freeze([])
+  if (!Array.isArray(raw)) throw new TypeError('network.allowlist must be an array')
+
+  const records = raw.map((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new TypeError(`network.allowlist[${index}] must be an object`)
+    }
+    const host = normalizeAllowlistHost(entry.host, index)
+    const label = `network.allowlist[${index}].ports`
+    if (!Array.isArray(entry.ports) || entry.ports.length === 0) {
+      throw new TypeError(`${label} must be a non-empty array`)
+    }
+    if (new Set(entry.ports).size !== entry.ports.length) {
+      throw new TypeError(`${label} must contain unique ports`)
+    }
+    for (const port of entry.ports) {
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new TypeError(`${label} must contain integer TCP ports between 1 and 65535`)
+      }
+      if (port === 53) throw new TypeError(`${label} forbids port 53; DNS remains guard-only`)
+      if (isIPv4(host) && (port === 80 || port === 443)) {
+        throw new TypeError(`network.allowlist[${index}] requires a hostname for ports 80 and 443`)
+      }
+    }
+    const ports = Object.freeze([...entry.ports].sort((a, b) => a - b))
+    return Object.freeze({host, ports})
+  })
+  return Object.freeze(records)
+}
+
 /*
  * Assembles `box.network` — sandbox network facts: the derived `/29` subnet, the
  * guard/agent static IPs, and the `egress` network policy (consolidated here from
@@ -67,6 +121,7 @@ export function resolveNetwork(host, config) {
     subnet: proxySubnet(host.path),
     guard_ip: guardIp(host.path),
     agent_ip: agentIp(host.path),
-    egress: resolveEgress(config)
+    egress: resolveEgress(config),
+    allowlist: resolveAllowlist(config)
   })
 }

@@ -116,8 +116,10 @@ describe('fresh-store directory creation', () => {
     const path = join(storePath, 'debug', 'resolved-box.json')
     const box = {
       host: {store_path: storePath, resolved_box_path: path},
+      network: {egress: 'off', allowlist: [{host: 'registry.example', ports: [443]}]},
       api_proxy: [{name: 'example', key: 'real-key', fake: 'fake-key'}]
     }
+    const original = JSON.stringify(box)
 
     try {
       await writeResolvedBox(box)
@@ -125,7 +127,9 @@ describe('fresh-store directory creation', () => {
       const snapshot = JSON.parse(await readFile(path, 'utf8'))
       expect(snapshot.host.store_path).toBe(storePath)
       expect(snapshot.api_proxy).toEqual([{name: 'example', key: '<REDACTED>', fake: '<REDACTED>'}])
-      expect(box.api_proxy[0]).toMatchObject({key: 'real-key', fake: 'fake-key'})
+      expect(snapshot.network.allowlist).toEqual([{host: 'registry.example', ports: [443]}])
+      expect(snapshot).not.toHaveProperty(['api_proxy', 0, 'key'], 'real-key')
+      expect(JSON.stringify(box)).toBe(original)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

@@ -1,6 +1,6 @@
 # Network allowlist (`network.allowlist`)
 
-**Status:** proposed v1 design (not implemented).
+**Status:** implemented v1 design.
 
 `network.egress: off` currently lets the agent reach only the guard and
 `api_proxy` origins re-dialed by it. `network.allowlist` adds declared
@@ -39,6 +39,11 @@ Each entry follows these rules:
 
 Normalize valid entries into frozen `{host, ports[]}` records. There is no
 `scheme` field, port shorthand, range, or wildcard.
+
+A local service must listen on `0.0.0.0` or another Docker-reachable interface;
+listening only on host loopback (`127.0.0.1`) is not enough. On Docker Desktop,
+use `host.docker.internal`; on native Linux, use the applicable bridge address
+and configure the service to accept the container connection.
 
 ## Enforcement
 
@@ -114,10 +119,11 @@ same firewall or interceptor policy.
   service requirement to listen on a Docker-reachable interface, not host
   loopback only.
 
-## Required verification
+## Verification
 
-Unit-test validation, normalization, exact hostname matching, interceptor
-selection, and generated rules. Add real agent-side integration checks for:
+`npm test` covers validation, normalization, exact hostname matching,
+interceptor selection, and generated rules. `npm run test:network-integration`
+builds the real guard and a separate agent/upstream topology, then checks:
 
 - Local plain HTTP on a custom port, including a streaming response.
 - Allowed 80 and 443 destinations, with no credential rewrite on 443.
@@ -129,8 +135,10 @@ selection, and generated rules. Add real agent-side integration checks for:
 - Actual `npm` and `docker pull` flows with every required registry, auth, and
   blob/CDN host declared, verifying the Docker daemon trusts the box CA.
 
-A rule-listing assertion alone is insufficient: tests must establish a real
-connection and exercise its return traffic.
+The integration runner requires a working Docker daemon and network access to
+npm and Docker Hub. Set `NETWORK_INTEGRATION_EXTERNAL=0` only for local
+development without those external flows. Rule-listing assertions supplement,
+but never replace, real connections and return-traffic checks.
 
 ## Deferred
 

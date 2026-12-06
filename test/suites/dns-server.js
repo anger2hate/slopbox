@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {isAllowedDomain} from '#guard/services/dns-server.js'
+import {isAllowedDomain, isAllowedNetworkDomain} from '#guard/services/dns-server.js'
 
 describe('dns-server allowlist', () => {
   const allowlist = ['api.deepinfra.com', 'api.example.com']
@@ -30,5 +30,23 @@ describe('dns-server allowlist', () => {
 
   it('refuses everything when the allowlist is empty', () => {
     expect(isAllowedDomain('api.deepinfra.com', [])).toBe(false)
+  })
+})
+
+describe('dns-server network allowlist union', () => {
+  const entries = [{host: 'Registry.EXAMPLE', ports: [443]}]
+
+  it('admits an exact network hostname case-insensitively and ignores a root dot', () => {
+    expect(isAllowedNetworkDomain('registry.example', entries)).toBe(true)
+    expect(isAllowedNetworkDomain('REGISTRY.EXAMPLE.', entries)).toBe(true)
+  })
+
+  it('does not inherit api_proxy subdomain matching', () => {
+    expect(isAllowedNetworkDomain('sub.registry.example', entries)).toBe(false)
+    expect(isAllowedNetworkDomain('notregistry.example', entries)).toBe(false)
+  })
+
+  it('leaves literal IPv4 entries out of DNS admission', () => {
+    expect(isAllowedNetworkDomain('172.17.0.1', [{host: '172.17.0.1', ports: [8000]}])).toBe(false)
   })
 })

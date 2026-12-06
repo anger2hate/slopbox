@@ -56,6 +56,7 @@ services:
       GUARD_LOG_DIR: /usr/local/guard/logs
       GUARD_IP: ${SLOPBOX_GUARD_IP} # used to discover its internal interface
       SLOPBOX_EGRESS: ${SLOPBOX_EGRESS:-on}
+      SLOPBOX_ALLOWLIST: ${SLOPBOX_ALLOWLIST:-[]} # compact normalized network.allowlist JSON
     volumes:
       - ${SLOPBOX_STORE_DIR}/secrets:/usr/local/guard/secrets
       - ${SLOPBOX_STORE_DIR}/ca:/usr/local/guard/ca:ro

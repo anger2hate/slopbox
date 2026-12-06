@@ -5,6 +5,7 @@
 
 import dns2 from 'dns2'
 import {Resolver} from 'node:dns/promises'
+import {isIPv4} from 'node:net'
 
 import {emit} from '../util/logger.js'
 
@@ -125,10 +126,19 @@ export function isAllowedDomain(domain, allowlist = []) {
   return false
 }
 
-/* Start the DNS forwarder. `allowlist` is the set of allowlisted origin hostnames (from the
-   resolved api_proxy table); `egressMode` is 'on' | 'off'. In 'off' mode lookups for
-   non-allowlisted domains are REFUSED, closing the DNS exfiltration channel. */
-export function startDnsServer({allowlist = [], egressMode = 'on'} = {}) {
+// Exact-only companion for network.allowlist; api_proxy's subdomain matching stays separate.
+export function isAllowedNetworkDomain(domain, entries = []) {
+  const lowered = String(domain).toLowerCase().replace(/\.$/, '')
+  return entries.some((entry) => {
+    const host = String(entry.host).toLowerCase().replace(/\.$/, '')
+    return !isIPv4(host) && lowered === host
+  })
+}
+
+/* Start the DNS forwarder. `allowlist` is the api_proxy hostname set; `networkAllowlist`
+   contributes exact network hostnames. In 'off' mode lookups for non-allowed domains are
+   REFUSED, closing the DNS exfiltration channel. */
+export function startDnsServer({allowlist = [], networkAllowlist = [], egressMode = 'on'} = {}) {
   const server = dns2.createServer({
     udp: true,
     tcp: true,
@@ -148,7 +158,9 @@ export function startDnsServer({allowlist = [], egressMode = 'on'} = {}) {
       response.header.qr = 1
       response.header.ra = 1
 
-      if (egressMode === 'off' && !isAllowedDomain(domain, allowlist)) {
+      const allowed = isAllowedDomain(domain, allowlist) ||
+        isAllowedNetworkDomain(domain, networkAllowlist)
+      if (egressMode === 'off' && !allowed) {
         // Egress off + not allowlisted: REFUSE — closes the DNS channel for resolution/exfil.
         response.header.rcode = dns2.Packet.RCODE.REFUSED
         log({event: 'dns-refused', domain, qtype: qtypeName, client: rinfo.address, reason: 'egress off, not allowlisted'})
