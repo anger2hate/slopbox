@@ -2,7 +2,7 @@
 
 import {Command} from 'commander'
 
-import {up, down, list, clear, status, auth, git, showHelp} from '#runner/actions/index.js'
+import {up, down, list, clear, status, auth, git, shell, logs, showHelp} from '#runner/actions/index.js'
 import {
   log,
   output,
@@ -101,6 +101,23 @@ function buildProgram() {
     .allowUnknownOption(true)
     .allowExcessArguments(false)
     .action(git)
+
+  program
+    .command('shell')
+    .description('open an interactive shell in a running container')
+    .argument('[service]', 'service: agent (default) or guard', undefined)
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .allowExcessArguments(false)
+    .action(shell)
+
+  program
+    .command('logs')
+    .description('capture or follow a running container\'s logs')
+    .argument('[service]', 'service: agent (default) or guard', undefined)
+    .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
+    .option('-f, --follow', 'follow the log output', false)
+    .allowExcessArguments(false)
+    .action(logs)
 
   // Resolve the global verbosity/color policy before any action runs (spec §1.2).
   program.hook('preAction', (_thisCommand, actionCommand) => {

@@ -3,6 +3,9 @@ import {readMergedConfig} from '#runner/lib/config.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
 import {log} from '#runner/util/renderer.js'
 
+// The guard service in docker/compose.yaml (the egress router).
+export const SERVICE = 'guard'
+
 /*
  * Resolves the box's `local.yaml` `api_proxy:` table into the normalized table the
  * guard consumes, pairing each entry with its `secrets:` block (shared credential registry)

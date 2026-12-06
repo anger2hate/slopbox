@@ -1,3 +1,4 @@
+import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {execa} from 'execa'
 
@@ -176,6 +177,31 @@ export function followLogs({files, project, service, env} = {}) {
     lines.end()
     return {code: result.signal ? null : (result.exitCode ?? 1), signal: result.signal ?? null}
   })
+}
+
+/* Byte-exact docker passthrough (`slopbox shell` / `slopbox logs`): run the docker CLI with
+   inherited stdio and resolve {code, signal}, never capturing, prefixing, or reclassifying
+   output — mirroring `runGitPassThrough` (spec §1 of the shell spec). A spawn `error`
+   (docker binary missing) rejects. */
+function passthrough(args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('docker', args, {cwd: repoRoot, env, stdio: 'inherit'})
+    child.on('error', reject)
+    child.on('close', (code, signal) => {
+      resolve({code: signal ? null : (code ?? 1), signal: signal ?? null})
+    })
+  })
+}
+
+// `docker compose exec <service> <shell>` — interactive, inherited stdio (spec shell §4).
+export function exec({files, project, service, command = 'sh', env = process.env} = {}) {
+  return passthrough(composeArgs(project, ['exec', service, command], files), env)
+}
+
+// `docker compose logs [--follow] <service>` — one-shot by default, streams on `follow`.
+export function logsPassthrough({files, project, service, follow = false, env = process.env} = {}) {
+  const args = follow ? ['logs', '--follow', service] : ['logs', '--no-color', service]
+  return passthrough(composeArgs(project, args, files), env)
 }
 
 // Lists compose projects via `docker compose ls --format json`. `all` includes stopped projects.
