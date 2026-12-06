@@ -1,276 +1,139 @@
-# Network allowlist (`network.allowlist`) and local-LLM reachability
+# Network allowlist (`network.allowlist`)
 
-**Status:** proposed design (not implemented).
+**Status:** proposed v1 design (not implemented).
 
-This document specifies how the box gains a *top-level network allowlist* —
-a list of `host`/`port` destinations the agent may reach while `network.egress:
-off`. It is driven by a concrete gap: local LLMs (Ollama, vLLM, LM Studio,
-llama.cpp server, …) are almost always served over **plain HTTP on non-80/443
-ports** from the host Docker bridge or the LAN, and today's `egress: off`
-seals all of that off. This design makes local models usable **while keeping
-the network-isolation posture the product is built on**.
+`network.egress: off` currently lets the agent reach only the guard and
+`api_proxy` origins re-dialed by it. `network.allowlist` adds declared
+`host:port` exceptions for local models and package registries without sharing
+credentials or enabling general egress. `api_proxy` remains the separate
+credential-swap table.
 
-## Why today's pieces don't cover this
-
-The current allowlist-shaped surface is `api_proxy:`. Three facts matter, and
-they are the whole reason this needs a new concept rather than a tweak:
-
-1. **`api_proxy:` is a credential-swap table, not a network allowlist.** Each
-   entry requires a real upstream `endpoint` and a matching `secrets:` key so
-   the guard can blind-replace the agent's `fake` with the real key. It keys on
-   SNI/hostname. See [`README.md`](README.md) and
-   [`runner/resolvers/guard.js`](../../runner/resolvers/guard.js).
-
-2. **`network.egress: off` is a single terminal rule at the *packet* layer.**
-   `entrypoint.sh` installs `iptables -A FORWARD -i $INTERNAL_IF -j REJECT` —
-   every forwarded packet, every port, every protocol, LAN and public, is
-   refused in one rule. There are **no per-destination ACCEPT rules**; the
-   "allowlist" is not encoded in FORWARD at all. See
-   [`docker/guard/bin/entrypoint.sh`](../../docker/guard/bin/entrypoint.sh).
-
-3. **Non-80/443 ports are never intercepted.** The 80/443 `REDIRECT` into
-   `tls-interceptor.js` is the only Layer-7 path, and
-   `servePlainHttp` *refuses* plain HTTP outright in `off` mode. A local model
-   on `11434`, `8000`, `8001`, or `8080` (Ollama/vLLM/LM Studio defaults) is
-   never diverted, keyed, or allowed. See
-   [`tls-interceptor.js`](../../docker/guard/services/tls-interceptor.js).
-
-The user's premise ("local LLMs don't use HTTPS, so egress-off can't work") is
-half right and half misplaced. The blocker isn't really HTTPS-vs-HTTP — it's
-that **the only reachability mechanism in `off` mode is a hostname+credential
-swap table on port 443**, and a local model has no hostname-to-SNI-match, no
-TLS, no credential, and a nonstandard port. So "network isolation" and "local
-LLM" are currently mutually exclusive by construction.
-
-### The one narrow exception today
-
-A local model *can* be reached under `egress: off` only if it is served from the
-guard's own reachable surface or routed through a declared `api_proxy` host — a
-forcing function, not a supported feature. The design below makes it a first
-class capability.
-
-## Design: a network allowlist, orthogonal to the credential table
-
-### The shape
+## Configuration
 
 ```yaml
 network:
   egress: off
   allowlist:
-    - host: host.docker.internal   # Docker Desktop/Colima host bridge
-      ports: [11434]               # Ollama
-    - host: 172.17.0.1             # native-Linux bridge, or a LAN IP
-      ports: [8000, 8001]          # vLLM
-    - host: 10.0.0.5               # a LAN machine running LM Studio
-      ports: [1234]
+    - host: host.docker.internal
+      ports: [11434]          # Ollama on the host bridge
+    - host: 172.17.0.1
+      ports: [8000]           # vLLM on a native-Linux bridge
+    - host: registry.npmjs.org
+      ports: [443]            # npm package downloads
 ```
 
-Rules that shape every entry:
+Each entry follows these rules:
 
-- **`host`** is a hostname **or** an IP (v4/v6) **or** a CIDR block. It is the
-  DNS allowlist predicate's input and resolves to the IP(s) the FORWARD rules
-  ACT on.
-- **`ports`** is an array of destination ports (or a single port). These are
-  named explicitly because a local-LLM endpoint is `host:port`, not just a
-  host, and default-allowing all ports of an allowlisted host would reopen
-  exactly the reachability this feature exists to close.
-- **Plain HTTP, non-80/443 ports:** the allowlisted path **raw-pipes** through
-  the guard without MITM — the agent dials the real host/port directly, the
-  guard forwards it as a Layer-3 router (as in `egress.md`), and the flow is
-  **logged by `conntrack`** (`egress-log.js`) rather than a Layer-7 proxy. There
-  is nothing to swap (no credential), so there is nothing to terminate.
+- `host` is required and must be a DNS hostname or one IPv4 address. CIDRs and
+  IPv6 are not supported in v1.
+- `ports` is a required, non-empty array of unique integer TCP ports. Port 53 is
+  forbidden; DNS remains available only through the guard.
+- Ports 80 and 443 require a hostname because admission uses `Host` or SNI.
+  Other ports accept either hostnames or IPv4 addresses.
+- Hostname matching is exact and case-insensitive; subdomains and redirect
+  targets require their own entries. Registry policies must include every
+  required registry, authentication, and blob/CDN hostname.
+- Syntax errors, forbidden or missing ports, and hostnames without an IPv4
+  answer fail startup loudly. Nothing silently defaults to all ports.
+- The allowlist applies only when `egress: off`; `egress: on` is unchanged.
 
-### Relationship to `api_proxy` (additive)
+Normalize valid entries into frozen `{host, ports[]}` records. There is no
+`scheme` field, port shorthand, range, or wildcard.
 
-`network.allowlist` and `api_proxy` answer two different questions and both are
-honored simultaneously under `egress: off`:
+## Enforcement
 
-| Concern | `api_proxy:` | `network.allowlist:` |
-|---|---|---|
-| What it means | "which upstreams does the guard re-dial, swapping a real key" | "which host:port destinations may the agent's own packets reach" |
-| Layer | 7 — TLS termination + header rewrite | 3 — FORWARD ACCEPT + DNS allow + raw pipe |
-| Enforced where | `tls-interceptor.js` (+ `dns-server.js` by hostname) | `entrypoint.sh` FORWARD rules + `dns-server.js` predicate |
-| Carry channel | sealed secret payload (`secrets.api_proxy`) — it holds real keys | plain env var (non-secret network policy) — like `SLOPBOX_EGRESS` |
-| Requires a credential? | yes (host+agent half, `fake`) | no |
-| Port | 443 (80 redirect only) | any named port |
+Use two paths because ports 80/443 are already redirected to the interceptor
+and cannot be enabled merely by adding FORWARD rules.
 
-The union is: in `off` mode the agent may reach **the guard itself**, **every
-`api_proxy` upstream (re-dialed by the guard)**, and **every `network.allowlist`
-host:port (raw-piped by the guard as a router)**. Nothing else.
+| Traffic | Path |
+|---|---|
+| Hostname on 443 | TLS interceptor; guard re-originates TLS without credential or header rewriting |
+| Hostname on 80 | HTTP interceptor; guard re-originates the original request based on `Host` |
+| Hostname/IPv4 on other allowed ports | Layer-3 FORWARD ACCEPT and NAT |
+| Other destinations | Existing `egress: off` refusal remains in force |
 
-## Tier-by-tier wiring
+### Layer 7: ports 80/443
 
-This is a *network* policy, so — unlike the credential table — it rides a plain
-env var and is enforced in `iptables`, not in the sealed payload. Four tiers
-change:
+For 443, an `api_proxy` match takes precedence and retains credential swapping.
+Otherwise an exact network-allowlisted `host:443` uses the existing upstream
+TLS path with no rewriting. This terminates and re-originates TLS using the box
+CA; it is not end-to-end IP passthrough. For network entries, the guard resolves
+an IPv4 upstream address on each connection, so rotating registry/CDN addresses
+need no firewall TTL refresh.
 
-### 1. Config schema — `runner/types/config.js`
+For 80, an exact network-allowlisted `Host:80` is forwarded directly rather
+than redirected to HTTPS or refused. Preserve and send the entire buffered
+request before piping both directions. Requests without a usable hostname are
+refused. Existing `egress: on` behavior does not change.
 
-Add `network.allowlist` under the existing `network` object:
+Apply the destination blocklist to these guard-originated upstream dials as
+well as to forwarded traffic. Allowing a public registry must not turn the
+interceptor into general egress: all other hosts stay refused in `off` mode.
 
-```js
-'network': {
-  'properties': {
-    'egress': { /* unchanged */ },
-    'allowlist': {
-      'type': 'array',
-      'items': {
-        'type': 'object',
-        'additionalProperties': false,
-        'required': ['host'],
-        'properties': {
-          'host':    { 'type': 'string' },           // hostname | IP | CIDR
-          'ports':   { 'type': 'array', 'items': { 'type': 'integer', 'minimum': 1, 'maximum': 65535 } },
-          'scheme':  { 'type': 'string', 'enum': ['http', 'https'], 'default': 'http' } // open: which to pipe raw vs intercept
-        }
-      }
-    }
-  }
-}
-```
+### Layer 3: other ports
 
-`ports` is required for real use but left un-`required` in schema for the
-"hostname only, all ports" degenerate case; the resolver normalizes the
-ambiguity away (see below).
+Resolve hostnames used for these ports once when the guard starts, installing
+ACCEPTs for every returned IPv4 address. Literal IPv4 entries need no DNS.
+Changed addresses require a guard restart; unstable services should use fixed
+addresses.
 
-### 2. Resolver — `runner/resolvers/network.js`
+For each resolved `IP:port`, install an internal-to-egress-interface TCP ACCEPT
+after the destination blocklist and before the terminal REJECT. Add the same
+explicit `ESTABLISHED,RELATED` return-path rule used by `egress: on`, then keep
+the terminal internal-interface REJECT. Deduplicate overlapping rules.
 
-- Normalize `network.allowlist` into a frozen `box.network.allowlist`, each
-  entry resolved to `{host, ports[]}` (missing `ports` → explicit `[]` meaning
-  "resolved name only, no port admission — effectively unusable for TCP", so a
-  malformed entry surfaces rather than silently defaulting to all ports).
-- Validate each `host` parses as hostname/IP/CIDR (reuse the `new URL` / `net`
-  logic already in `guard.js`/`credentials.js` for hostname extraction) and that
-  ports are integers in range.
-- Fold it into `resolveNetwork`'s returned object, next to `egress`.
+These flows keep end-to-end transport and are logged by `conntrack`, without
+application-byte inspection. The existing DNS DROP rules remain ahead of any
+ACCEPTs.
 
-### 3. Env plumbing — `runner/lib/compose.js`
+### Guard DNS
 
-Emit `SLOPBOX_ALLOWLIST` (a compact JSON string, matching how `SLOPBOX_EGRESS`
-is a scalar because a single env var cannot expand into a compose sequence):
+In `off` mode, DNS admits the union of `api_proxy` hostnames and exact
+network-allowlist hostnames. Network entries must not inherit `api_proxy`'s
+subdomain matching. Direct-IP destinations bypass DNS but remain subject to the
+same firewall or interceptor policy.
 
-```js
-SLOPBOX_ALLOWLIST: JSON.stringify(box.network.allowlist)
-```
+## Wiring
 
-The guard parses it at startup. This is the same non-secret channel `egress`
-already uses (a network policy, not a credential).
+- **`runner/types/config.js`:** add the schema with required `host`/`ports`,
+  non-empty arrays, and no additional properties.
+- **`runner/resolvers/network.js`:** validate and normalize the contract above;
+  reject unsupported combinations before Compose starts.
+- **`runner/lib/compose.js` and `docker/compose.yaml`:** emit compact JSON as
+  `SLOPBOX_ALLOWLIST` and explicitly inject it into the guard environment.
+- **Guard startup:** parse the JSON through a shared policy loader. The
+  entrypoint must resolve Layer-3 addresses before installing rules; the server
+  reuses the same policy for DNS and both interceptor paths.
+- **`docker/guard/bin/entrypoint.sh`:** add the ordered ACCEPT, return-path, and
+  terminal rules only for non-80/443 allowlisted destinations in `off` mode.
+- **`docker/guard/services/dns-server.js`:** union the DNS policy without
+  allowing network-entry subdomains.
+- **`docker/guard/services/tls-interceptor.js`:** implement the ordered 443
+  decision and the allowlisted 80 forwarding path.
+- **Docs:** describe the new tier alongside `api_proxy` and list the local
+  service requirement to listen on a Docker-reachable interface, not host
+  loopback only.
 
-### 4. Guard enforcement — `docker/guard/`
+## Required verification
 
-**`bin/entrypoint.sh` (Layer 3 — the actual seal, and the decisive change):**
-when `EGRESS_MODE=off`, replace the terminal `-j REJECT` with
-*per-destination ACCEPT rules derived from the allowlist, followed by the
-terminal REJECT*:
+Unit-test validation, normalization, exact hostname matching, interceptor
+selection, and generated rules. Add real agent-side integration checks for:
 
-```sh
-# for each allowlist entry's resolved IP + port:
-iptables -A FORWARD -i "${INTERNAL_IF}" -d <ip-or-cidr> -p tcp --dport <port> -j ACCEPT
-iptables -A FORWARD -i "${INTERNAL_IF}" -j REJECT   # still terminal
-```
+- Local plain HTTP on a custom port, including a streaming response.
+- Allowed 80 and 443 destinations, with no credential rewrite on 443.
+- `api_proxy` precedence and existing `egress: on` behavior.
+- Denial of other hosts, subdomains, ports, redirect targets, and blocklisted
+  destinations.
+- Startup failure for missing/empty ports, forbidden ports, CIDR/IPv6, and an
+  unresolvable hostname.
+- Actual `npm` and `docker pull` flows with every required registry, auth, and
+  blob/CDN host declared, verifying the Docker daemon trusts the box CA.
 
-The ACCEPT rules sit **above** the terminal REJECT. DNS for allowlisted names is
-resolved at guard start (or cached), so the guard knows the concrete IP(s) to
-accept. This is the piece that makes a host-bridge IP (`172.17.0.1`) or a LAN
-IP reachable while everything else stays sealed.
+A rule-listing assertion alone is insufficient: tests must establish a real
+connection and exercise its return traffic.
 
-**`services/dns-server.js` (DNS allowlist):** under `off` mode, extend the
-`isAllowedDomain` predicate to also admit `network.allowlist` hostnames (exact
-or subdomain, reusing the existing `endsWith` logic in
-[`isAllowedDomain`](../../docker/guard/services/dns-server.js)). IP/CIDR entries
-skip the DNS gate (they don't resolve) and rely on FORWARD ACCEPT alone.
+## Deferred
 
-**`services/tls-interceptor.js` (Layer 7, mostly a no-op):** allowlisted
-non-80/443 ports are *not* intercepted — they flow at Layer 3 and are logged by
-`conntrack`, not the HTTP proxy. The interceptor's `egressMode === 'off'` refuse
-paths stay; they simply never see allowlisted non-80/443 traffic because that
-traffic is not `REDIRECT`ed onto their ports. If we later decide an allowlisted
-`https` host on 443 should also raw-pipe (rather than MITM+swap, which is
-`api_proxy`'s domain), that fork is surfaced explicitly in the schema
-(`scheme`) rather than guessed.
-
-### What does **not** change
-
-- **The sealed `api_proxy` path** — it keeps carrying real keys and keeps owning
-  443 credential-swap. Allowlist entries carry no secrets and are never sealed.
-- **`egress: on` behavior** — the allowlist is only consulted in `off` mode;
-  `on` stays default-allow-through-the-guard (the allowlist is a *tightening*, so
-  it is inert when egress is already permissive).
-- **The destination blocklist** (metadata/link-local/loopback) still applies in
-  both modes; an allowlisted destination that collides with the blocklist stays
-  blocked (the blocklist is ordered first).
-
-## Interaction with the threat model
-
-The invariant in [`README.md`](README.md) is: *the agent never reads the guard's
-secrets and never reaches the open network except through the guard.* An
-allowlist does not weaken the first half (no secrets involved), and it honors
-the second half *more precisely*: instead of a binary `off`, the boundary becomes
-"the guard, the `api_proxy` upstreams, and exactly these `host:port` endpoints."
-
-The security properties to preserve and state explicitly:
-
-- **No LAN-fan-out-by-default.** Every allowlisted destination is a *declared*
-  host (or CIDR) *and* a declared port. Omitting `ports` is the degenerate "no
-  port admitted" case, not "all ports."
-- **Plain-HTTP MITM is opt-in, out of scope now.** Raw-piping an allowlisted port
-  means the guard sees the flow (via `conntrack`) but not application bytes. That
-  is acceptable for local models (nothing to swap) and keeps the interceptor
-  unchanged. If byte-level visibility on allowlisted HTTP is later required, it
-  becomes a `scheme: http` interception path — a separate design, not folded in
-  here.
-- **Stay-behind-`egress: off`.** The feature only tightens `off`; it never widens
-  `on`. A future "allowlist defines the *only* reachable set even in `on` mode"
-  is possible but is explicitly out of scope to avoid changing default behavior.
-
-## Why "local LLM via plain HTTP" is the anchor use case
-
-Concretely, this makes the common setups work under `egress: off`:
-
-| Local backend | Typical endpoint | Allowlist entry |
-|---|---|---|
-| Ollama | `http://host.docker.internal:11434` | `{host: host.docker.internal, ports: [11434]}` |
-| vLLM (OpenAI-compatible) | `http://<ip>:8000/v1` | `{host: <ip>, ports: [8000]}` |
-| LM Studio | `http://<ip>:1234/v1` | `{host: <ip>, ports: [1234]}` |
-| llama.cpp server | `http://<ip>:8080` | `{host: <ip>, ports: [8080]}` |
-
-Each is plain HTTP on a non-80/443 port from the bridge/LAN — exactly the case
-the current `api_proxy`/`egress: off` combination excludes and that this design
-admits without giving up isolation.
-
-## Open forks still to settle before implementation
-
-The spec above resolves the main shape, but three choices are worth confirming
-against real topologies before coding:
-
-1. **Ports: required or wildcard-able?** This doc makes `ports` effectively
-   required (missing → no port admitted). A `ports: [*]` wildcard for "any port
-   on this host" is a safety lever worth a decision — it is *not* in the schema
-   above on purpose.
-2. **Hostname resolution timing:** `entrypoint.sh` needs IPs to install FORWARD
-   rules, but DNS answers can change (CDN, DHCP). Resolve-at-start with a TTL
-   refresh is the default; a moving IP is an acknowledged limitation.
-3. **Should `network.allowlist` also be honored in `on` mode** as a *shrink* of
-   the default-allow boundary (turning `on` into "allowlist-only")? Kept out of
-   scope here to avoid changing default behavior.
-
-## Change-by-change implementation checklist
-
-- [ ] `runner/types/config.js` — add `network.allowlist` schema.
-- [ ] `runner/resolvers/network.js` — `resolveAllowlist(config)` → `box.network.allowlist`; validate + normalize.
-- [ ] `runner/lib/compose.js` — emit `SLOPBOX_ALLOWLIST` env.
-- [ ] `docker/guard/server.js` — parse `SLOPBOX_ALLOWLIST`, pass to the DNS + (via env/script) FORWARD tiers.
-- [ ] `docker/guard/bin/entrypoint.sh` — per-destination `-j ACCEPT` above the terminal `-j REJECT` when `off`.
-- [ ] `docker/guard/services/dns-server.js` — extend the `off` predicate with allowlist hostnames.
-- [ ] Tests — `test/suites/egress.js` (resolve), `test/suites/dns-server.js` (predicate), a new FORWARD-rule test, and config-schema/layering tests.
-- [ ] Docs — update [`egress.md`](egress.md) and [`README.md`](README.md) to describe the allowlist tier alongside `api_proxy`.
-
-## Not covered (follow-up, not in scope)
-
-- Byte-level logging of allowlisted plain-HTTP flows (needs a plain-HTTP
-  interception path; today they are IP flows only).
-- CIDR allowlist with port ranges (`ports: 8000-8010`).
-- Allowlist-as-default-boundary in `on` mode.
-- DinD inner-container flows addressed specifically to allowlisted endpoints
-  (they already funnel through the agent's default route and would be covered,
-  but attribution is the existing TODO in `egress.md`).
+IPv6, CIDRs, UDP, wildcard/range ports, live Layer-3 DNS refresh, literal-IP
+80/443 admission, allowlist-only `egress: on`, and application-byte logging for
+custom-port flows are out of scope for v1.
