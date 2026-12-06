@@ -5,6 +5,7 @@ import {startSpinner, stopSpinner, updateSpinnerText, redact, style} from '#runn
 
 // Tear down a materialized box's agent stack; exits cleanly when nothing is running.
 export async function down({path = '.'} = {}) {
+  const startedAt = performance.now()
   const box = await resolveBox({path})
   const opts = {files: [box.host.compose_path, box.host.compose_volumes_path], project: box.host.project}
 
@@ -20,5 +21,5 @@ export async function down({path = '.'} = {}) {
   } finally {
     stopSpinner()
   }
-  report.down()
+  report.down(performance.now() - startedAt)
 }

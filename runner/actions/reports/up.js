@@ -16,12 +16,17 @@ export function preBuild(box) {
 }
 
 // The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
-export function ready(box, token) {
+export function ready(box, token, elapsedMs) {
   const host = `127.0.0.1:${box.ui_relay.host_port}`
   const url = `http://${host}/?token=${token}`
 
   output.link(url)
-  log.success('agent ready')
+  log.success(`agent up (${seconds(elapsedMs)})`)
+}
+
+// Hundredths-of-a-second precision ("3.23s").
+function seconds(ms) {
+  return `${(ms / 1000).toFixed(2)}s`
 }
 
 // Tokenless readiness: empty stdout and a stderr explanation (spec §4 failed-readiness).

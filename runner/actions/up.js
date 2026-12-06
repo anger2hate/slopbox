@@ -16,6 +16,7 @@ import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
 import {startSpinner, stopSpinner, updateSpinnerText, redact, style} from '#runner/util/renderer.js'
 
 export async function up({path = '.', mode, logs = false, open, noOpen, opener, autoOpenGate} = {}) {
+  const startedAt = performance.now()
   // Commander's `--no-open` negatable flag yields `open === false`; normalize to noOpen.
   if (noOpen === undefined) noOpen = open === false
   const box = await boxResolver.resolveBox({path, mode})
@@ -67,7 +68,7 @@ export async function up({path = '.', mode, logs = false, open, noOpen, opener, 
     return
   }
 
-  report.ready(box, token)
+  report.ready(box, token, performance.now() - startedAt)
 
   /* Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort; a
      failed open never fails the command, and it is suppressed when following logs owns focus. */
