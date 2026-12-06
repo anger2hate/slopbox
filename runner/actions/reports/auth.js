@@ -1,44 +1,44 @@
-import {log, output, style} from '#runner/util/renderer.js'
+import * as renderer from '#runner/util/renderer.js'
 
 export function preparing(master) {
-  log.info(`preparing dsh configuration at ${style.path(master)}`)
+  renderer.log.info(`preparing dsh configuration at ${renderer.style.path(master)}`)
 }
 
 export function building() {
-  log.info('building the setup image ...')
+  renderer.log.info('building the setup image ...')
 }
 
 export function starting() {
-  log.info('waiting for dsh to print its URL ...')
+  renderer.log.info('waiting for dsh to print its URL ...')
 }
 
 // The setup URL is the sole stdout deliverable, rendered as a clickable blue link (spec §4).
 export function ready(url) {
-  output.link(url)
-  log.info('Open Settings → Models to configure a provider and API key.')
-  log.info('Use this instance for setup only, not for agent tasks.')
-  log.info('Press Ctrl-C when finished.')
+  renderer.output.link(url)
+  renderer.log.info('Open Settings → Models to configure a provider and API key.')
+  renderer.log.info('Use this instance for setup only, not for agent tasks.')
+  renderer.log.info('Press Ctrl-C when finished.')
 }
 
 // Successful intentional shutdown: the container is already gone (cleanup precedes this).
 export function stopped(master) {
-  log.success('setup container stopped and removed')
-  log.info(`  dsh configuration remains at ${style.path(master)}`)
+  renderer.log.success('setup container stopped and removed')
+  renderer.log.info(`  dsh configuration remains at ${renderer.style.path(master)}`)
 }
 
 // An intentional Ctrl-C that arrived before the URL was ready (still cleaned up).
 export function interrupted() {
-  log.info('setup interrupted')
+  renderer.log.info('setup interrupted')
 }
 
 export function nextSteps() {
-  log.info(`  next: cd ~/repo && ${style.cmd('slopbox up')}`)
-  log.info('  note: rerun `slopbox up` in each existing box after changing credentials')
+  renderer.log.info(`  next: cd ~/repo && ${renderer.style.cmd('slopbox up')}`)
+  renderer.log.info('  note: rerun `slopbox up` in each existing box after changing credentials')
 }
 
 export function postflight({hasProfiles, hasCredentials}) {
-  if (!hasProfiles) log.warn('no profiles/ directory found — setup may be incomplete.')
-  if (!hasCredentials) log.warn('no .credentials.yaml found — setup may be incomplete.')
+  if (!hasProfiles) renderer.log.warn('no profiles/ directory found — setup may be incomplete.')
+  if (!hasCredentials) renderer.log.warn('no .credentials.yaml found — setup may be incomplete.')
 }
 
 // Actionable text for a concurrent/leftover auth instance; the action raises it as UserError.
@@ -69,7 +69,7 @@ export function startupFailureText({reason, error, logs}) {
 
 // A container existed and could not be removed during cleanup (surfaced alongside another error).
 export function cleanupWarning(containerName) {
-  log.warn(`could not remove the setup container "${containerName}"; remove it manually with:\n  docker rm -f ${containerName}`)
+  renderer.log.warn(`could not remove the setup container "${containerName}"; remove it manually with:\n  docker rm -f ${containerName}`)
 }
 
 // Strip token-bearing URL lines and truncate to a short, printable tail (no secrets).

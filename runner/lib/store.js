@@ -13,7 +13,7 @@ import {join} from 'node:path'
  *     "next to the project" where README documents them. Direction is project -> store.
  *   - The symlink must never be committed: it points into the host-private store, so a
  *     committed blob leaks an absolute path. Its uncommittability is guaranteed by
- *     `up`'s git-ignore hygiene step (lib/gitignore.js: `ensureStoreIgnored`), not here.
+ *     `up`'s git-ignore hygiene step (lib/repo.js: `ensureStoreIgnored`), not here.
  */
 
 // Ensure <box>/.slopbox symlinks to the store dir; a pre-existing real dir is left untouched.

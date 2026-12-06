@@ -1,5 +1,5 @@
-import {formatBytes, formatMemoryGB} from '#runner/util/format.js'
-import {output, styleOut} from '#runner/util/renderer.js'
+import * as format from '#runner/util/format.js'
+import * as renderer from '#runner/util/renderer.js'
 
 /*
  * Streaming table: the action prints the header immediately, then each box row as soon as its
@@ -29,9 +29,17 @@ export function displayName(name) {
   return String(name).startsWith(PROJECT_PREFIX) ? String(name).slice(PROJECT_PREFIX.length) : name
 }
 
+export function startCollectingUsage() {
+  renderer.startSpinner('collecting box usage')
+}
+
+export function stopCollectingUsage() {
+  renderer.stopSpinner()
+}
+
 export function names(boxes) {
   for (const box of boxes) {
-    output.line(displayName(box.Name))
+    renderer.output.line(displayName(box.Name))
   }
 }
 
@@ -47,23 +55,23 @@ function pad(cell, width) {
 }
 
 export function header(widths) {
-  const cells = HEADERS.map((h, i) => styleOut.key(pad(h, widths[i])))
-  output.line(cells.join(GUTTER).trimEnd())
+  const cells = HEADERS.map((h, i) => renderer.styleOut.key(pad(h, widths[i])))
+  renderer.output.line(cells.join(GUTTER).trimEnd())
 }
 
 export function row({name, status, diskBytes, memoryBytes}, widths) {
   const cells = [
     pad(displayName(name), widths[0]),
     statusCell(pad(status, widths[1])),
-    pad(formatBytes(diskBytes), widths[2]),
-    pad(formatMemoryGB(memoryBytes), widths[3])
+    pad(format.formatBytes(diskBytes), widths[2]),
+    pad(format.formatMemoryGB(memoryBytes), widths[3])
   ]
-  output.line(cells.join(GUTTER).trimEnd())
+  renderer.output.line(cells.join(GUTTER).trimEnd())
 }
 
 // Color STATUS: green running, red stopped, else dim. Caller pads first so ANSI wraps a fixed field
 function statusCell(padded) {
-  if (/^running/.test(padded)) return styleOut.running(padded)
-  if (/^(exited|stopped|dead|failed|created|paused)/.test(padded)) return styleOut.stopped(padded)
-  return styleOut.dim(padded)
+  if (/^running/.test(padded)) return renderer.styleOut.running(padded)
+  if (/^(exited|stopped|dead|failed|created|paused)/.test(padded)) return renderer.styleOut.stopped(padded)
+  return renderer.styleOut.dim(padded)
 }

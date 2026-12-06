@@ -1,13 +1,13 @@
-import {output, styleOut} from '#runner/util/renderer.js'
+import * as renderer from '#runner/util/renderer.js'
 import {ROOT_CONFIG_FILE, CONFIG_DIR, LOCAL_CONFIG_DIR, CONFIG_FILE} from '#runner/resolvers/host.js'
 
 export function status(box) {
   outBoxDetails(box)
 
   if (box.runtime.running) {
-    output.line(`Status  ${styleOut.running('running')}${box.runtime.address ? ` — ${styleOut.path(box.runtime.address)}` : ''}`)
+    renderer.output.line(`Status  ${renderer.styleOut.running('running')}${box.runtime.address ? ` — ${renderer.styleOut.path(box.runtime.address)}` : ''}`)
   } else {
-    output.line(`Status  ${styleOut.stopped('stopped')}`)
+    renderer.output.line(`Status  ${renderer.styleOut.stopped('stopped')}`)
   }
 }
 
@@ -22,11 +22,11 @@ function originLabel(origin) {
 }
 
 function outBoxDetails(box) {
-  output.line(`${styleOut.key('Box')}     ${styleOut.path(box.host.path)}`)
-  output.line(`${styleOut.key('Mode')}    ${styleOut.mode(box.config.mode)}  (${styleOut.dim(originLabel(box.status.mode_origin))})`)
-  output.line(`${styleOut.key('Workdir')} ${box.status.config_exists ? `${styleOut.path(box.host.workdir_path)} → ${styleOut.path(box.agent.workdir)}` : '<resolved on start>'}`)
+  renderer.output.line(`${renderer.styleOut.key('Box')}     ${renderer.styleOut.path(box.host.path)}`)
+  renderer.output.line(`${renderer.styleOut.key('Mode')}    ${renderer.styleOut.mode(box.config.mode)}  (${renderer.styleOut.dim(originLabel(box.status.mode_origin))})`)
+  renderer.output.line(`${renderer.styleOut.key('Workdir')} ${box.status.config_exists ? `${renderer.styleOut.path(box.host.workdir_path)} → ${renderer.styleOut.path(box.agent.workdir)}` : '<resolved on start>'}`)
   outMounts(box)
-  output.line(`${styleOut.key('Config')}  ${styleOut.path(configPaths(box))}`)
+  renderer.output.line(`${renderer.styleOut.key('Config')}  ${renderer.styleOut.path(configPaths(box))}`)
 }
 
 // Only name files that exist: either layer may be the sole source, or both may coexist.
@@ -42,10 +42,10 @@ function outMounts(box) {
   if (box.mounts.length === 0) return
   for (const mount of box.mounts) {
     if (mount.scratch) {
-      output.line(`${styleOut.key('Mount')}   ${styleOut.path(mount.agent)}  (scratch → ${styleOut.path(mount.store_path)})`)
+      renderer.output.line(`${renderer.styleOut.key('Mount')}   ${renderer.styleOut.path(mount.agent)}  (scratch → ${renderer.styleOut.path(mount.store_path)})`)
     } else {
       const ro = mount.read_only ? 'read-only' : 'writable'
-      output.line(`${styleOut.key('Mount')}   ${styleOut.path(mount.agent)}  (${ro} ${mount.mode} → ${styleOut.path(mount.store_path)})`)
+      renderer.output.line(`${renderer.styleOut.key('Mount')}   ${renderer.styleOut.path(mount.agent)}  (${ro} ${mount.mode} → ${renderer.styleOut.path(mount.store_path)})`)
     }
   }
 }

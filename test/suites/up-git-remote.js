@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {up} from '#runner/actions/up.js'
-import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
+import * as repo from '#runner/lib/repo.js'
 import {setEnabled} from '#runner/util/renderer.js'
 import {storeDir} from '#runner/resolvers/host.js'
 
@@ -45,9 +45,13 @@ vi.mock('#runner/lib/compose.js', () => ({
   writeVolumesOverride: vi.fn(async () => undefined),
   upOptions: vi.fn(() => ({files: [], project: 'p'}))
 }))
-vi.mock('#runner/lib/agent-remote.js', () => ({
-  ensureAgentRemote: vi.fn(async () => 'added')
-}))
+vi.mock('#runner/lib/repo.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    ensureAgentRemote: vi.fn(async () => 'added')
+  }
+})
 
 let store
 beforeEach(async () => {
@@ -91,7 +95,7 @@ async function repoBox(dir) {
 
 describe('up wires the agent remote', () => {
   beforeEach(() => {
-    ensureAgentRemote.mockClear()
+    repo.ensureAgentRemote.mockClear()
   })
 
   it('wires the agent remote by default for a repo box', async () => {
@@ -99,7 +103,7 @@ describe('up wires the agent remote', () => {
     try {
       await repoBox(dir)
       await up({path: dir})
-      expect(ensureAgentRemote).toHaveBeenCalledTimes(1)
+      expect(repo.ensureAgentRemote).toHaveBeenCalledTimes(1)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -114,7 +118,7 @@ describe('up wires the agent remote', () => {
       await writeFile(join(storeDir(dir), 'config', 'local.yaml'), 'workdir:\n  git_remote: false\n')
 
       await up({path: dir})
-      expect(ensureAgentRemote).not.toHaveBeenCalled()
+      expect(repo.ensureAgentRemote).not.toHaveBeenCalled()
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

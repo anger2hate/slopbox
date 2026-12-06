@@ -7,8 +7,8 @@ import * as home from '#runner/agent/home.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/auth.js'
-import {log} from '#runner/util/renderer.js'
-import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
+import * as renderer from '#runner/util/renderer.js'
+import * as browser from '#runner/wrappers/open.js'
 import {UserError} from '#runner/util/user-error.js'
 
 /* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
@@ -31,7 +31,7 @@ const INTERRUPTED = Symbol('interrupted')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function auth({timeoutMs, intervalMs, open = true, opener, autoOpenGate} = {}) {
+export async function auth({timeoutMs, intervalMs, open = true} = {}) {
   const canonical = await home.prepareMasterHome()
   report.preparing(canonical)
 
@@ -42,7 +42,7 @@ export async function auth({timeoutMs, intervalMs, open = true, opener, autoOpen
   const controller = new AbortController()
   // A newline on Ctrl-C: `^C` echoes no newline, so the next report line would run into it.
   const onAbort = () => {
-    log.info('')
+    renderer.log.info('')
     controller.abort()
   }
   process.on('SIGINT', onAbort)
@@ -97,8 +97,7 @@ export async function auth({timeoutMs, intervalMs, open = true, opener, autoOpen
     report.ready(url)
 
     // Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort.
-    const autoOpen = open && (autoOpenGate ?? shouldAutoOpen)()
-    if (autoOpen) await openUrl(url, {opener})
+    if (open && browser.shouldAutoOpen()) await browser.openUrl(url)
 
     // Keep the CLI alive until Ctrl-C or an unexpected container exit.
     while (!controller.signal.aborted && (await containerRunning(name))) {

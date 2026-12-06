@@ -10,7 +10,7 @@ import {log, style} from '#runner/util/renderer.js'
  *
  * Every git argument and flag is forwarded verbatim — no allow/deny list, no rewriting, and
  * no interpretation of the subcommand (spec §1). The `agent` remote wiring is a separate `up`
- * side effect (`runner/lib/agent-remote.js`), never something this command intercepts.
+ * side effect (`runner/lib/repo.js`), never something this command intercepts.
  */
 
 /* Resolve the box and enforce the critical precondition: the workdir must exist on disk before

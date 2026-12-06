@@ -6,13 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, storeDir, workdirPath} from '#runner/resolvers/host.js'
-import {
-  ensureAgentRemote,
-  REMOTE_ADDED,
-  REMOTE_REFRESHED,
-  REMOTE_UNTOUCHED,
-  REMOTE_SKIP
-} from '#runner/lib/agent-remote.js'
+import * as repo from '#runner/lib/repo.js'
 import {runGitPassThrough, gitRemoteUrl} from '#runner/wrappers/git.js'
 import {git} from '#runner/actions/git.js'
 import {setEnabled} from '#runner/util/renderer.js'
@@ -116,7 +110,7 @@ describe('ensureAgentRemote', () => {
       await provisionRepo(dir)
       const box = await resolveBox({path: dir})
 
-      expect(await ensureAgentRemote(box)).toBe(REMOTE_ADDED)
+      expect(await repo.ensureAgentRemote(box)).toBe(repo.REMOTE_ADDED)
       expect(await gitRemoteUrl(dir, 'agent')).toBe('./.slopbox/workdir')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -128,10 +122,10 @@ describe('ensureAgentRemote', () => {
     try {
       await provisionRepo(dir)
       const box = await resolveBox({path: dir})
-      await ensureAgentRemote(box)
+      await repo.ensureAgentRemote(box)
 
       // A second run is a no-clobber refresh (ours → set-url), not an error.
-      expect(await ensureAgentRemote(box)).toBe(REMOTE_REFRESHED)
+      expect(await repo.ensureAgentRemote(box)).toBe(repo.REMOTE_REFRESHED)
       expect(await gitRemoteUrl(dir, 'agent')).toBe('./.slopbox/workdir')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -145,7 +139,7 @@ describe('ensureAgentRemote', () => {
       await gitbin(['remote', 'add', 'agent', '/some/other/repo'], dir)
       const box = await resolveBox({path: dir})
 
-      expect(await ensureAgentRemote(box)).toBe(REMOTE_UNTOUCHED)
+      expect(await repo.ensureAgentRemote(box)).toBe(repo.REMOTE_UNTOUCHED)
       expect(await gitRemoteUrl(dir, 'agent')).toBe('/some/other/repo')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -160,7 +154,7 @@ describe('ensureAgentRemote', () => {
       await gitbin(['remote', 'add', 'agent', '.slopbox/workdir'], dir)
       const box = await resolveBox({path: dir})
 
-      expect(await ensureAgentRemote(box)).toBe(REMOTE_REFRESHED)
+      expect(await repo.ensureAgentRemote(box)).toBe(repo.REMOTE_REFRESHED)
       expect(await gitRemoteUrl(dir, 'agent')).toBe('./.slopbox/workdir')
     } finally {
       await rm(dir, {recursive: true, force: true})
@@ -177,7 +171,7 @@ describe('ensureAgentRemote', () => {
       await mkdir(workdirPath(dir), {recursive: true})
 
       const box = await resolveBox({path: dir})
-      expect(await ensureAgentRemote(box)).toBe(REMOTE_SKIP)
+      expect(await repo.ensureAgentRemote(box)).toBe(repo.REMOTE_SKIP)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

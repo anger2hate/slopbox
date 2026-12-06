@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
 
-import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
+import {ensureStoreIgnored} from '#runner/lib/repo.js'
 import {setError} from '#runner/util/renderer.js'
 
 let lines

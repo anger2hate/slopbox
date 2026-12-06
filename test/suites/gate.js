@@ -16,7 +16,6 @@ import {
 import {detectMode} from '#runner/resolvers/mode.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, storeDir, workdirPath, mountStorePath, rootConfigPath} from '#runner/resolvers/host.js'
-import {ensureStoreIgnored} from '#runner/lib/gitignore.js'
 import {up} from '#runner/actions/up.js'
 import {setEnabled} from '#runner/util/renderer.js'
 

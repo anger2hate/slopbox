@@ -7,22 +7,20 @@ import * as ca from '#runner/lib/ca.js'
 import * as store from '#runner/lib/store.js'
 import * as compose from '#runner/lib/compose.js'
 import * as gate from '#runner/lib/gate.js'
-import * as gitignore from '#runner/lib/gitignore.js'
+import * as repo from '#runner/lib/repo.js'
 import * as diagnostics from '#runner/lib/diagnostics.js'
-import {ensureAgentRemote} from '#runner/lib/agent-remote.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
-import {openUrl, shouldAutoOpen} from '#runner/wrappers/open.js'
-import {withSpinner} from '#runner/util/renderer.js'
+import * as browser from '#runner/wrappers/open.js'
 
-export async function up({path = '.', mode, logs = false, open = true, opener, autoOpenGate} = {}) {
+export async function up({path = '.', mode, logs = false, open = true} = {}) {
   const startedAt = performance.now()
   const box = await boxResolver.resolveBox({path, mode})
   await gate.enforceUp(box)
 
   // Host store, in-tree hygiene, and the redacted resolution snapshot.
   await store.ensureSymlink(box)
-  gitignore.ensureStoreIgnored(box)
+  repo.ensureStoreIgnored(box)
   await diagnostics.writeResolvedBox(box)
 
   // Materialize everything the agent mounts, then its runtime configuration.
@@ -32,7 +30,7 @@ export async function up({path = '.', mode, logs = false, open = true, opener, a
 
   // Wire the host repo's `agent` remote (default on; opt out via workdir.git_remote: false).
   if (box.config.git_remote) {
-    await ensureAgentRemote(box)
+    await repo.ensureAgentRemote(box)
   }
 
   const seeded = await credentials.seedAgentConfig(box)
@@ -42,17 +40,10 @@ export async function up({path = '.', mode, logs = false, open = true, opener, a
 
   const opts = compose.upOptions(box, sealed)
   report.preBuild(box)
-  await withSpinner('starting agent', (onOutput) => docker.up({...opts, onOutput}), {
-    tool: 'docker',
-    fallback: false
-  })
+  await report.startingAgent((onOutput) => docker.up({...opts, onOutput}))
 
   // The URL is the deliverable — print it last, before optional log following.
-  const token = await withSpinner(
-    'web UI starting (up to 90s on a cold boot)',
-    () => dsh.waitForToken(box, opts),
-    {tool: 'agent'}
-  )
+  const token = await report.webUiStarting(() => dsh.waitForToken(box, opts))
 
   // Tokenless readiness is a failed result: empty stdout + nonzero exit (spec §4).
   if (token === null) {
@@ -71,8 +62,7 @@ export async function up({path = '.', mode, logs = false, open = true, opener, a
 
   /* Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort; a
      failed open never fails the command, and it is suppressed when following logs owns focus. */
-  const autoOpen = open && (autoOpenGate ?? shouldAutoOpen)()
-  if (autoOpen && !logs) await openUrl(url, {opener})
+  if (open && !logs && browser.shouldAutoOpen()) await browser.openUrl(url)
 
   if (!logs) return
   const {code, signal} = await docker.followLogs({...opts, service: box.agent.service})

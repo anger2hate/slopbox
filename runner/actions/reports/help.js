@@ -1,13 +1,13 @@
-import {log, output} from '#runner/util/renderer.js'
+import * as renderer from '#runner/util/renderer.js'
 
 export function unknownCommand(command) {
-  log.error(`no help for unknown command "${command}"`)
+  renderer.log.error(`no help for unknown command "${command}"`)
 }
 
 export function commandHelp(command) {
-  output.raw(command.helpInformation())
+  renderer.output.raw(command.helpInformation())
 }
 
 export function generalHelp(program) {
-  output.raw(program.helpInformation())
+  renderer.output.raw(program.helpInformation())
 }

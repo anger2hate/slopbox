@@ -1,6 +1,6 @@
 import {execa} from 'execa'
 
-import {log} from '#runner/util/renderer.js'
+import * as renderer from '#runner/util/renderer.js'
 
 /*
  * Host-side "open this URL in the user's browser" transport. The agent container has no
@@ -50,7 +50,7 @@ export async function openUrl(url, {opener = null} = {}) {
     if (result?.failed) throw new Error(result.shortMessage ?? result.message ?? 'browser opener failed')
     return true
   } catch {
-    log.warn(`could not open a browser automatically; open this URL manually:\n  ${url}`)
+    renderer.log.warn(`could not open a browser automatically; open this URL manually:\n  ${url}`)
     return false
   }
 }

@@ -1,24 +1,37 @@
-import {log, output, style} from '#runner/util/renderer.js'
+import * as renderer from '#runner/util/renderer.js'
 
 export function preBuild(box) {
   outProxyWarnings(box)
 
-  log.info(`starting agent on ${style.path(box.host.path)}`)
-  log.info(`  → store at ${style.path(box.host.store_path)}`)
+  renderer.log.info(`starting agent on ${renderer.style.path(box.host.path)}`)
+  renderer.log.info(`  → store at ${renderer.style.path(box.host.store_path)}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
-    log.info(`  → ${style.mode('repo')} mode — ${readonly} at ${style.path(box.host.workdir_path)} (mounted at ${style.path(box.agent.workdir)})`)
+    renderer.log.info(`  → ${renderer.style.mode('repo')} mode — ${readonly} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
   } else {
     const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
-    log.info(`  → ${style.mode('dir')} mode — ${copy} at ${style.path(box.host.workdir_path)} (mounted at ${style.path(box.agent.workdir)})`)
+    renderer.log.info(`  → ${renderer.style.mode('dir')} mode — ${copy} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
   }
   for (const mount of box.mounts) outMount(mount)
 }
 
+// The action owns the operation; this report owns its visible progress and child attribution.
+export function startingAgent(operation) {
+  return renderer.withSpinner('starting agent', operation, {tool: 'docker', fallback: false})
+}
+
+export function webUiStarting(operation) {
+  return renderer.withSpinner(
+    'web UI starting (up to 90s on a cold boot)',
+    operation,
+    {tool: 'agent'}
+  )
+}
+
 // The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
 export function ready(url, elapsedMs) {
-  output.link(url)
-  log.success(`agent up (${seconds(elapsedMs)})`)
+  renderer.output.link(url)
+  renderer.log.success(`agent up (${seconds(elapsedMs)})`)
 }
 
 // Hundredths-of-a-second precision ("3.23s").
@@ -29,13 +42,13 @@ function seconds(ms) {
 // Tokenless readiness: empty stdout and a stderr explanation (spec §4 failed-readiness).
 export function notReady(box) {
   const compose = composePrefix(box)
-  log.warn('no dsh web: line found by the deadline — the agent may still be booting.')
-  log.info(`  check: ${style.cmd(`${compose} logs ${box.agent.service}`)}`)
-  log.info('  or re-run this command once it\'s up (it\'s quick).')
+  renderer.log.warn('no dsh web: line found by the deadline — the agent may still be booting.')
+  renderer.log.info(`  check: ${renderer.style.cmd(`${compose} logs ${box.agent.service}`)}`)
+  renderer.log.info('  or re-run this command once it\'s up (it\'s quick).')
 }
 
 export function leftoverSecretsKey(box) {
-  log.warn(
+  renderer.log.warn(
     'the guard never consumed its secrets key — leftover key deleted, but this box is ' +
     `running WITHOUT credentials. Check the guard logs:\n  ${composePrefix(box)} logs guard`
   )
@@ -44,7 +57,7 @@ export function leftoverSecretsKey(box) {
 function outProxyWarnings(box) {
   const services = box.api_proxy ?? []
   if (services.length === 0) {
-    log.warn(
+    renderer.log.warn(
       'no `api_proxy:` found in slopbox.yaml or .slopbox/config/local.yaml — the interceptor ' +
       'will pipe all traffic raw (no credential swap). Declare each LLM service under ' +
       '`api_proxy:` (endpoint + credentials + fake) to re-enable proxying.'
@@ -63,17 +76,17 @@ function outProxyWarnings(box) {
   }
   lines.push('Check the secrets:<name>.host.path is absolute, or relative to the box root ' +
     '(a leading ./ is fine), and that the name slots into the credential file.')
-  log.warn(lines.join('\n'))
+  renderer.log.warn(lines.join('\n'))
 }
 
 function outMount(mount) {
   if (mount.scratch) {
-    log.info(`  → scratch  — empty store dir at ${style.path(mount.store_path)} (mounted at ${style.path(mount.agent)}, writable, persists)`)
+    renderer.log.info(`  → scratch  — empty store dir at ${renderer.style.path(mount.store_path)} (mounted at ${renderer.style.path(mount.agent)}, writable, persists)`)
     return
   }
   const mode = mount.mode === 'repo' ? 'clone' : 'synced copy'
   const ro = mount.read_only ? 'read-only' : 'writable'
-  log.info(`  → mount    — ${ro} ${mode} at ${style.path(mount.store_path)} (mounted at ${style.path(mount.agent)})`)
+  renderer.log.info(`  → mount    — ${ro} ${mode} at ${renderer.style.path(mount.store_path)} (mounted at ${renderer.style.path(mount.agent)})`)
 }
 
 // Full compose -f/-p prefix, so copied commands work from any directory.
