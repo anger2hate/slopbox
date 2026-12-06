@@ -26,6 +26,7 @@ describe('tls-interceptor swap', () => {
     ])
     expect(lookup.get('api.deepinfra.com')).toEqual({
       name: 'deepinfra',
+      hostname: 'api.deepinfra.com',
       key: 'real-key',
       fake: 'this-is-fake'
     })
@@ -125,6 +126,7 @@ describe('authority canonicalization (fix 5)', () => {
     ])
     expect(lookup.has('service.example')).toBe(true)
     expect(swapFor('SERVICE.EXAMPLE.', lookup)).toBe(lookup.get('service.example'))
+    expect(swapFor('SERVICE.EXAMPLE.', lookup).hostname).toBe('service.example')
   })
 
   it('a trailing-dot SNI reaches an api_proxy entry for the bare hostname', () => {
@@ -140,7 +142,9 @@ describe('authority canonicalization (fix 5)', () => {
 })
 
 describe('HTTP authority parsing and admission (fix 1)', () => {
-  const service = {name: 'api', hostname: 'api.test', key: 'real', fake: 'fake'}
+  const service = swapFor('api.test', buildHostLookup([
+    {name: 'api', hostname: 'api.test', key: 'real', fake: 'fake'}
+  ]))
 
   it('parses a bare hostname and an explicit HTTPS port', () => {
     expect(parseAuthority('api.test')).toEqual({hostname: 'api.test', port: null})
@@ -170,10 +174,12 @@ describe('HTTP authority parsing and admission (fix 1)', () => {
     expect(authorityMatchesAdmitted('api.test', null)).toBe(false)
   })
 
-  it('binds a service to a socket and denies a request whose Host differs from the admitted SNI', () => {
+  it('binds a map-built service and admits only its exact authority', () => {
     const socket = {}
     admitService(socket, service)
     expect(boundServiceFor(socket)).toEqual({name: 'api', hostname: 'api.test', key: 'real', fake: 'fake'})
+    // A valid model request must pass the same authority gate before any upstream proxying.
+    expect(authorityMatchesAdmitted('api.test', boundServiceFor(socket))).toBe(true)
 
     const res = {writeHead(code, headers) { this.code = code; this.headers = headers }, end(body) { this.body = body }}
     // Mismatched Host -> 502, never handed to the proxy.

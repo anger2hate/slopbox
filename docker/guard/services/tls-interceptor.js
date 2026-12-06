@@ -36,8 +36,8 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
 
 /* Built once at startup from the allowlisted services (resolved from local.yaml by the
    runner and shipped in the sealed payload); maps a service's upstream hostname to
-   {name, key, fake} so an intercepted flow can swap the fake for the real key. */
-let hostLookup = new Map() // canonicalized hostname -> {name, key, fake}
+   {name, hostname, key, fake} so an intercepted flow can bind, route, and swap credentials. */
+let hostLookup = new Map() // canonicalized hostname -> {name, hostname, key, fake}
 let networkLookup = new Map() // exact canonicalized hostname -> allowed TCP port set
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
@@ -53,8 +53,10 @@ function buildHostLookup(services) {
   const map = new Map()
   for (const service of services ?? []) {
     if (!service || typeof service.hostname !== 'string' || typeof service.key !== 'string') continue
-    map.set(canonicalizeHost(service.hostname), {
+    const hostname = canonicalizeHost(service.hostname)
+    map.set(hostname, {
       name: service.name,
+      hostname,
       key: service.key,
       fake: typeof service.fake === 'string' ? service.fake : null
     })
