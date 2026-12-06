@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs'
+
 import {AGENT_CA_CERT, AGENT_MANIFEST, AGENT_MANIFEST_REL} from '#runner/util/agent-paths.js'
 import {writeYaml} from '#runner/util/yaml.js'
 
@@ -77,9 +79,26 @@ export function upOptions(box, {secretsBlob, secretsKey}) {
       // agent.dind feeds compose's boolean `privileged` and the Dockerfile dockerd gate.
       SLOPBOX_AGENT_DIND: box.agent.dind ? 'true' : 'false',
       SLOPBOX_SECRETS_KEY: secretsKey,
-      SLOPBOX_SECRETS_ENCRYPTED: secretsBlob
+      SLOPBOX_SECRETS_ENCRYPTED: secretsBlob,
+      // Ambient intercepting CA (the box slopbox runs inside); builds trust re-signed HTTPS when nested.
+      SLOPBOX_BUILD_CA: ambientBuildCa()
     },
     project: box.host.project
+  }
+}
+
+/* Reads the ambient TLS-intercepting CA PEM from SLOPBOX_CA_CERT (set by the outer agent into
+   its own environment, pointing at its guard CA). When slopbox is nested — the runner is itself
+   inside a slopbox agent — image builds on this host are MITM'd by that CA, and the base images
+   lack its trust, so `apt-get update` fails. We hand the PEM through to `docker compose build`
+   as a build arg; empty when not nested (plain builds work with the distro trust store). */
+function ambientBuildCa() {
+  const path = process.env.SLOPBOX_CA_CERT
+  if (!path) return ''
+  try {
+    return readFileSync(path, 'utf8').trim()
+  } catch {
+    return ''
   }
 }
 

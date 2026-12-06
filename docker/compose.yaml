@@ -16,6 +16,7 @@ services:
       args:
         WORKDIR: ${SLOPBOX_WORKDIR}
         DIND: ${SLOPBOX_AGENT_DIND:-false}
+        SLOPBOX_BUILD_CA: ${SLOPBOX_BUILD_CA:-}
     # Docker-in-Docker opt-in (agent.dind): mark privileged only when dockerd runs in the agent.
     privileged: ${SLOPBOX_AGENT_DIND:-false}
     networks:
@@ -39,6 +40,8 @@ services:
   guard:
     build:
       context: ./guard/.
+      args:
+        SLOPBOX_BUILD_CA: ${SLOPBOX_BUILD_CA:-}
     networks:
       sandbox_net:
         ipv4_address: ${SLOPBOX_GUARD_IP}

@@ -8,6 +8,27 @@ ARG DSH_VERSION=0.2.0-rc.2
 # build-arg (from docker/compose.yaml build.args, fed by SLOPBOX_AGENT_DIND).
 ARG DIND=false
 
+# Optional PEM of an ambient TLS-intercepting CA (the box slopbox is running *inside*,
+# surfaced as SLOPBOX_CA_CERT by the outer agent). When nested behind slopbox (or any
+# upstream MITM), the base image has no ca-certificates bundle yet, so apt's first
+# `update` over the re-signed HTTPS fails with "certificate is NOT trusted". Trusting
+# that CA — and forcing apt onto https:// (the interceptor serves correct repo content
+# only over 443) — lets the very first `apt-get update` succeed. Empty by default.
+ARG SLOPBOX_BUILD_CA=""
+
+# Always materialize the (possibly empty) ambient CA at a fixed path, and force apt onto
+# https:// when it is present. `NODE_EXTRA_CA_CERTS` below then makes every later npm fetch
+# also trust the re-signed HTTPS (Node does not read /etc/ssl/certs/ca-certificates.crt).
+RUN mkdir -p /usr/local/share/ca-certificates /etc/ssl/certs \
+ && printf '%s' "${SLOPBOX_BUILD_CA}" > /usr/local/share/ca-certificates/slopbox-build-ca.crt \
+ && if [ -n "${SLOPBOX_BUILD_CA}" ]; then \
+      cp /usr/local/share/ca-certificates/slopbox-build-ca.crt /etc/ssl/certs/ca-certificates.crt \
+      && sed -i 's|http://|https://|g' /etc/apt/sources.list.d/debian.sources; \
+    fi
+
+# Trust the ambient CA for apt (gnutls) and npm/node (NODE_EXTRA_CA_CERTS).
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/slopbox-build-ca.crt
+
 # Install prereqs for dsh, plus iproute2 (for `ip route replace` in entrypoint.sh
 # to pin the default route to the guard).
 RUN apt-get update \
