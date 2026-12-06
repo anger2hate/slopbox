@@ -1,3 +1,6 @@
+import {existsSync} from 'node:fs'
+import {constants} from 'node:os'
+
 import * as docker from '#runner/wrappers/docker.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {SERVICE as AGENT_SERVICE} from '#runner/resolvers/agent.js'
@@ -13,15 +16,15 @@ import {COMPOSE_PATH} from '#runner/resolvers/host.js'
  * inheriting stdio and exiting with docker's own status.
  */
 
-const SERVICES = {
-  agent: AGENT_SERVICE,
-  guard: GUARD_SERVICE
-}
+const SERVICES = new Map([
+  ['agent', AGENT_SERVICE],
+  ['guard', GUARD_SERVICE]
+])
 
 // Map the positional to a compose service; `agent` is the default, anything else is a usage error.
 function resolveService(positional) {
   if (positional === undefined) return AGENT_SERVICE
-  if (positional in SERVICES) return SERVICES[positional]
+  if (SERVICES.has(positional)) return SERVICES.get(positional)
   throw new UserError(`unknown service "${positional}" (expected "agent" or "guard")`)
 }
 
@@ -29,10 +32,19 @@ function resolveService(positional) {
    `docker compose exec` against a dead stack (spec §2). */
 async function resolveRunningBox({path}) {
   const box = await resolveBox({path})
+  if (!box.status.provisioned && !existsSync(box.host.store_path)) {
+    throw new UserError('not a box here')
+  }
   if (!box.runtime.running) {
     throw new UserError('the box isn\'t running — run `slopbox up`')
   }
   return box
+}
+
+// Preserve a signal-only child termination as the conventional 128 + signal exit status.
+function delegatedExitStatus({code, signal}) {
+  const status = signal ? 128 + constants.signals[signal] : (code ?? 1)
+  return Number.isInteger(status) ? status : 1
 }
 
 export async function shell(service, {path = '.'} = {}) {
@@ -43,5 +55,5 @@ export async function shell(service, {path = '.'} = {}) {
     project: box.host.project,
     service: target
   })
-  process.exitCode = signal ? 1 : (code ?? 1)
+  process.exitCode = delegatedExitStatus({code, signal})
 }

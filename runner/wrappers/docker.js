@@ -200,7 +200,7 @@ export function exec({files, project, service, command = 'sh', env = process.env
 
 // `docker compose logs [--follow] <service>` — one-shot by default, streams on `follow`.
 export function logsPassthrough({files, project, service, follow = false, env = process.env} = {}) {
-  const args = follow ? ['logs', '--follow', service] : ['logs', '--no-color', service]
+  const args = follow ? ['logs', '--follow', service] : ['logs', service]
   return passthrough(composeArgs(project, args, files), env)
 }
 
