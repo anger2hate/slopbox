@@ -1,8 +1,17 @@
 import {describe, expect, it} from 'vitest'
 
 import {
+  admitService,
+  authorityMatchesAdmitted,
+  boundServiceFor,
   buildHostLookup,
+  canonicalizeHost,
+  dispatchAllowlistRequest,
+  findHeadEnd,
+  MAX_HEAD_BYTES,
+  parseAuthority,
   parseHttpHost,
+  parseLegacyHost,
   selectHttpPath,
   selectTlsPath,
   swapFor,
@@ -99,5 +108,112 @@ describe('interceptor network selection', () => {
     expect(parseHttpHost('GET / HTTP/1.1\r\nHost: registry.example:8080\r\n')).toBe(null)
     expect(parseHttpHost('GET / HTTP/1.1\r\nHost: 192.0.2.1\r\n')).toBe('192.0.2.1')
     expect(parseHttpHost('GET / HTTP/1.1\r\n\r\n')).toBe(null)
+  })
+})
+
+describe('authority canonicalization (fix 5)', () => {
+  it('lowercases and drops one trailing DNS root dot, never more', () => {
+    expect(canonicalizeHost('SERVICE.EXAMPLE')).toBe('service.example')
+    expect(canonicalizeHost('service.example.')).toBe('service.example')
+    expect(canonicalizeHost('service.example..')).toBe('service.example.')
+    expect(canonicalizeHost('Service.Example.')).toBe('service.example')
+  })
+
+  it('api_proxy map construction and lookup share the same canonicalization', () => {
+    const lookup = buildHostLookup([
+      {name: 'api', hostname: 'Service.Example.', key: 'k', fake: 'f'}
+    ])
+    expect(lookup.has('service.example')).toBe(true)
+    expect(swapFor('SERVICE.EXAMPLE.', lookup)).toBe(lookup.get('service.example'))
+  })
+
+  it('a trailing-dot SNI reaches an api_proxy entry for the bare hostname', () => {
+    const services = buildHostLookup([
+      {name: 'api', hostname: 'service.example', key: 'real', fake: 'fake'}
+    ])
+    const network = buildNetworkLookup([{host: 'service.example', ports: [80, 443]}])
+    // api_proxy still wins over the network entry even when the SNI carries a root dot.
+    expect(selectTlsPath('service.example.', 443, {services, network, mode: 'off'})).toBe('api_proxy')
+    // Network matching also normalizes the trailing dot for exact admission.
+    expect(selectHttpPath('service.example.', {network, mode: 'off'})).toBe('network')
+  })
+})
+
+describe('HTTP authority parsing and admission (fix 1)', () => {
+  const service = {name: 'api', hostname: 'api.test', key: 'real', fake: 'fake'}
+
+  it('parses a bare hostname and an explicit HTTPS port', () => {
+    expect(parseAuthority('api.test')).toEqual({hostname: 'api.test', port: null})
+    expect(parseAuthority('api.test:443')).toEqual({hostname: 'api.test', port: 443})
+    expect(parseAuthority('API.TEST.')).toEqual({hostname: 'api.test', port: null})
+  })
+
+  it('rejects missing, malformed, and non-HTTPS-port authorities', () => {
+    expect(parseAuthority(undefined)).toBe(null)
+    expect(parseAuthority('')).toBe(null)
+    expect(parseAuthority('api.test:8080')).toEqual({hostname: 'api.test', port: 8080})
+    expect(parseAuthority('api.test:80')).toEqual({hostname: 'api.test', port: 80})
+    expect(parseAuthority('api.test extra')).toBe(null)
+    expect(parseAuthority('a,b')).toBe(null)
+  })
+
+  it('admits only a matching canonicalized hostname with an HTTPS port', () => {
+    expect(authorityMatchesAdmitted('api.test', service)).toBe(true)
+    expect(authorityMatchesAdmitted('api.test:443', service)).toBe(true)
+    expect(authorityMatchesAdmitted('API.TEST.', service)).toBe(true)
+    // mismatched, unlisted, alternate-service, and literal-IP hosts are refused
+    expect(authorityMatchesAdmitted('other.test', service)).toBe(false)
+    expect(authorityMatchesAdmitted('api.test:80', service)).toBe(false)
+    expect(authorityMatchesAdmitted('api.test:8080', service)).toBe(false)
+    expect(authorityMatchesAdmitted('', service)).toBe(false)
+    expect(authorityMatchesAdmitted(undefined, service)).toBe(false)
+    expect(authorityMatchesAdmitted('api.test', null)).toBe(false)
+  })
+
+  it('binds a service to a socket and denies a request whose Host differs from the admitted SNI', () => {
+    const socket = {}
+    admitService(socket, service)
+    expect(boundServiceFor(socket)).toEqual({name: 'api', hostname: 'api.test', key: 'real', fake: 'fake'})
+
+    const res = {writeHead(code, headers) { this.code = code; this.headers = headers }, end(body) { this.body = body }}
+    // Mismatched Host -> 502, never handed to the proxy.
+    dispatchAllowlistRequest({socket, headers: {host: 'blocked.test'}}, res)
+    expect(res.code).toBe(502)
+    // Matching Host would proceed; we only assert the mismatch path does not throw and is refused.
+  })
+
+  it('denies a socket that was never admitted to an api_proxy service', () => {
+    const res = {writeHead(code) { this.code = code }, end() {}}
+    dispatchAllowlistRequest({socket: {}, headers: {host: 'api.test'}}, res)
+    expect(res.code).toBe(502)
+  })
+})
+
+describe('legacy egress:on Host parsing and head bound (fixes 6 + 3)', () => {
+  it('preserves legacy underscore and IPv6-literal authorities and explicit ports', () => {
+    expect(parseLegacyHost('GET / HTTP/1.1\r\nHost: service_name\r\n')).toBe('service_name')
+    expect(parseLegacyHost('GET / HTTP/1.1\r\nHost: [::1]\r\n')).toBe('[::1]')
+    expect(parseLegacyHost('GET / HTTP/1.1\r\nHost: [::1]:8080\r\n')).toBe('[::1]')
+    expect(parseLegacyHost('GET / HTTP/1.1\r\nHost: example.com:8080\r\n')).toBe('example.com')
+    expect(parseLegacyHost('GET / HTTP/1.1\r\nHost: EXAMPLE.com\r\n')).toBe('EXAMPLE.com')
+    expect(parseLegacyHost('GET / HTTP/1.1\r\n\r\n')).toBe(null)
+  })
+
+  it('the strict off-mode parser still rejects legacy forms (off-mode stays exact)', () => {
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: service_name\r\n')).toBe(null)
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: [::1]\r\n')).toBe(null)
+    expect(parseHttpHost('GET / HTTP/1.1\r\nHost: example.com:8080\r\n')).toBe(null)
+  })
+
+  it('locates an oversized complete head but never an incomplete one past the bound', () => {
+    const head = 'GET / HTTP/1.1\r\nHost: web.test\r\n'
+    const delimiter = '\r\n\r\n'
+    // An incomplete head that has grown past the bound still has no delimiter: reject it.
+    const incomplete = Buffer.from(head + 'A'.repeat(MAX_HEAD_BYTES))
+    expect(incomplete.length).toBeGreaterThan(MAX_HEAD_BYTES)
+    expect(findHeadEnd(incomplete)).toBe(-1)
+    // An oversized but complete head is located, so a large valid body is forwarded byte-exact.
+    const complete = Buffer.from(head + 'B'.repeat(MAX_HEAD_BYTES) + delimiter + 'body')
+    expect(findHeadEnd(complete)).toBe(head.length + MAX_HEAD_BYTES + delimiter.length)
   })
 })

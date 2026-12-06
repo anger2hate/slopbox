@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {beforeEach, afterEach, describe, expect, it, vi} from 'vitest'
 
-import {readConfigLayers, readMergedConfig, mergeConfigs} from '#runner/lib/config.js'
+import {readConfig, readConfigLayers, readMergedConfig, mergeConfigs} from '#runner/lib/config.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 import {configPath, rootConfigPath} from '#runner/resolvers/host.js'
 import {setEnabled, setError} from '#runner/util/renderer.js'
@@ -93,6 +93,51 @@ describe('readConfigLayers / readMergedConfig', () => {
 
       const merged = await readMergedConfig(configPath(dir), rootConfigPath(dir))
       expect(merged.workdir.mode).toBe('repo')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('returns null only when neither the .yaml nor its .yml sibling exists', async () => {
+    const dir = await tempDir()
+    try {
+      expect(await readConfig(configPath(dir))).toBeNull()
+      expect(await readConfig(rootConfigPath(dir))).toBeNull()
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('throws (fail closed) on a malformed existing config instead of reading as absent', async () => {
+    const dir = await tempDir()
+    try {
+      await writeRoot(dir, 'workdir: [unclosed\n  mode: repo\n')
+      await expect(readConfig(rootConfigPath(dir))).rejects.toThrow(/failed to read config/)
+      await expect(readMergedConfig(configPath(dir), rootConfigPath(dir)))
+        .rejects.toThrow(/failed to read config/)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('throws (fail closed) on a malformed local layer and names the effective path', async () => {
+    const dir = await tempDir()
+    try {
+      await writeHidden(dir, 'network: { egress: off, allowlist: ][\n')
+      await expect(readConfig(configPath(dir))).rejects.toThrow(/failed to read config/)
+      await expect(readConfigLayers(configPath(dir), rootConfigPath(dir)))
+        .rejects.toThrow(new RegExp(configPath(dir)))
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('throws (fail closed) on an unreadable existing file', async () => {
+    const dir = await tempDir()
+    try {
+      // A directory in place of the config file is an existing path that cannot be read as YAML.
+      await mkdir(rootConfigPath(dir), {recursive: true})
+      await expect(readConfig(rootConfigPath(dir))).rejects.toThrow(/failed to read config/)
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

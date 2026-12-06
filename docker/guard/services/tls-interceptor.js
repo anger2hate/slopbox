@@ -37,16 +37,23 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
 /* Built once at startup from the allowlisted services (resolved from local.yaml by the
    runner and shipped in the sealed payload); maps a service's upstream hostname to
    {name, key, fake} so an intercepted flow can swap the fake for the real key. */
-let hostLookup = new Map() // hostname (lowercased) -> {name, key, fake}
-let networkLookup = new Map() // exact hostname -> allowed TCP port set
+let hostLookup = new Map() // canonicalized hostname -> {name, key, fake}
+let networkLookup = new Map() // exact canonicalized hostname -> allowed TCP port set
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
 let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
+
+/* The single authority-canonicalization rule shared by api_proxy map construction, lookups,
+   SNI selection, network matching, and HTTP authority comparison: lowercase and remove one
+   trailing DNS root dot. Exact hostname matching never broadens to subdomains. */
+export function canonicalizeHost(hostname) {
+  return String(hostname).toLowerCase().replace(/\.$/, '')
+}
 
 function buildHostLookup(services) {
   const map = new Map()
   for (const service of services ?? []) {
     if (!service || typeof service.hostname !== 'string' || typeof service.key !== 'string') continue
-    map.set(service.hostname.toLowerCase(), {
+    map.set(canonicalizeHost(service.hostname), {
       name: service.name,
       key: service.key,
       fake: typeof service.fake === 'string' ? service.fake : null
@@ -57,7 +64,7 @@ function buildHostLookup(services) {
 
 // Return the swap target for a hostname or null; injectable lookup keeps resolution pure/testable.
 function swapFor(hostname, lookup = hostLookup) {
-  return lookup.get(String(hostname).toLowerCase()) ?? null
+  return lookup.get(canonicalizeHost(hostname)) ?? null
 }
 
 // Ordered 443 selection: credential swapping wins, then exact network admission in off mode.
@@ -88,7 +95,7 @@ function originalDst(_socket) {
 /* Parse an HTTP/1.1 request head (up to \r\n\r\n); returns -1 until the delimiter is present.
    Only the port-80 redirect path still hand-parses a head (to read Host); the allowlisted
    443 path lets Node's http server do the parsing. */
-function findHeadEnd(buf) {
+export function findHeadEnd(buf) {
   const idx = buf.indexOf('\r\n\r\n')
   return idx === -1 ? -1 : idx + 4
 }
@@ -102,27 +109,86 @@ function swapSecret(value, service) {
   return {value: text, replaced: text !== value}
 }
 
+/* Shared authority canonicalization for the api_proxy admission boundary: lowercase and drop
+   one trailing DNS root dot, matching map construction and SNI selection exactly. */
+const ADMITTED_SERVICE = Symbol('admittedService')
+
+/* Parse an HTTP/1.x authority (the Host header value) into {hostname, port} using the shared
+   hostname canonicalization. Returns null for missing/malformed authorities. Explicit ports
+   are preserved so callers can enforce HTTPS-port admission; IPv6 literals and CIDRs have no
+   v1 admission and simply fail the hostname equality check downstream. */
+export function parseAuthority(authority) {
+  if (typeof authority !== 'string') return null
+  const value = authority.trim()
+  if (value.length === 0) return null
+  if (/[\s,]/.test(value)) return null // guard against folded duplicate Host headers
+
+  let host
+  let port = null
+  if (value.startsWith('[')) {
+    const close = value.indexOf(']')
+    if (close === -1) return null
+    host = value.slice(1, close)
+    const rest = value.slice(close + 1)
+    if (rest.startsWith(':')) {
+      port = Number(rest.slice(1))
+      if (!Number.isInteger(port) || port < 0) return null
+    } else if (rest.length !== 0) {
+      return null
+    }
+  } else {
+    const match = /^([^:]+)(?::(\d+))?$/.exec(value)
+    if (!match) return null
+    host = match[1]
+    if (match[2] !== undefined) port = Number(match[2])
+  }
+  if (host.length === 0) return null
+  return {hostname: canonicalizeHost(host), port}
+}
+
+/* Bind the admitted api_proxy service to a decrypted TLS socket before it is fed to the HTTP
+   server. Every request carried on that socket (including keep-alive reuse) is validated and
+   routed against this binding — never against the unvalidated request Host. */
+function admitService(socket, service) {
+  socket[ADMITTED_SERVICE] = service ?? null
+  return socket[ADMITTED_SERVICE]
+}
+
+function boundServiceFor(socket) {
+  return socket?.[ADMITTED_SERVICE] ?? null
+}
+
+/* Pure authority-admission predicate: a request is admitted only when the authority's hostname
+   (canonicalized) equals the admitted service's hostname and any explicit port is HTTPS (443).
+   A missing/malformed/mismatched authority (unlisted, alternate-service, literal-IP, or
+   blocklisted Host) never reaches an upstream dial. */
+export function authorityMatchesAdmitted(authority, service) {
+  if (!service) return false
+  if (typeof authority !== 'string') return false
+  const parsed = parseAuthority(authority)
+  if (!parsed) return false
+  if (parsed.hostname !== canonicalizeHost(service.hostname)) return false
+  if (parsed.port !== null && parsed.port !== 443) return false
+  return true
+}
+
 /* Forward an allowlisted request through http-proxy-middleware. The target is the real
-   upstream origin (changeOrigin rewrites Host), and proxyReq swaps the agent's fake
-   Authorization secret for the real key. Proxy-keyed on the request's Host header, which on
-   the decrypted TLS socket is exactly the SNI host the agent dialed. */
+   upstream origin (changeOrigin rewrites Host) taken from the socket-admitted service — not
+   the request Host. proxyReq swaps the agent's fake Authorization secret for that service's
+   real key. */
 let allowlistProxy = null
 function buildAllowlistProxy() {
   return createProxyMiddleware({
     changeOrigin: true,
     router: (req) => {
-      const host = String(req.headers.host ?? '').split(':')[0]
-      const service = swapFor(host)
-      if (!service) {
-        // Should not happen (only allowlisted sockets are fed to the http server); fail loudly.
-        return 'https://' + host
-      }
-      return `https://${service.hostname ?? host}`
+      const service = boundServiceFor(req.socket)
+      // A missing binding means the socket reached the proxy without admission: fail closed.
+      if (!service) throw new Error('no api_proxy service bound to this socket')
+      return `https://${service.hostname}`
     },
     on: {
       proxyReq: (proxyReq, req) => {
-        const host = String(req.headers.host ?? '').split(':')[0]
-        const service = swapFor(host)
+        const service = boundServiceFor(req.socket)
         if (!service) return
         const header = proxyReq.getHeader('authorization') // read the agent's header (could be array)
         const raw = Array.isArray(header) ? header.join(', ') : String(header ?? '')
@@ -152,6 +218,11 @@ function buildAllowlistProxy() {
 }
 
 function bridgeTls(client, upstream, upstreamHost, upstreamPort) {
+  // Two-way cleanup on create; a client that closed during the async dial is destroyed now.
+  if (client.destroyed) {
+    upstream.destroy()
+    return
+  }
   upstream.on('error', (err) => {
     log({
       event: 'tls-upstream-error',
@@ -175,8 +246,15 @@ function bridgeTls(client, upstream, upstreamHost, upstreamPort) {
 }
 
 async function pipeTls(client, upstreamHost, upstreamPort, networkPath) {
+  // Track client closure from before the first async DNS so an early abort never dials.
+  let clientClosed = false
+  client.once('close', () => { clientClosed = true })
   // Network entries re-resolve A records per connection and dial the selected address directly.
   const address = networkPath ? await resolveDialAddress(upstreamHost) : upstreamHost
+  if (clientClosed || client.destroyed) {
+    log({event: 'tls-dial-aborted', host: upstreamHost, reason: 'client closed during setup'})
+    return
+  }
   const upstream = tls.connect({
     host: address,
     port: upstreamPort,
@@ -205,6 +283,8 @@ async function handleTlsClient(client) {
     allowlisted: path === 'api_proxy'
   })
   if (path === 'api_proxy') {
+    // Bind the SNI-resolved admitted service to this socket so every request routes against it.
+    admitService(client, swapFor(upstreamHost))
     httpServer.emit('connection', client)
     return
   }
@@ -244,14 +324,34 @@ function serveTls(tlsPort) {
   })
 }
 
-/* The shared HTTP server that handles every allowlisted (decrypted-TLS) connection. It hands
-   each request to the http-proxy-middleware proxy, which dials the real origin and swaps the
+/* The shared HTTP server that handles every allowlisted (decrypted-TLS) connection. It binds
+   each request to its socket's admitted api_proxy service, refuses any authority that does not
+   name that exact service (mismatched, unlisted, literal-IP, or malformed Host gets no upstream
+   connection), then hands it to the proxy, which dials the bound origin and swaps the
    Authorization secret for the real key. Created once at startup; per-connection sockets are
    fed in via httpServer.emit('connection', client). */
 const httpServer = http.createServer((req, res) => {
+  dispatchAllowlistRequest(req, res)
+})
+
+/* Dispatch one allowlisted (decrypted-TLS) request: validate its authority against the socket's
+   admitted api_proxy service and refuse (502, no upstream dial) on any mismatch, otherwise hand
+   it to the proxy. Exported so the SNI/Host binding is directly unit-testable. */
+export function dispatchAllowlistRequest(req, res) {
+  const service = boundServiceFor(req.socket)
+  if (!authorityMatchesAdmitted(req.headers?.host, service)) {
+    log({
+      event: 'tls-authority-mismatch',
+      host: req.headers?.host,
+      admitted: service ? service.hostname : null
+    })
+    res.writeHead(502, {'content-type': 'application/json'})
+    res.end(JSON.stringify({error: {message: 'Bad gateway.'}}))
+    return
+  }
   if (!allowlistProxy) allowlistProxy = buildAllowlistProxy()
   allowlistProxy(req, res)
-})
+}
 
 httpServer.on('clientError', (err, socket) => {
   log({event: 'tls-client-error', error: err.message})
@@ -259,6 +359,9 @@ httpServer.on('clientError', (err, socket) => {
   else socket.destroy()
 })
 
+/* Parse only a usable, port-80 Host header for exact network admission in off mode. The
+   permissive legacy on-mode parser (see servePlainHttp) is intentionally separate: this strict
+   parser belongs only to network admission, never to on-mode redirects. */
 export function parseHttpHost(head) {
   const value = /^host:[\t ]*([a-z0-9.-]+?)(?::(\d+))?[\t ]*\r?$/im.exec(head)
   if (!value) return null
@@ -267,7 +370,21 @@ export function parseHttpHost(head) {
   return port === 80 ? hostname : null
 }
 
+/* Legacy egress:on Host parsing (the pre-network-allowlist behavior): capture any non-empty
+   Host value — including underscores and IPv6 literals — and strip one trailing explicit port.
+   Used only for on-mode redirects, never for off-mode network admission. */
+export function parseLegacyHost(head) {
+  const host = /^host:\s*([^\r\n]+)/im.exec(head)?.[1]?.trim()
+  if (!host) return null
+  return host.replace(/:\d+$/, '')
+}
+
 function bridgePlainHttp(client, upstream, buffered) {
+  // Destroy a client that already closed during the async dial before any upstream exists.
+  if (client.destroyed) {
+    upstream.destroy()
+    return
+  }
   upstream.on('error', (err) => {
     log({event: 'http-upstream-error', error: err.message})
     client.destroy()
@@ -287,11 +404,21 @@ function bridgePlainHttp(client, upstream, buffered) {
 }
 
 async function forwardPlainHttp(client, buffered, hostname) {
+  // Track client closure from before the first async DNS so an early abort never dials.
+  let clientClosed = false
+  client.once('close', () => { clientClosed = true })
   const address = await resolveDialAddress(hostname)
+  if (clientClosed || client.destroyed) {
+    log({event: 'http-dial-aborted', host: hostname, reason: 'client closed during setup'})
+    return
+  }
   const upstream = net.connect({host: address, port: 80})
   bridgePlainHttp(client, upstream, buffered)
   log({event: 'http-network-forward', host: hostname, address})
 }
+
+// Maximum size of an incomplete HTTP/1.x head (before the \r\n\r\n delimiter); see fix 3.
+export const MAX_HEAD_BYTES = 16 * 1024
 
 // Port 80 redirects in on mode and forwards intact original requests for off-mode exceptions.
 function servePlainHttp(httpPort) {
@@ -301,33 +428,47 @@ function servePlainHttp(httpPort) {
     const onData = (chunk) => {
       buf = Buffer.concat([buf, chunk])
       const end = findHeadEnd(buf)
-      if (end === -1) return
+      if (end === -1) {
+        // Incomplete head: reject and close once the delimiter is still absent past the bound.
+        if (buf.length > MAX_HEAD_BYTES) {
+          log({event: 'http-head-too-large', bytes: buf.length, limit: MAX_HEAD_BYTES})
+          client.destroy()
+        }
+        return
+      }
       client.pause()
       client.removeListener('data', onData)
 
       const head = buf.slice(0, end - 4).toString('latin1')
-      const hostname = parseHttpHost(head)
-      if (!hostname) {
-        client.destroy()
-        return
-      }
-      const path = selectHttpPath(hostname)
-      if (path === 'network') {
-        forwardPlainHttp(client, buf, hostname).catch((err) => {
-          log({event: 'http-network-error', host: hostname, error: err.message})
+      if (egressMode === 'off') {
+        // Off mode: strict exact-host admission only.
+        const hostname = parseHttpHost(head)
+        if (!hostname) {
           client.destroy()
-        })
-        return
-      }
-      if (path === 'denied') {
+          return
+        }
+        const path = selectHttpPath(hostname)
+        if (path === 'network') {
+          forwardPlainHttp(client, buf, hostname).catch((err) => {
+            log({event: 'http-network-error', host: hostname, error: err.message})
+            client.destroy()
+          })
+          return
+        }
         log({event: 'http-denied', host: hostname, reason: 'egress off, not allowlisted'})
         client.destroy()
         return
       }
 
+      // On mode: legacy permissive Host parsing (underscores, IPv6, explicit ports).
+      const bare = parseLegacyHost(head)
+      if (!bare) {
+        client.destroy()
+        return
+      }
       client.write(
         'HTTP/1.1 301 Moved Permanently\r\n' +
-        `Location: https://${hostname}/\r\n` +
+        `Location: https://${bare}/\r\n` +
         'Connection: close\r\n' +
         'Content-Length: 0\r\n' +
         '\r\n'
@@ -371,4 +512,4 @@ export function startInterceptor({services, ca, egressMode: mode = 'on', network
 }
 
 // Exported for tests: the pure mapping + swap logic, decoupled from the socket plumbing.
-export {buildHostLookup, swapFor, swapSecret}
+export {buildHostLookup, swapFor, swapSecret, admitService, boundServiceFor}

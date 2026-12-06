@@ -33,22 +33,27 @@ export function existingConfigPath(configFile) {
   return existsSync(legacy) ? legacy : null
 }
 
-// Read a config by full path; returns null when absent/unreadable, else the parsed object.
+/* Read a config by full path. Returns null only when neither the configured `.yaml` file nor
+   its legacy `.yml` sibling exists. An existing file that cannot be read or parsed throws (the
+   effective path and original cause are preserved, never the file contents), so a malformed or
+   unreadable config can never silently relax to an absent one. */
 export async function readConfig(configFile) {
   const effective = existingConfigPath(configFile)
   if (effective === null) return null
   try {
     const data = await readYaml(effective)
     return data === null || data === undefined ? {} : data
-  } catch {
-    return null
+  } catch (err) {
+    const wrapped = new Error(`failed to read config "${effective}": ${err.message}`)
+    wrapped.cause = err
+    throw wrapped
   }
 }
 
 /*
  * Read both config layers and report each as absent-or-present: `{store, root}` where each
- * is the parsed object, or `null` when the layer is absent/unreadable (an unreadable file
- * reads as null — the legal layer, matching readConfig; validity is a resolver concern).
+ * is the parsed object, or `null` when the layer is absent (an existing but unreadable or
+ * malformed file throws — see readConfig; validity is a resolver concern).
  */
 export async function readConfigLayers(storeFile, rootFile) {
   // Read the two layers in parallel.

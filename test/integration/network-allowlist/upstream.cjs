@@ -40,12 +40,12 @@ function inspect(req, res) {
   })
 }
 
-http.createServer(onRequest).listen(80, '0.0.0.0')
-http.createServer(onRequest).listen(8000, '0.0.0.0')
-http.createServer(onRequest).listen(9000, '0.0.0.0')
+http.createServer(inspect).listen(80, '0.0.0.0')
+http.createServer(inspect).listen(8000, '0.0.0.0')
+http.createServer(inspect).listen(9000, '0.0.0.0')
 https.createServer({
   key: readFileSync('/run/upstream/tls.key'),
   cert: readFileSync('/run/upstream/tls.crt')
-}, onRequest).listen(443, '0.0.0.0')
+}, inspect).listen(443, '0.0.0.0')
 
 console.log('upstream listening on 80, 443, 8000, and 9000')

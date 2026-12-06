@@ -260,6 +260,55 @@ async function externalFlows() {
   ], {stdio: 'inherit'})
   await compose(['exec', '-T', 'agent', 'docker', 'pull', 'alpine:3.20'], {stdio: 'inherit'})
   await compose(['exec', '-T', 'agent', 'docker', 'image', 'inspect', 'alpine:3.20'])
+  await dindDnsChecks()
+}
+
+/* DinD inner-container DNS coverage: the production `dockerd --dns "$SLOPBOX_GUARD_IP"` behavior
+   must route inner-container lookups through the guard, so allowlisted names resolve and
+   unlisted names are refused under `egress: off`, across the default bridge, embedded DNS on a
+   user-defined network, and a Dockerfile RUN instruction. */
+async function dindDnsChecks() {
+  const resolve = (name, extra = []) => compose(
+    ['exec', '-T', 'agent', 'docker', 'run', '--rm', ...extra, 'alpine:3.20', 'getent', 'hosts', name],
+    {reject: false}
+  )
+
+  // Default bridge: the daemon's --dns points inner containers at the guard directly.
+  const allowed = await resolve('web.test')
+  if (allowed.exitCode !== 0 || !/^\d+(\.\d+){3}/m.test(allowed.stdout)) {
+    throw new Error(`allowlisted name did not resolve on the default bridge:\n${allowed.stdout}${allowed.stderr}`)
+  }
+  const refused = await resolve('unlisted.invalid')
+  if (refused.exitCode === 0) {
+    throw new Error('unlisted name unexpectedly resolved on the default bridge')
+  }
+
+  // User-defined network: Docker's embedded DNS (127.0.0.11) forwards to the guard.
+  const network = 'slopbox-dns-check'
+  await compose(['exec', '-T', 'agent', 'docker', 'network', 'create', network])
+  try {
+    const allowedNet = await resolve('web.test', ['--network', network])
+    if (allowedNet.exitCode !== 0 || !/^\d+(\.\d+){3}/m.test(allowedNet.stdout)) {
+      throw new Error(`allowlisted name did not resolve on a user-defined network:\n${allowedNet.stdout}${allowedNet.stderr}`)
+    }
+    const refusedNet = await resolve('unlisted.invalid', ['--network', network])
+    if (refusedNet.exitCode === 0) {
+      throw new Error('unlisted name unexpectedly resolved on a user-defined network')
+    }
+  } finally {
+    await compose(['exec', '-T', 'agent', 'docker', 'network', 'rm', network], {reject: false})
+  }
+
+  // Dockerfile RUN: the build phase inherits the daemon --dns and must resolve allowlisted names.
+  const dockerfile = 'FROM alpine:3.20\nRUN getent hosts web.test\n'
+  const built = await compose(['exec', '-T', 'agent', 'sh', '-c',
+    'mkdir -p /tmp/dind-dns-build && ' +
+    `printf '%s' '${dockerfile}' > /tmp/dind-dns-build/Dockerfile && ` +
+    'docker build -q /tmp/dind-dns-build'
+  ], {reject: false})
+  if (built.exitCode !== 0) {
+    throw new Error(`Dockerfile RUN could not resolve the allowlisted name:\n${built.stdout}${built.stderr}`)
+  }
 }
 
 async function main() {
