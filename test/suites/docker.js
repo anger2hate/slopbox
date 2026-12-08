@@ -46,13 +46,12 @@ describe('exec', () => {
       files: ['/c.yml'],
       project: 'p',
       service: 'agent',
-      envPairs: ['SLOPBOX_PROMPT_SERVICE=agent', 'SLOPBOX_PROMPT_PROJECT=proj']
+      envPairs: ['SLOPBOX_PROMPT_SERVICE=agent']
     })
     const args = spawn.mock.calls[0][1]
     expect(args).toContain('exec')
     expect(args).toContain('-e')
     expect(args).toContain('SLOPBOX_PROMPT_SERVICE=agent')
-    expect(args).toContain('SLOPBOX_PROMPT_PROJECT=proj')
     // Service immediately precedes the shell command.
     expect(args[args.indexOf('agent') + 1]).toBe('bash')
     expect(args).toContain('bash')
