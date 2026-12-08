@@ -34,5 +34,8 @@ COPY . .
 # bin/egress-log/egress-log.sh by absolute path), so just mark them executable.
 RUN chmod +x bin/entrypoint.sh bin/egress-log/egress-log.sh
 
+# Interactive `slopbox shell` prompt (service@project cwd) — sourced by bash's ~/.bashrc.
+COPY bashrc /root/.bashrc
+
 ENTRYPOINT ["bin/entrypoint.sh"]
 CMD ["npm", "start"]

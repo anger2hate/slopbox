@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process'
 import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
@@ -103,7 +103,7 @@ describe('shell action', () => {
     }
   })
 
-  it('delegates to compose exec sh for the default agent service', async () => {
+  it('delegates to compose exec bash for the default agent service', async () => {
     const dir = await tempDir()
     await linkBoxStore(dir)
     isRunning.mockResolvedValue(true)
@@ -114,6 +114,10 @@ describe('shell action', () => {
       expect(call.service).toBe('agent')
       expect(call.project).toBeTruthy()
       expect(call.files).toEqual([expect.stringContaining('compose.yaml')])
+      expect(call.envPairs).toEqual([
+        'SLOPBOX_PROMPT_SERVICE=agent',
+        `SLOPBOX_PROMPT_PROJECT=${basename(dir)}`
+      ])
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -126,6 +130,10 @@ describe('shell action', () => {
     try {
       await shell('guard', {path: dir})
       expect(exec.mock.calls[0][0].service).toBe('guard')
+      expect(exec.mock.calls[0][0].envPairs).toEqual([
+        'SLOPBOX_PROMPT_SERVICE=guard',
+        `SLOPBOX_PROMPT_PROJECT=${basename(dir)}`
+      ])
     } finally {
       await rm(dir, {recursive: true, force: true})
     }

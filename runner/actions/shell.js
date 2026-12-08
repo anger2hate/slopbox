@@ -12,8 +12,9 @@ import {COMPOSE_PATH} from '#runner/resolvers/host.js'
  * `slopbox shell [service]` — open an interactive shell in a running container (spec §1).
  * Resolve the box the way `status`/`up`/`git` do, map the positional to a compose service
  * (`agent` default, `guard`); reject anything else with the same "unknown" framing `clear`
- * uses. Gate on `box.runtime.running`, then delegate verbatim to `docker compose exec sh`,
- * inheriting stdio and exiting with docker's own status.
+ * uses. Gate on `box.runtime.running`, then delegate verbatim to `docker compose exec bash`,
+ * inheriting stdio and exiting with docker's own status. The service's `.bashrc` renders the
+ * `service@project cwd` prompt from `SLOPBOX_PROMPT_SERVICE`/`SLOPBOX_PROMPT_PROJECT`.
  */
 
 const SERVICES = new Map([
@@ -53,7 +54,12 @@ export async function shell(service, {path = '.'} = {}) {
   const {code, signal} = await docker.exec({
     files: [COMPOSE_PATH],
     project: box.host.project,
-    service: target
+    service: target,
+    // Prompt framing: `target` is the service, `host.name` the project basename.
+    envPairs: [
+      `SLOPBOX_PROMPT_SERVICE=${target}`,
+      `SLOPBOX_PROMPT_PROJECT=${box.host.name}`
+    ]
   })
   process.exitCode = delegatedExitStatus({code, signal})
 }

@@ -1,7 +1,7 @@
 import {EventEmitter} from 'node:events'
 import {describe, expect, it, vi} from 'vitest'
 
-import {isRunning, hostPort} from '#runner/wrappers/docker.js'
+import {isRunning, hostPort, exec} from '#runner/wrappers/docker.js'
 
 // Stub execa: docker CLI fails "no such service" (the never-up stack shape that crashed reads).
 vi.mock('execa', () => ({
@@ -12,6 +12,16 @@ vi.mock('execa', () => ({
     return subprocess
   })
 }))
+
+// Capture `docker ...` spawn args so `exec` (passthrough) can be asserted without a daemon.
+const spawn = vi.hoisted(() => vi.fn(() => {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  setImmediate(() => child.emit('close', 0, null))
+  return child
+}))
+vi.mock('node:child_process', () => ({spawn}))
 
 describe('isRunning', () => {
   it('returns false (not an exception) when compose ps fails — e.g. no such service', async () => {
@@ -26,5 +36,26 @@ describe('hostPort', () => {
     await expect(
       hostPort({files: ['/c.yml'], project: 'p', service: 'guard', port: 3080})
     ).resolves.toBeNull()
+  })
+})
+
+describe('exec', () => {
+  it('defaults to bash (not sh) and folds -e prompt pairs before the service', async () => {
+    spawn.mockClear()
+    await exec({
+      files: ['/c.yml'],
+      project: 'p',
+      service: 'agent',
+      envPairs: ['SLOPBOX_PROMPT_SERVICE=agent', 'SLOPBOX_PROMPT_PROJECT=proj']
+    })
+    const args = spawn.mock.calls[0][1]
+    expect(args).toContain('exec')
+    expect(args).toContain('-e')
+    expect(args).toContain('SLOPBOX_PROMPT_SERVICE=agent')
+    expect(args).toContain('SLOPBOX_PROMPT_PROJECT=proj')
+    // Service immediately precedes the shell command.
+    expect(args[args.indexOf('agent') + 1]).toBe('bash')
+    expect(args).toContain('bash')
+    expect(args).not.toContain('sh')
   })
 })
