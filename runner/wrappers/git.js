@@ -42,6 +42,19 @@ async function runGit(args, {cwd, capture = true} = {}) {
   return capture ? stdoutBuf.trim() : undefined
 }
 
+/* Best-effort, silent `git fetch <remote>`. Captured (no inherited stdio) so it never pollutes the
+   passthrough stream; resolves `false` (never throws) when there is nothing to fetch or the fetch
+   fails — a remote is frequently unreachable (spec git §5), and a background sync must not block
+   the command the user actually asked for. */
+export async function fetchRemote(remote, cwd) {
+  try {
+    await runGit(['fetch', remote], {cwd, capture: false})
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Clone src into dest via git clone; resolves on clean exit and reports the lifecycle event.
 export async function clone(src, dest) {
   await runGit(['clone', src, dest], {capture: false})

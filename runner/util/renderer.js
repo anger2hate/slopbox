@@ -130,9 +130,7 @@ function makeStyle(chalkFactory) {
     greenBold: (v) => chalk().green.bold(v),
     stopped: (v) => chalk().red(v),
     err: (v) => chalk().red(v),
-    cmd: (v) => chalk().dim(v), // copyable command snippets,
-    cyan: (v) => chalk().cyan(v),
-    orange: (v) => chalk().red.bold(v),
+    cmd: (v) => chalk().dim(v), // copyable command snippets
     dimBold: (v) => chalk().dim.bold(v), // muted-but-emphasized attribution prefix (e.g. "docker:")
     uri: (v) => chalk().cyan.underline(v), // the URL deliverable, only for a hint copy (never stdout)
     link: (v) => chalk().blue.underline(v), // a clickable URL on stderr (never the stdout contract)
