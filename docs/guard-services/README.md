@@ -54,7 +54,8 @@ exceptions for local models and package registries when egress is `off`.
 Custom TCP ports use kernel forwarding and NAT. Exact hostnames on 443 use the
 same TLS termination/re-origination path as `api_proxy`, but with **no credential
 or header rewriting**; an `api_proxy` match takes precedence. Exact hostnames on
-80 forward the intact HTTP request instead of issuing the normal HTTPS redirect.
+80 forward the intact HTTP request (the same transparent path used for all port-80
+traffic in `on` mode, but gated to exact allowlisted hosts in `off` mode).
 
 These network entries do not share credentials and do not enable general
 egress. Subdomains and redirect targets need their own entries. Local services
@@ -79,9 +80,12 @@ iptables -t nat -A PREROUTING -i "${INTERNAL_IF}" -p tcp --dport 443 -j REDIRECT
 
 `REDIRECT` rewrites the destination to the guard's loopback, but the kernel
 records the original destination; the interceptor recovers it via
-`SO_ORIGINAL_DST` (falling back to SNI). In `egress: on` mode, port 80 is answered
-with a `301` redirect to HTTPS. In `off` mode it is refused unless an exact
-`network.allowlist` hostname admits direct HTTP forwarding.
+`SO_ORIGINAL_DST` (falling back to SNI for TLS, or the HTTP `Host` header for
+plain HTTP). In `egress: on` mode, port 80 is forwarded transparently to the real
+origin — the intact request is re-originated and piped, so plain-HTTP clients
+(`apt` `http://` sources, `curl`/`wget`, `git` smart-http) work end to end. In
+`off` mode it is refused unless an exact `network.allowlist` hostname admits
+direct HTTP forwarding.
 
 ### CA trust
 

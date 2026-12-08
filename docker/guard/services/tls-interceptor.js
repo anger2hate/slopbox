@@ -80,16 +80,16 @@ export function selectTlsPath(hostname, port, {
   return mode === 'off' ? 'denied' : 'raw'
 }
 
-// Port 80 keeps its legacy redirect in on mode; off mode admits only exact network Host:80.
+// Port 80 forwards the intact request in on mode; off mode admits only exact network Host:80.
 export function selectHttpPath(hostname, {
   network = networkLookup,
   mode = egressMode
 } = {}) {
-  if (mode !== 'off') return 'redirect'
+  if (mode !== 'off') return 'network'
   return allowsHostPort(hostname, 80, network) ? 'network' : 'denied'
 }
 
-// Stub for SO_ORIGINAL_DST recovery (Node lacks it); SNI suffices — port 80 301s onto TLS.
+// Stub for SO_ORIGINAL_DST recovery: SNI names TLS, port 80 reads the HTTP Host header.
 function originalDst(_socket) {
   return {host: null, port: null}
 }
@@ -361,9 +361,9 @@ httpServer.on('clientError', (err, socket) => {
   else socket.destroy()
 })
 
-/* Parse only a usable, port-80 Host header for exact network admission in off mode. The
-   permissive legacy on-mode parser (see servePlainHttp) is intentionally separate: this strict
-   parser belongs only to network admission, never to on-mode redirects. */
+/* Parse only a usable, port-80 Host header. Preferred for hostname recovery on every path
+   (off-mode admission and on-mode forwarding): it lowercases, strips one trailing root dot,
+   and refuses explicit non-80 ports so a stray :443 Host never dials port 80. */
 export function parseHttpHost(head) {
   const value = /^host:[\t ]*([a-z0-9.-]+?)(?::(\d+))?[\t ]*\r?$/im.exec(head)
   if (!value) return null
@@ -372,9 +372,10 @@ export function parseHttpHost(head) {
   return port === 80 ? hostname : null
 }
 
-/* Legacy egress:on Host parsing (the pre-network-allowlist behavior): capture any non-empty
+/* Legacy Host parsing fallback (the pre-network-allowlist behavior): capture any non-empty
    Host value — including underscores and IPv6 literals — and strip one trailing explicit port.
-   Used only for on-mode redirects, never for off-mode network admission. */
+   Used only as an on-mode fallback when the strict parser rejects a non-canonical authority;
+   a host it returns that cannot be resolved simply fails the dial and closes. */
 export function parseLegacyHost(head) {
   const host = /^host:\s*([^\r\n]+)/im.exec(head)?.[1]?.trim()
   if (!host) return null
@@ -422,7 +423,7 @@ async function forwardPlainHttp(client, buffered, hostname) {
 // Maximum size of an incomplete HTTP/1.x head (before the \r\n\r\n delimiter); see fix 3.
 export const MAX_HEAD_BYTES = 16 * 1024
 
-// Port 80 redirects in on mode and forwards intact original requests for off-mode exceptions.
+// Port 80 forwards the intact original request: transparent on-mode, exact-host exceptions off-mode
 function servePlainHttp(httpPort) {
   const server = net.createServer((client) => {
     let buf = Buffer.alloc(0)
@@ -462,20 +463,16 @@ function servePlainHttp(httpPort) {
         return
       }
 
-      // On mode: legacy permissive Host parsing (underscores, IPv6, explicit ports).
-      const bare = parseLegacyHost(head)
-      if (!bare) {
+      // On-mode: forward the intact request; 301-to-HTTPS broke plain-HTTP clients and dropped the path.
+      const hostname = parseHttpHost(head) ?? parseLegacyHost(head)
+      if (!hostname) {
         client.destroy()
         return
       }
-      client.write(
-        'HTTP/1.1 301 Moved Permanently\r\n' +
-        `Location: https://${bare}/\r\n` +
-        'Connection: close\r\n' +
-        'Content-Length: 0\r\n' +
-        '\r\n'
-      )
-      client.end()
+      forwardPlainHttp(client, buf, hostname).catch((err) => {
+        log({event: 'http-network-error', host: hostname, error: err.message})
+        client.destroy()
+      })
     }
     client.on('data', onData)
   })

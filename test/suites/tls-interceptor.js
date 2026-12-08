@@ -96,11 +96,12 @@ describe('interceptor network selection', () => {
     expect(selectHttpPath('other.example', {network, mode: 'off'})).toBe('denied')
   })
 
-  it('preserves legacy raw TLS and HTTP redirect behavior in on mode', () => {
+  it('pipes raw TLS and forwards plain HTTP in on mode (no HTTPS redirect)', () => {
     expect(selectTlsPath('registry.example', 443, {services, network, mode: 'on'})).toBe('raw')
     expect(selectTlsPath('other.example', 443, {services, network, mode: 'on'})).toBe('raw')
-    expect(selectHttpPath('registry.example', {network, mode: 'on'})).toBe('redirect')
-    expect(selectHttpPath('other.example', {network, mode: 'on'})).toBe('redirect')
+    // HTTP is forwarded transparently in on mode, not answered with a 301 onto HTTPS.
+    expect(selectHttpPath('registry.example', {network, mode: 'on'})).toBe('network')
+    expect(selectHttpPath('other.example', {network, mode: 'on'})).toBe('network')
   })
 
   it('parses only a usable hostname with an explicit or implied port 80', () => {

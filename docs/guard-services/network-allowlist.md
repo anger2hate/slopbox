@@ -67,9 +67,10 @@ an IPv4 upstream address on each connection, so rotating registry/CDN addresses
 need no firewall TTL refresh.
 
 For 80, an exact network-allowlisted `Host:80` is forwarded directly rather
-than redirected to HTTPS or refused. Preserve and send the entire buffered
-request before piping both directions. Requests without a usable hostname are
-refused. Existing `egress: on` behavior does not change.
+than refused. Preserve and send the entire buffered request before piping both
+directions. Requests without a usable hostname are refused. In `egress: on`
+mode every `Host:80` is forwarded on this same transparent path (no HTTPS
+redirect), so plain-HTTP clients work end to end.
 
 Apply the destination blocklist to these guard-originated upstream dials as
 well as to forwarded traffic. Allowing a public registry must not turn the
