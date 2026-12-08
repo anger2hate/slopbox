@@ -9,25 +9,25 @@ export function takingDown(box, operation) {
   return renderer.withSpinner('taking down agent', operation, {tool: 'docker', fallback: false})
 }
 
-// One teardown confirmation per stack piece; `gone` is the action's verified post-`down` state.
-export function agentStopped(gone) {
-  resourceStopped('agent container', gone)
+// Neutral detail lines (a dim glyph), not success frames — only the final line is green.
+export function agentRemoved(gone) {
+  resourceRemoved('agent container', gone)
 }
 
-export function guardStopped(gone) {
-  resourceStopped('guard container', gone)
+export function guardRemoved(gone) {
+  resourceRemoved('guard container', gone)
 }
 
-export function sandboxNetworkStopped(gone) {
-  resourceStopped('sandbox network', gone)
+export function sandboxNetworkRemoved(gone) {
+  resourceRemoved('sandbox network', gone)
 }
 
-export function egressNetworkStopped(gone) {
-  resourceStopped('egress network', gone)
+export function egressNetworkRemoved(gone) {
+  resourceRemoved('egress network', gone)
 }
 
-function resourceStopped(label, gone) {
-  if (gone) renderer.log.success(`${label} stopped`)
+function resourceRemoved(label, gone) {
+  if (gone) renderer.log.info(`  ${renderer.style.dim('✓')} ${label} removed`)
   else renderer.log.warn(`${label} still present after down`)
 }
 

@@ -22,9 +22,9 @@ export async function down({path = '.'} = {}) {
   const sandboxGone = !(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
   const egressGone = !(await docker.networkExists({name: `${box.host.project}_egress_net`}))
 
-  report.agentStopped(agentGone)
-  report.guardStopped(guardGone)
-  report.sandboxNetworkStopped(sandboxGone)
-  report.egressNetworkStopped(egressGone)
+  report.agentRemoved(agentGone)
+  report.guardRemoved(guardGone)
+  report.sandboxNetworkRemoved(sandboxGone)
+  report.egressNetworkRemoved(egressGone)
   report.down(performance.now() - startedAt)
 }
