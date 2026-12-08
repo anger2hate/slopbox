@@ -238,4 +238,84 @@ describe('git action', () => {
       await rm(dir, {recursive: true, force: true})
     }
   })
+
+  it('fetches origin before running the requested git command', async () => {
+    const dir = await tempDir()
+    try {
+      await provisionRepo(dir)
+      const workdir = workdirPath(dir)
+
+      // Add a host-side commit; it only becomes visible in the workdir after a fetch.
+      await writeFile(join(dir, 'second.txt'), 'second\n')
+      await gitbin(['add', 'second.txt'], dir)
+      await gitbin(['commit', '-m', 'second'], dir)
+
+      await git(['status'], {path: dir})
+      // The fetch refreshed origin/<branch> to the second commit (discover the branch, not assume main).
+      const remoteBranch = await gitbin(['rev-parse', '--abbrev-ref', '@{u}'], workdir)
+      const ref = await gitbin(['rev-parse', remoteBranch], workdir)
+      const head = await gitbin(['rev-parse', 'HEAD'], dir)
+      expect(ref).toBe(head)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('still runs the requested command when origin is unreachable (best-effort fetch)', async () => {
+    const dir = await tempDir()
+    try {
+      await provisionRepo(dir)
+      const workdir = workdirPath(dir)
+
+      // Point origin at a URL that does not exist; fetch must fail silently, not block the command.
+      await gitbin(['remote', 'set-url', 'origin', '/nonexistent/does-not-exist'], workdir)
+
+      await git(['config', '--local', 'slopbox.pass', 'still-runs'], {path: dir})
+      expect(await gitConfig(workdir, 'slopbox.pass')).toBe('still-runs')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('fetches agent back into the host repo (repo box)', async () => {
+    const dir = await tempDir()
+    try {
+      await provisionRepo(dir)
+      const workdir = workdirPath(dir)
+      const box = await resolveBox({path: dir})
+      await repo.ensureAgentRemote(box)
+
+      // Commit inside the agent's workdir; `git` must fetch it back to the host's agent/* refs.
+      await writeFile(join(workdir, 'agent.txt'), 'agent\n')
+      await gitbin(['add', 'agent.txt'], workdir)
+      await gitbin(['commit', '-m', 'agent work'], workdir)
+
+      await git(['status'], {path: dir})
+
+      // The agent fetch creates refs/remotes/agent/<branch>; derive the local branch name.
+      const branch = await gitbin(['rev-parse', '--abbrev-ref', 'HEAD'], workdir)
+      const agentRef = await gitbin(['rev-parse', `agent/${branch}`], dir)
+      const workdirHead = await gitbin(['rev-parse', 'HEAD'], workdir)
+      expect(agentRef).toBe(workdirHead)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('does not fetch agent for a dir box (no agent remote)', async () => {
+    const dir = await tempDir()
+    try {
+      await writeConfig(dir, 'workdir:\n  mode: dir\n')
+      await mkdir(storeDir(dir), {recursive: true})
+      await symlink(storeDir(dir), join(dir, '.slopbox'), 'dir')
+      await mkdir(workdirPath(dir), {recursive: true})
+
+      // No origin in a dir-box workdir; the command must still run (origin fetch is best-effort).
+      await git(['config', '--local', 'slopbox.pass', 'dir-runs'], {path: dir})
+      // A dir box is not a git repo, so no agent remote fetch is attempted.
+      expect(await gitRemoteUrl(dir, 'agent')).toBeNull()
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
 })
