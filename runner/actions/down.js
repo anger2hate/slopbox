@@ -1,6 +1,7 @@
 import * as docker from '#runner/wrappers/docker.js'
 import * as report from '#runner/actions/reports/down.js'
 import * as boxResolver from '#runner/resolvers/box.js'
+import {SERVICE as GUARD_SERVICE} from '#runner/resolvers/guard.js'
 
 // Tear down a materialized box's agent stack; exits cleanly when nothing is running.
 export async function down({path = '.'} = {}) {
@@ -14,5 +15,16 @@ export async function down({path = '.'} = {}) {
   }
 
   await report.takingDown(box, (onOutput) => docker.down({...opts, onOutput}))
+
+  // Probe each piece so the report's confirmation reflects the stack's real post-down state.
+  const agentGone = !(await docker.isRunning({...opts, service: box.agent.service}))
+  const guardGone = !(await docker.isRunning({...opts, service: GUARD_SERVICE}))
+  const sandboxGone = !(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
+  const egressGone = !(await docker.networkExists({name: `${box.host.project}_egress_net`}))
+
+  report.agentStopped(agentGone)
+  report.guardStopped(guardGone)
+  report.sandboxNetworkStopped(sandboxGone)
+  report.egressNetworkStopped(egressGone)
   report.down(performance.now() - startedAt)
 }

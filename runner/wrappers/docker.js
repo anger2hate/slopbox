@@ -215,6 +215,16 @@ export async function composeLs({all = false, env = process.env} = {}) {
   return JSON.parse(out)
 }
 
+// Is an exact network name present? `docker network inspect` errors when the network is gone.
+export async function networkExists({name, env = process.env} = {}) {
+  try {
+    await run(['network', 'inspect', name], {capture: true, env})
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Lists container ids via `docker ps`; `quiet` returns ids only.
 export async function ps({filter, all = false, quiet = false, env = process.env} = {}) {
   const args = ['ps', ...(all ? ['-a'] : []), ...(quiet ? ['-q'] : []), ...(filter ? ['--filter', filter] : [])]

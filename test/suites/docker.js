@@ -1,7 +1,7 @@
 import {EventEmitter} from 'node:events'
 import {describe, expect, it, vi} from 'vitest'
 
-import {isRunning, hostPort, exec} from '#runner/wrappers/docker.js'
+import {isRunning, hostPort, exec, networkExists} from '#runner/wrappers/docker.js'
 
 // Stub execa: docker CLI fails "no such service" (the never-up stack shape that crashed reads).
 vi.mock('execa', () => ({
@@ -36,6 +36,14 @@ describe('hostPort', () => {
     await expect(
       hostPort({files: ['/c.yml'], project: 'p', service: 'guard', port: 3080})
     ).resolves.toBeNull()
+  })
+})
+
+describe('networkExists', () => {
+  it('returns false (not an exception) when the network is gone', async () => {
+    await expect(
+      networkExists({name: 'p_sandbox_net'})
+    ).resolves.toBe(false)
   })
 })
 
