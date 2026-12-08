@@ -1,0 +1,21 @@
+# slopbox interactive shell prompt: `<service>@<project> <cwd> $`
+#
+# `SLOPBOX_PROMPT_SERVICE` and `SLOPBOX_PROMPT_PROJECT` are injected by `slopbox shell`
+# (via `docker compose exec -e`); `\W` is the basename of the container's working
+# directory so the prompt shows the cwd's base name, not its full path.
+#
+# The `<service>@<project>` prefix is colored per service: orange for the agent,
+# cyan for the guard.
+#
+# Bash sources this last for interactive non-login shells, so it wins over any
+# `/etc/bash.bashrc` default prompt.
+sb_svc="${SLOPBOX_PROMPT_SERVICE:-agent}"
+case "${sb_svc}" in
+  guard) sb_color='38;5;51' ;;        # cyan
+  *)     sb_color='38;5;208' ;;       # orange (agent default)
+esac
+sb_prompt_prefix="${sb_svc}@${SLOPBOX_PROMPT_PROJECT:-slopbox}"
+# Colored prefix, default reset, then `<cwd> $ ` (bare `$`, even as root).
+PS1='\[\033[1;'"${sb_color}"'m\]'"${sb_prompt_prefix}"'\[\033[0m\] \W $ '
+unset sb_svc sb_color sb_prompt_prefix
+export PS1

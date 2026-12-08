@@ -193,9 +193,12 @@ function passthrough(args, env) {
   })
 }
 
-// `docker compose exec <service> <shell>` — interactive, inherited stdio (spec shell §4).
-export function exec({files, project, service, command = 'sh', env = process.env} = {}) {
-  return passthrough(composeArgs(project, ['exec', service, command], files), env)
+/* `docker compose exec <service> <shell>` — interactive, inherited stdio (spec shell §4).
+   `envPairs` are `KEY=VALUE` entries passed to the container via `-e` (e.g. the prompt framing
+   that lets the service's `.bashrc` render `service@project cwd`). */
+export function exec({files, project, service, command = 'bash', env = process.env, envPairs = []} = {}) {
+  const args = ['exec', ...envPairs.flatMap((pair) => ['-e', pair]), service, command]
+  return passthrough(composeArgs(project, args, files), env)
 }
 
 // `docker compose logs [--follow] <service>` — one-shot by default, streams on `follow`.

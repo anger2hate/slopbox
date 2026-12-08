@@ -72,6 +72,9 @@ WORKDIR ${WORKDIR}
 
 COPY dsh/slopbox.patch.yaml /usr/local/etc/slopbox.patch.yaml
 
+# Interactive `slopbox shell` prompt (service@project cwd) — sourced by bash's ~/.bashrc.
+COPY bashrc /root/.bashrc
+
 EXPOSE 3080
 
 COPY bin/entrypoint.sh /usr/local/bin/entrypoint.sh

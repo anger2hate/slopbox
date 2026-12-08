@@ -89,7 +89,13 @@ slopbox logs  [service] [-f]     # docker compose logs [--follow] <service>
 ```
 
 - `shell` delegates to `docker compose exec` with an interactive shell
-  (`sh`), landed in the container's workdir.
+  (`bash`), landed in the container's workdir. The service image ships a
+  `/root/.bashrc` that renders the prompt `<service>@<project> <cwd> $`, where
+  `<service>`/`<project>` are injected as `SLOPBOX_PROMPT_SERVICE` and
+  `SLOPBOX_PROMPT_PROJECT` (the latter is the box's host-directory basename)
+  and `<cwd>` is the basename of the container's working directory (`\W`). The
+  `<service>@<project>` prefix is bold, colored orange for the agent and cyan
+  for the guard. See §10.
 - `logs` delegates to `docker compose logs`; `-f`/`--follow` turns on streaming.
   The default is one-shot ("current tail, then exit"), so bare `logs` is safe in
   scripts and non-TTY contexts. `up --logs` remains the "start and follow in one
@@ -152,3 +158,31 @@ undifferentiated "like `docker compose logs`".
       `logs [service] [-f]` with `--path`, mirroring `git`/`clear`.
 - [ ] Tests — resolution/precondition failures and the service whitelist.
 - [ ] Docs — update `command-ideas.md` to mark these two as specified here.
+
+## 10. Interactive shell prompt
+
+`slopbox shell` opens `bash` and the service image presents the prompt:
+
+```text
+<service>@<project> <cwd> $
+```
+
+- `<service>` is the compose service name — `agent` or `guard` — matching the
+  positional (injected as `SLOPBOX_PROMPT_SERVICE` by `slopbox shell`).
+- `<project>` is the basename of the box's host directory — the project name —
+  known only to the host, so it is injected as `SLOPBOX_PROMPT_PROJECT`.
+- `<cwd>` is the basename of the container's working directory (bash's `\W`),
+  not the full path.
+- The `<service>@<project>` prefix is bold, colored per service: orange
+  (`38;5;208`) for the agent, cyan (`38;5;51`) for the guard. The `<cwd> $`
+  suffix is the default color. The trailing `$` is literal (not root's `#`).
+
+Each image ships a `/root/.bashrc` (copied in
+`docker/{agent,guard}/Dockerfile`) that builds the prompt from
+`SLOPBOX_PROMPT_SERVICE`/`SLOPBOX_PROMPT_PROJECT` (falling back to
+`agent`/`slopbox` when unset, so a bare `docker compose exec` still gets a
+sane prompt). Bash sources `~/.bashrc` last for an interactive non-login
+shell, so it overrides any `/etc/bash.bashrc` default.
+
+The shell action passes both variables via `docker compose exec -e`, keeping
+the delegation thin and the host the single source of the project name.
