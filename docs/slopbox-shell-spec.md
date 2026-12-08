@@ -93,9 +93,9 @@ slopbox logs  [service] [-f]     # docker compose logs [--follow] <service>
   `/root/.bashrc` that renders the prompt `<service>@<project> <cwd> $`, where
   `<service>`/`<project>` are injected as `SLOPBOX_PROMPT_SERVICE` and
   `SLOPBOX_PROMPT_PROJECT` (the latter is the box's host-directory basename)
-  and `<cwd>` is the basename of the container's working directory (`\W`). The
-  `<service>@<project>` prefix is bold, colored orange for the agent and cyan
-  for the guard. See §10.
+  and `<cwd>` is the container's full working-directory path (`\w`). The
+  `<service>` part is bold and the `@<project>` part is dimmed (faint), both
+  colored orange for the agent and cyan for the guard. See §10.
 - `logs` delegates to `docker compose logs`; `-f`/`--follow` turns on streaming.
   The default is one-shot ("current tail, then exit"), so bare `logs` is safe in
   scripts and non-TTY contexts. `up --logs` remains the "start and follow in one
@@ -171,11 +171,11 @@ undifferentiated "like `docker compose logs`".
   positional (injected as `SLOPBOX_PROMPT_SERVICE` by `slopbox shell`).
 - `<project>` is the basename of the box's host directory — the project name —
   known only to the host, so it is injected as `SLOPBOX_PROMPT_PROJECT`.
-- `<cwd>` is the basename of the container's working directory (bash's `\W`),
-  not the full path.
-- The `<service>@<project>` prefix is bold, colored per service: orange
-  (`38;5;208`) for the agent, cyan (`38;5;51`) for the guard. The `<cwd> $`
-  suffix is the default color. The trailing `$` is literal (not root's `#`).
+- `<cwd>` is the container's full working-directory path (bash's `\w`).
+- The `<service>` part is bold and the `@<project>` part is dimmed (faint),
+  both colored per service: orange (`38;5;208`) for the agent, cyan (`38;5;51`)
+  for the guard. The `<cwd> $` suffix is the default color. The trailing `$` is
+  literal (not root's `#`).
 
 Each image ships a `/root/.bashrc` (copied in
 `docker/{agent,guard}/Dockerfile`) that builds the prompt from
