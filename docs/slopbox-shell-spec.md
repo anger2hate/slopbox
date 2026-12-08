@@ -90,9 +90,9 @@ slopbox logs  [service] [-f]     # docker compose logs [--follow] <service>
 
 - `shell` delegates to `docker compose exec` with an interactive shell
   (`bash`), landed in the container's workdir. The service image ships a
-  `/root/.bashrc` that renders the prompt `<service>@<cwd> $`, where
+  `/root/.bashrc` that renders the prompt `<service>:<cwd> $`, where
   `<service>` is injected as `SLOPBOX_PROMPT_SERVICE` and `<cwd>` is the
-  container's full working-directory path (`\w`). The `<service>@` part is bold
+  container's full working-directory path (`\w`). The `<service>:` part is bold
   and colored orange for the agent and cyan for the guard; the `<cwd> $` part
   is uncolored. See §10.
 - `logs` delegates to `docker compose logs`; `-f`/`--follow` turns on streaming.
@@ -163,13 +163,13 @@ undifferentiated "like `docker compose logs`".
 `slopbox shell` opens `bash` and the service image presents the prompt:
 
 ```text
-<service>@<cwd> $
+<service>:<cwd> $
 ```
 
 - `<service>` is the compose service name — `agent` or `guard` — matching the
   positional (injected as `SLOPBOX_PROMPT_SERVICE` by `slopbox shell`).
 - `<cwd>` is the container's full working-directory path (bash's `\w`).
-- The `<service>@` part is bold and colored per service: orange (`38;5;208`)
+- The `<service>:` part is bold and colored per service: orange (`38;5;208`)
   for the agent, cyan (`38;5;51`) for the guard. The `<cwd> $` part is the
   default (uncolored). The trailing `$` is literal (not root's `#`).
 
