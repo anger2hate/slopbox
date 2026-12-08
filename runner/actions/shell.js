@@ -14,7 +14,7 @@ import {COMPOSE_PATH} from '#runner/resolvers/host.js'
  * (`agent` default, `guard`); reject anything else with the same "unknown" framing `clear`
  * uses. Gate on `box.runtime.running`, then delegate verbatim to `docker compose exec bash`,
  * inheriting stdio and exiting with docker's own status. The service's `.bashrc` renders the
- * `service@cwd` prompt from `SLOPBOX_PROMPT_SERVICE`.
+ * `service:cwd` prompt from `SLOPBOX_PROMPT_SERVICE`.
  */
 
 const SERVICES = new Map([
@@ -55,7 +55,7 @@ export async function shell(service, {path = '.'} = {}) {
     files: [COMPOSE_PATH],
     project: box.host.project,
     service: target,
-    // Prompt framing: `target` names the service shown before the `@`.
+    // Prompt framing: `target` names the service shown before the `:`.
     envPairs: [`SLOPBOX_PROMPT_SERVICE=${target}`]
   })
   process.exitCode = delegatedExitStatus({code, signal})

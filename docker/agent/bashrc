@@ -1,9 +1,9 @@
-# slopbox interactive shell prompt: `<service>@<cwd> $`
+# slopbox interactive shell prompt: `<service>:<cwd> $`
 #
 # `SLOPBOX_PROMPT_SERVICE` is injected by `slopbox shell` (via `docker compose exec -e`);
 # `\w` is the container's full working-directory path.
 #
-# `<service>@` is bold and colored per service (orange for the agent, cyan for the
+# `<service>:` is bold and colored per service (orange for the agent, cyan for the
 # guard); the `<cwd> $` remainder is uncolored.
 #
 # Bash sources this last for interactive non-login shells, so it wins over any
@@ -13,7 +13,7 @@ case "${sb_svc}" in
   guard) sb_color='38;5;51' ;;        # cyan
   *)     sb_color='38;5;208' ;;       # orange (agent default)
 esac
-# Bold <service>@, default reset, then full-path `<cwd> $ ` (bare `$`, even as root).
-PS1='\[\033[1;'"${sb_color}"'m\]'"${sb_svc}"'@\[\033[0m\] \w $ '
+# Bold <service>:, default reset, then full-path `<cwd> $ ` (bare `$`, even as root).
+PS1='\[\033[1;'"${sb_color}"'m\]'"${sb_svc}"':\[\033[0m\] \w $ '
 unset sb_svc sb_color
 export PS1
