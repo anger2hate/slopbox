@@ -18,6 +18,7 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   return {
     ...actual,
     isRunning: vi.fn(async () => false),
+    networkExists: vi.fn(async () => true),
     hostPort: vi.fn(async () => null),
     up: vi.fn(async () => undefined),
     followLogs: vi.fn(async () => ({code: 0, signal: null}))

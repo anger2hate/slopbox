@@ -18,13 +18,13 @@ export async function down({path = '.'} = {}) {
 
   // Probe each piece so the report's confirmation reflects the stack's real post-down state.
   const agentGone = !(await docker.isRunning({...opts, service: box.agent.service}))
-  const guardGone = !(await docker.isRunning({...opts, service: GUARD_SERVICE}))
-  const sandboxGone = !(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
-  const egressGone = !(await docker.networkExists({name: `${box.host.project}_egress_net`}))
-
   report.agentRemoved(agentGone)
+  const guardGone = !(await docker.isRunning({...opts, service: GUARD_SERVICE}))
   report.guardRemoved(guardGone)
+  const sandboxGone = !(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
   report.sandboxNetworkRemoved(sandboxGone)
+  const egressGone = !(await docker.networkExists({name: `${box.host.project}_egress_net`}))
   report.egressNetworkRemoved(egressGone)
+
   report.down(performance.now() - startedAt)
 }

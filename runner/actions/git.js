@@ -32,10 +32,12 @@ async function passThrough(box, gitArgs) {
 
 export async function git(gitArgs = [], {path = '.'} = {}) {
   const box = await resolveProvisionedBox({path})
+
   // Best-effort silent sync first: a failed/unreachable remote never blocks the user's command.
   await fetchRemote('origin', box.host.workdir_path)
   // Pull the agent's work back into the host repo (repo boxes only; dir boxes lack `agent`).
   if (box.host.is_repo) await fetchRemote('agent', box.host.path)
-  log.info(`${style.green('agent git output:')}`)
+
+  log.info(`${style.dim('agent@')}${style.dim(box.host.name)} $ ${style.dim('git')} ${style.dim(gitArgs.join(' '))}`)
   await passThrough(box, gitArgs)
 }

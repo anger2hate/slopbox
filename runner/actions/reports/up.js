@@ -1,10 +1,60 @@
 import * as renderer from '#runner/util/renderer.js'
 
-export function preBuild(box) {
-  outProxyWarnings(box)
+// Neutral detail lines (a dim glyph), not success frames — only the final line is green.
 
+// ---- Provisioning section ---------------------------------------------------------------
+
+/* The "beginning" block: config/store/repo/secrets — the durable bytes `up` lays down before
+   Docker. Wording is static ("ready"/"sealed"), not "created vs. existed": the ensure steps are
+   idempotent and do not report which branch they took, so we confirm presence, not novelty. */
+export function configResolved(box) {
+  const where = box.status.config_exists
+    ? `config ${renderer.style.path(box.host.config_path)}`
+    : 'config defaults (no slopbox.yaml)'
+  renderer.log.info(`  ${renderer.style.dim('✓')} ${where}`)
+}
+
+export function storeReady(box) {
+  renderer.log.info(`  ${renderer.style.dim('✓')} store ${renderer.style.dim('ready')} at ${renderer.style.path(box.host.store_path)}`)
+}
+
+export function repoReady(box) {
+  const readonly = box.config.read_only ? 'read-only' : 'writable'
+  renderer.log.info(`  ${renderer.style.dim('✓')} repo ${renderer.style.dim('ready')} — ${readonly} at ${renderer.style.path(box.host.workdir_path)}`)
+}
+
+export function secretsSealed() {
+  renderer.log.info(`  ${renderer.style.dim('✓')} secrets sealed`)
+}
+
+// A dim section heading, visually distinct from the check lines it groups.
+export function section(label) {
+  renderer.log.info(renderer.style.dim(label))
+}
+
+// ---- Started section (post-docker probes, like down.js) ---------------------------------
+
+/* Each probe reflects the stack's real post-up state — parallel to down.js's
+   `resourceRemoved` checks — rather than claiming success from the docker invocation alone. */
+export function sandboxNetworkStarted(started) {
+  resourceStarted('sandbox', 'network', started)
+}
+
+export function agentStarted(started) {
+  resourceStarted('agent', 'container', started)
+}
+
+export function guardStarted(started) {
+  resourceStarted('guard', 'container', started)
+}
+
+function resourceStarted(component, type, started) {
+  if (started) renderer.log.info(`  ${renderer.style.dim('✓')} ${renderer.style.dim(component)} ${type} started`)
+  else renderer.log.warn(`${renderer.style.dim(component)} ${type} not running after up`)
+}
+
+export function preBuild(box) {
   renderer.log.info(`starting agent on ${renderer.style.path(box.host.path)}`)
-  renderer.log.info(`  → store at ${renderer.style.path(box.host.store_path)}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
     renderer.log.info(`  → ${renderer.style.mode('repo')} mode — ${readonly} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
@@ -52,31 +102,6 @@ export function leftoverSecretsKey(box) {
     'the guard never consumed its secrets key — leftover key deleted, but this box is ' +
     `running WITHOUT credentials. Check the guard logs:\n  ${composePrefix(box)} logs guard`
   )
-}
-
-function outProxyWarnings(box) {
-  const services = box.api_proxy ?? []
-  if (services.length === 0) {
-    renderer.log.warn(
-      'no `api_proxy:` found in slopbox.yaml or .slopbox/config/local.yaml — the interceptor ' +
-      'will pipe all traffic raw (no credential swap). Declare each LLM service under ' +
-      '`api_proxy:` (endpoint + credentials + fake) to re-enable proxying.'
-    )
-    return
-  }
-  if (!services.some((service) => !service.key)) return
-
-  const lines = ['some api_proxy entries resolve no real key (credentials.path/name unreadable); ' +
-    'those hosts will not get a fake swap.']
-  for (const service of services) {
-    if (service.key) continue
-    const hostPath = service.host?.path
-    const hostName = service.host?.name
-    lines.push(`- ${service.name}: key not resolved (host.path=${JSON.stringify(hostPath)}, host.name=${JSON.stringify(hostName)})`)
-  }
-  lines.push('Check the secrets:<name>.host.path is absolute, or relative to the box root ' +
-    '(a leading ./ is fine), and that the name slots into the credential file.')
-  renderer.log.warn(lines.join('\n'))
 }
 
 function outMount(mount) {
