@@ -12,21 +12,28 @@ import * as diagnostics from '#runner/lib/diagnostics.js'
 import * as report from '#runner/actions/reports/up.js'
 import * as boxResolver from '#runner/resolvers/box.js'
 import * as browser from '#runner/wrappers/open.js'
+import {SERVICE as GUARD_SERVICE} from '#runner/resolvers/guard.js'
 
 export async function up({path = '.', mode, logs = false, open = true} = {}) {
   const startedAt = performance.now()
   const box = await boxResolver.resolveBox({path, mode})
   await gate.enforceUp(box)
 
+  // Provisioning: config, store, repo, and sealed secrets — the durable bytes before Docker.
+  report.section('provisioning')
+  report.configResolved(box)
+
   // Host store, in-tree hygiene, and the redacted resolution snapshot.
   await store.ensureSymlink(box)
   repo.ensureStoreIgnored(box)
   await diagnostics.writeResolvedBox(box)
+  report.storeReady(box)
 
   // Materialize everything the agent mounts, then its runtime configuration.
   await workdir.ensureWorkdir(box)
   await workdir.ensureMounts(box)
   await ca.ensureBoxCa(box)
+  report.repoReady(box)
 
   // Wire the host repo's `agent` remote (default on; opt out via workdir.git_remote: false).
   if (box.config.git_remote) {
@@ -35,12 +42,19 @@ export async function up({path = '.', mode, logs = false, open = true} = {}) {
 
   const seeded = await credentials.seedAgentConfig(box)
   const sealed = await secrets.sealBoxSecrets(box, seeded)
+  report.secretsSealed()
   await dsh.seedDshHome(box)
   await compose.writeVolumesOverride(box)
 
   const opts = compose.upOptions(box, sealed)
   report.preBuild(box)
+  report.section('starting')
   await report.startingAgent((onOutput) => docker.up({...opts, onOutput}))
+
+  // Probe each piece so the checks reflect the stack's real post-up state (mirror of down.js).
+  report.sandboxNetworkStarted(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
+  report.agentStarted(await docker.isRunning({...opts, service: box.agent.service}))
+  report.guardStarted(await docker.isRunning({...opts, service: GUARD_SERVICE}))
 
   // The URL is the deliverable — print it last, before optional log following.
   const token = await report.webUiStarting(() => dsh.waitForToken(box, opts))
