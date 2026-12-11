@@ -105,7 +105,7 @@ When disabled, `up` neither adds nor refreshes the `agent` remote, and leaves an
 existing `agent` remote exactly as-is. The wiring itself remains available as an
 explicit command (see [§4](#4-cli-surface)) regardless of the default.
 
-`slopbox down` and `slopbox clear` do **not** remove the `agent` remote: the
+`slopbox down` and `slopbox reset` do **not** remove the `agent` remote: the
 remote is a pointer into the store, and removing the store invalidates rather
 than deletes it. Cleanup of the remote, if desired, is the user's explicit act.
 

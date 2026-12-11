@@ -54,13 +54,13 @@ function resourceStarted(component, type, started) {
 }
 
 export function preBuild(box) {
-  renderer.log.info(`starting agent on ${renderer.style.path(box.host.path)}`)
+  renderer.log.info(`${renderer.style.path('initializing')} agent at ${renderer.style.path(box.host.path)}`)
   if (box.config.mode === 'repo') {
     const readonly = box.config.read_only ? 'read-only clone' : 'writable clone'
-    renderer.log.info(`  → ${renderer.style.mode('repo')} mode — ${readonly} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
+    renderer.log.info(`  → ${renderer.style.dim('repo')} mode — ${readonly} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
   } else {
     const copy = box.config.read_only ? 'read-only synced copy' : 'writable synced copy'
-    renderer.log.info(`  → ${renderer.style.mode('dir')} mode — ${copy} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
+    renderer.log.info(`  → ${renderer.style.dim('dir')} mode — ${copy} at ${renderer.style.path(box.host.workdir_path)} (mounted at ${renderer.style.path(box.agent.workdir)})`)
   }
   for (const mount of box.mounts) outMount(mount)
 }
@@ -78,10 +78,12 @@ export function webUiStarting(operation) {
   )
 }
 
-// The authenticated URL is the sole stdout deliverable, rendered as a clickable blue link.
 export function ready(url, elapsedMs) {
-  renderer.output.link(url)
-  renderer.log.success(`agent up (${seconds(elapsedMs)})`)
+
+  renderer.log.info(`  ${renderer.style.dim('✓ agent')} web url ${renderer.style.link(url)}`)
+  //renderer.log.info(`${renderer.style.dim('agent')}`)
+  renderer.log.info(renderer.style.green(`✓ slopbox instance up (${seconds(elapsedMs)})`))
+  renderer.log.info(' ')
 }
 
 // Hundredths-of-a-second precision ("3.23s").

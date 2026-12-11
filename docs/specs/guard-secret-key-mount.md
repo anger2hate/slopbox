@@ -4,7 +4,7 @@
 
 The guard is documented to delete the AES key file after decrypting
 `SECRETS_ENCRYPTED` ("deleted on first use" — see
-[guard-services/README.md](README.md) § Secret handling,
+[guard.md](../guard.md) § Secret handling,
 [README.md](../../README.md) § Secret handling). It never does.
 
 The guard container receives the key as a **single-file bind mount**
@@ -83,7 +83,7 @@ container and removes the file from the host (both see the same directory).
   `secrets.key` path assertions to `.slopbox/secrets/secrets.key`; add a
   guard-side unit test for the fail-closed unlink; assert the key is absent
   after the guard has consumed it (integration or container-level test).
-- Docs to sync: [docs/guard-services/README.md](README.md) § Secret handling,
+- Docs to sync: [guard.md](../guard.md) § Secret handling,
   [README.md](../../README.md) § Secret handling,
   [docker/README.md](../../docker/README.md),
   [docs/workdir-mounts.md](../workdir-mounts.md) (store-dir layout).

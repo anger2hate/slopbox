@@ -1,6 +1,6 @@
 /*
  * Resolve `path` into the namespaced box-facts object. This is the single read-only
- * resolution shared by every single-box verb (up/down/status/clear); a resolver never
+ * resolution shared by every single-box verb (up/down/status/reset); a resolver never
  * writes, clones, or mutates docker — it only *reports* facts, so any action can assume
  * every field is present and reach into `box` for anything (verbose mode just dumps the
  * object).

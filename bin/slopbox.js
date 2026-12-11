@@ -2,7 +2,7 @@
 
 import {Command} from 'commander'
 
-import {up, down, list, clear, status, auth, git, shell, logs, showHelp} from '#runner/actions/index.js'
+import {up, down, list, reset, status, setup, git, shell, logs, showHelp} from '#runner/actions/index.js'
 import {
   log,
   output,
@@ -71,12 +71,12 @@ function buildProgram() {
     .action(down)
 
   program
-    .command('clear')
+    .command('reset')
     .description('remove the agent and slopbox store for a box')
-    .argument('[scope]', 'what to clear: docker, workdir, or omit for everything')
+    .argument('[scope]', 'what to reset: docker, workdir, or omit for everything')
     .option('--path <path>', 'path of the box (defaults to the current directory)', '.')
     .allowExcessArguments(false)
-    .action(clear)
+    .action(reset)
 
   program
     .command('list')
@@ -87,11 +87,11 @@ function buildProgram() {
     .action(list)
 
   program
-    .command('auth')
+    .command('setup')
     .description('start a temporary dsh setup UI to configure providers and credentials')
     .option('--no-open', 'do not open the setup UI in the browser')
     .allowExcessArguments(false)
-    .action(auth)
+    .action(setup)
 
   program
     .command('git')

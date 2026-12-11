@@ -43,14 +43,14 @@ export function postflight({hasProfiles, hasCredentials}) {
 
 // Actionable text for a concurrent/leftover auth instance; the action raises it as UserError.
 export function duplicateAuthText(containerName) {
-  return `an auth setup is already running (container "${containerName}"). Stop it or, ` +
+  return `a setup is already running (container "${containerName}"). Stop it or, ` +
     `if it is an orphan from a crashed run, remove it with:\n  docker rm -f ${containerName}`
 }
 
 // A container already uses the deterministic name but is NOT an auth setup (no labels).
 export function nameCollisionText(containerName) {
   return `a container named "${containerName}" already exists but is not a ` +
-    'slopbox auth setup. Rename or remove that container yourself before retrying; ' +
+    'slopbox setup. Rename or remove that container yourself before retrying; ' +
     'slopbox will not touch it.'
 }
 

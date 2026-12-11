@@ -5,12 +5,12 @@
 This document specifies the engineering behavior of `slopbox shell` and
 `slopbox logs` — the two commands that reach *into the running containers*
 rather than the host working tree. They exist because today the only lever into
-the agent/guard is `slopbox clear docker` (destructive) and `slopbox up --logs`
+the agent/guard is `slopbox reset docker` (destructive) and `slopbox up --logs`
 (agent-only, follow-only): there is no first-class, non-destructive way to open
 a shell in a container or to inspect either container's logs on demand.
 
 Both commands are deliberately **thin**: like `slopbox git` (§
-[slopbox-git-spec.md](slopbox-git-spec.md) §1), they do not re-implement docker.
+[git.md](git.md) §1), they do not re-implement docker.
 They resolve the box, enforce a precondition, then delegate verbatim to
 `docker compose exec` / `docker compose logs`, inheriting stdio and the docker
 tool's own exit status.
@@ -32,7 +32,7 @@ The subcommands must:
 - resolve the box the same way `status`/`up`/`git` do (`--path`, default `.`);
 - map the positional to a compose **service** name — `agent` or `guard` — with
   `agent` the default when the positional is omitted, and reject any other value
-  with the same "unknown" framing `clear` uses for its scope;
+  with the same "unknown" framing `reset` uses for its scope;
 - enforce a **running** precondition before delegating (§2), so a dead or
   never-provisioned stack fails with an actionable message rather than a raw
   docker error;
@@ -77,7 +77,7 @@ values are admitted; `agent` is the default:
 | `guard` | `guard` | the egress router |
 
 Any other value is a usage error: `unknown service "<x>" (expected "agent" or
-"guard")`, matching `clear`'s `unknown clear scope ...` framing.
+"guard")`, matching `reset`'s `unknown reset scope ...` framing.
 
 ## 4. CLI surface
 
@@ -134,7 +134,7 @@ V1 does not:
 - add per-service log *filters* (e.g. dns-only, interceptor-only) beyond the
   service granularity;
 - introduce an allow/deny list over the positional or over docker flags;
-- change `up --logs` or `clear --scope docker`.
+- change `up --logs` or `reset --scope docker`.
 
 ## 8. Relationship to `command-ideas.md`
 
@@ -154,7 +154,7 @@ undifferentiated "like `docker compose logs`".
       `runner/actions/git.js`.
 - [ ] `runner/actions/index.js` — export both new actions.
 - [ ] `bin/slopbox.js` — register `shell [service]` and
-      `logs [service] [-f]` with `--path`, mirroring `git`/`clear`.
+      `logs [service] [-f]` with `--path`, mirroring `git`/`reset`.
 - [ ] Tests — resolution/precondition failures and the service whitelist.
 - [ ] Docs — update `command-ideas.md` to mark these two as specified here.
 

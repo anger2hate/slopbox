@@ -160,7 +160,7 @@ function forceColorLevel() {
 // ---- stdout: contractual deliverables --------------------------------------------------
 
 export const output = {
-  // Contractual, unstyled data (spec: `up`/`auth`/`list -q` are never styled).
+  // Contractual, unstyled data (spec: `up`/`setup`/`list -q` are never styled).
   line(msg) {
     if (enabled) writeOutLine(String(msg))
   },
