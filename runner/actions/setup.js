@@ -6,12 +6,12 @@ import {join} from 'node:path'
 import * as home from '#runner/agent/home.js'
 import * as dsh from '#runner/agent/dsh.js'
 import * as docker from '#runner/wrappers/docker.js'
-import * as report from '#runner/actions/reports/auth.js'
+import * as report from '#runner/actions/reports/setup.js'
 import * as renderer from '#runner/util/renderer.js'
 import * as browser from '#runner/wrappers/open.js'
 import {UserError} from '#runner/util/user-error.js'
 
-/* The thin lifecycle controller for `slopbox auth` (spec §7): prepare the canonical master
+/* The thin lifecycle controller for `slopbox setup` (spec §7): prepare the canonical master
    home, build the pinned setup image, run dsh Web as root in a loopback-only setup
    container, discover the token, wait for Ctrl-C, then clean up while preserving the home. */
 
@@ -31,7 +31,7 @@ const INTERRUPTED = Symbol('interrupted')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function auth({timeoutMs, intervalMs, open = true} = {}) {
+export async function setup({timeoutMs, intervalMs, open = true} = {}) {
   const canonical = await home.prepareMasterHome()
   report.preparing(canonical)
 

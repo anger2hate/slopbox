@@ -4,7 +4,7 @@
 
 This document defines stdout, stderr, subprocess output, terminal presentation, and their
 ownership. Today output is split among the hand-rolled
-[`runner/util/logger.js`](../runner/util/logger.js), Commander, and inherited child stdio,
+[`runner/util/logger.js`](../../runner/util/logger.js), Commander, and inherited child stdio,
 with no shared channel, level, or verbosity contract.
 
 The goals are:
@@ -60,7 +60,7 @@ then each stream's own TTY detection. `NO_COLOR` wins if both environment variab
 `FORCE_COLOR` may explicitly enable escapes on a redirected stream; otherwise non-TTY output
 contains no ANSI escapes. Use stdout- and stderr-aware Chalk instances independently.
 
-Contractual machine output (`up`, `auth`, and `list -q`) is always unstyled. Human tables and
+Contractual machine output (`up`, `setup`, and `list -q`) is always unstyled. Human tables and
 `status` may use color when enabled. Unicode and ANSI cell widths must not affect alignment.
 
 A URL deliverable is written **once**, to stdout, as a blue/underlined clickable link
@@ -106,12 +106,12 @@ Default diagnostics are redacted. Verbose output is explicitly requested and may
 arguments or secrets emitted by a child; it is not advertised as safe or fully redacted.
 
 The `inherit`-for-convenience behavior in
-[`runner/wrappers/docker.js`](../runner/wrappers/docker.js) and internal Git operations is
+[`runner/wrappers/docker.js`](../../runner/wrappers/docker.js) and internal Git operations is
 removed. Raw output is never an accidental default.
 
 ### 3.2 Explicit delegation: preserve the delegation
 
-[`slopbox git`](../runner/actions/git.js) is a pure passthrough. Keep inherited stdio, forward
+[`slopbox git`](../../runner/actions/git.js) is a pure passthrough. Keep inherited stdio, forward
 arguments verbatim, do not capture, color, prefix, redact, or reclassify its output, and preserve
 its exit-code/signal behavior. This exception is necessary for prompts, pagers, and binary or
 otherwise byte-exact output.
@@ -125,22 +125,24 @@ remain intact.
 
 ### `up`
 
-On readiness, stdout is exactly the authenticated URL and its trailing newline—no label, URL
-placeholder, instructions, or blank report block. Progress, store/mount details, success frames,
+On readiness, stderr closes with a `finished` frame: the authenticated URL (linked) and an
+`agent up (Xs)` timing line, both as `✓` items. Progress, store/mount details, success frames,
 warnings, and copyable `logs`/`down` hints use stderr. Optional log following starts only after
 the URL has been written.
 
-The URL is written once, blue/underlined on stdout; a piped (non-TTY) stdout sees the bare URL
-bytes with no escapes. The host may auto-open the browser when stdout is a local interactive
-TTY (not piped, not SSH, not CI); `--no-open` disables it, and it is suppressed when `up --logs`
-follows output. A failed auto-open is a stderr hint, never a failure.
+The browser open is npm-style: instead of auto-opening, the CLI logs
+`Press ENTER to open in the browser...` (behind the same spinner glyph as the rest of the run) and
+waits for ENTER before opening. The prompt and the wait appear only when stdin is an interactive
+local TTY (not piped, not SSH, not CI); otherwise the open happens directly and never blocks.
+`--no-open` disables the open entirely, and it is suppressed when `up --logs` follows output. A
+failed open is a stderr hint, never a failure.
 
 If the container starts but no token appears by the deadline, this is a failed readiness result:
 **empty stdout and a nonzero exit**. stderr explains that the agent may still be running and how
 to inspect logs or retry the cheap resume path. Never print `?token=<not printed yet>` as a
 machine deliverable.
 
-### `auth`
+### `setup`
 
 stdout is exactly the setup URL once ready. Intro/progress text, provider instructions,
 “setup only” guidance, Ctrl-C instructions, shutdown status, and next steps all use stderr.
@@ -160,7 +162,7 @@ presentation code must not swallow signals or bypass cleanup.
   unstyled name per line for scripts.
 - Help and version text are stdout deliverables. Usage errors and diagnostics use stderr.
 
-Other successful lifecycle commands, including `down` and `clear`, have empty stdout unless a
+Other successful lifecycle commands, including `down` and `reset`, have empty stdout unless a
 future contract explicitly adds a deliverable; their done frames use stderr.
 
 `UserError` prints a concise fatal message. Unexpected errors print a concise diagnostic normally
@@ -173,9 +175,9 @@ structured-output format.
 ## 5. Migration and acceptance
 
 1. Add the renderer, separate `output`/`log` surfaces, global verbosity policy, and Commander
-   writers. Keep [`runner/util/logger.js`](../runner/util/logger.js) as a temporary shim while
+   writers. Keep [`runner/util/logger.js`](../../runner/util/logger.js) as a temporary shim while
    moving call sites; remove embedded prefixes and the leading blank line in
-   [`bin/slopbox.js`](../bin/slopbox.js). Delete the shim after migration.
+   [`bin/slopbox.js`](../../bin/slopbox.js). Delete the shim after migration.
 2. Convert internal wrappers to Execa with bounded capture, structured failures, redaction, and
    controlled verbose forwarding. Preserve deliberate Git passthrough and `followLogs` results.
 3. Move reports and spinners to the renderer, including non-TTY fallback and `finally` cleanup.

@@ -2,7 +2,7 @@
 
 Route **all** of the `agent` container's internet egress through the `guard`,
 making the guard the agent's default gateway and the single chokepoint for
-outbound traffic. See [`README.md`](README.md) for the threat model and the
+outbound traffic. See [`README.md`](guard.md) for the threat model and the
 other guard services.
 
 ## Architecture: guard as NAT router
@@ -36,7 +36,7 @@ guard dns-server.js (forwarder)
   `egress-log.js`).
 
 Model/API calls ride the guard's transparent TLS interceptor (see
-[`README.md`](README.md)); they are not part of the packet path described here.
+[`README.md`](guard.md)); they are not part of the packet path described here.
 
 ### Layer 3 vs Layer 7
 

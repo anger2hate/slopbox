@@ -12,7 +12,7 @@ The guard provides three services:
    providers. See [Transparent TLS interceptor](#transparent-tls-interceptor).
 2. **Egress routing** — acts as the agent's NAT gateway, so every outgoing
    connection is a chokepoint the guard can log and block. See
-   [`egress.md`](egress.md).
+   [`egress.md`](guard-egress.md).
 3. **Secret handling** — decrypts the runner's sealed payload once, in memory,
    and holds the resolved api_proxy table (whose per-service keys are real
    secrets). The interceptor mints certs from the box CA, read from a plaintext
@@ -61,8 +61,8 @@ These network entries do not share credentials and do not enable general
 egress. Subdomains and redirect targets need their own entries. Local services
 must listen on a Docker-reachable interface, not only host `127.0.0.1`.
 
-Source of truth: [`docker/guard/services/tls-interceptor.js`](../../docker/guard/services/tls-interceptor.js),
-started by [`server.js`](../../docker/guard/server.js). The allowlisted path
+Source of truth: [`docker/guard/services/tls-interceptor.js`](../docker/guard/services/tls-interceptor.js),
+started by [`server.js`](../docker/guard/server.js). The allowlisted path
 feeds the decrypted socket into a Node `http.Server` forwarded by
 `http-proxy-middleware`; Node's HTTP client re-frames the request correctly and
 `on.proxyReq` performs the `fake` → real-key swap.
@@ -91,12 +91,12 @@ direct HTTP forwarding.
 
 The agent must trust a CA the guard controls (the interceptor MITMs its TLS).
 That CA is generated **per box** on first `slopbox up`, via
-[`ensureBoxCa`](../../runner/lib/ca.js), and reused across restarts:
+[`ensureBoxCa`](../runner/lib/ca.js), and reused across restarts:
 
 - The **CA key + cert** are plaintext on the host at `<box>/.slopbox/ca/` and
   bind-mounted read-only into the guard (see `docker/compose.yaml`); the guard reads
   them at startup to mint a per-SNI leaf cert on demand
-  ([`ca-signer.js`](../../docker/guard/util/ca-signer.js)). The CA is **not** part of the
+  ([`ca-signer.js`](../docker/guard/util/ca-signer.js)). The CA is **not** part of the
   encrypted secrets payload — the certs have no intrinsic value and only the real
   upstream credentials warrant encryption.
 - The **CA cert (public only)** is bind-mounted read-only into the agent and
@@ -113,13 +113,13 @@ the trust boundary) rather than in the encrypted channel.
 Real upstream credentials reach the guard as follows, on every `slopbox up`:
 
 1. The runner reads the box's merged `api_proxy:` table (from `.slopbox/config/local.yaml` over
-   `slopbox.yaml` — [`guard.js`](../../runner/resolvers/guard.js)) and
+   `slopbox.yaml` — [`guard.js`](../runner/resolvers/guard.js)) and
    resolves each entry's real upstream key from its `credentials` (path + dotted
    name, `~` expanded). The agent side keeps the fed-in profile + credentials
    verbatim; the `fake` value in the config is the literal the agent sends
    in place of the real key.
 2. The runner **AES-256-GCM-encrypts** `{credentials, api_proxy}` with a fresh
-   key + IV ([`sealSecrets`](../../runner/lib/secrets.js)) into a single
+   key + IV ([`sealSecrets`](../runner/lib/secrets.js)) into a single
    `SECRETS_ENCRYPTED` env blob (`<iv hex>.<tag hex>.<ciphertext base64url>`). The
    box CA is **not** encrypted — it reaches the guard as plaintext via a read-only
    mount (see [CA trust](#ca-trust)).
@@ -129,13 +129,13 @@ Real upstream credentials reach the guard as follows, on every `slopbox up`:
    is mounted so the guard's delete-on-use is an ordinary `unlink` on a directory entry
    that actually removes the key from the host — a file bind mount would make `unlink`
    fail with `EBUSY` and leave the key behind (see
-   [secret-key-mount.md](secret-key-mount.md)).
+   [secret-key-mount.md](specs/guard-secret-key-mount.md)).
 4. On startup the guard decrypts `SECRETS_ENCRYPTED` and **deletes the key file,
    fail-closed** — if the unlink cannot delete the key, the guard refuses to run with
    credentials rather than keep a raw key on disk. Plaintext credentials live only in its
    memory until it stops.
 5. At the end of `up`, once the agent has booted, the runner **reaps the whole
-   `secrets/` dir host-side** as a backstop ([`reapSecretsKey`](../../runner/lib/secrets.js)).
+   `secrets/` dir host-side** as a backstop ([`reapSecretsKey`](../runner/lib/secrets.js)).
    The guard-side delete is the primary scrub (synchronous with key consumption);
    the runner-side step is immune to container mount-point semantics and also warns
    loudly when it finds a leftover key — a key still on disk at that point means the

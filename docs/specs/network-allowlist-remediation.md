@@ -2,7 +2,7 @@
 
 **Status:** proposed remediation for the implementation reviewed at `79cd5ec`.
 
-This hardens the existing [`network.allowlist`](guard-services/network-allowlist.md)
+This hardens the existing [`network.allowlist`](../network-allowlist.md)
 without changing its public schema or v1 scope. The first two fixes close
 pre-existing isolation bugs on paths this feature relies on; the rest fix its
 implementation and verification gaps. All are required before launch.

@@ -11,7 +11,7 @@ import {COMPOSE_PATH} from '#runner/resolvers/host.js'
 /*
  * `slopbox shell [service]` — open an interactive shell in a running container (spec §1).
  * Resolve the box the way `status`/`up`/`git` do, map the positional to a compose service
- * (`agent` default, `guard`); reject anything else with the same "unknown" framing `clear`
+ * (`agent` default, `guard`); reject anything else with the same "unknown" framing `reset`
  * uses. Gate on `box.runtime.running`, then delegate verbatim to `docker compose exec bash`,
  * inheriting stdio and exiting with docker's own status. The service's `.bashrc` renders the
  * `service:cwd` prompt from `SLOPBOX_PROMPT_SERVICE`.

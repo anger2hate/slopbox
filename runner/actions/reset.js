@@ -1,16 +1,16 @@
 import {rm} from 'node:fs/promises'
 
 import * as docker from '#runner/wrappers/docker.js'
-import * as report from '#runner/actions/reports/clear.js'
+import * as report from '#runner/actions/reports/reset.js'
 import {resolveBox} from '#runner/resolvers/box.js'
 
-// Valid `clear` scopes. A bare `clear` tears down Docker AND deletes the box store.
+// Valid `reset` scopes. A bare `reset` tears down Docker AND deletes the box store.
 const SCOPES = ['docker', 'workdir']
 
 // Remove a materialized box and/or its store; validates the scope before resolving box facts.
-export async function clear(scope, {path = '.'} = {}) {
+export async function reset(scope, {path = '.'} = {}) {
   if (scope !== undefined && !SCOPES.includes(scope)) {
-    throw new Error(`unknown clear scope "${scope}" (expected "docker", "workdir", or nothing)`)
+    throw new Error(`unknown reset scope "${scope}" (expected "docker", "workdir", or nothing)`)
   }
 
   const box = await resolveBox({path})

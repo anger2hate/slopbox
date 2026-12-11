@@ -102,7 +102,7 @@ function ambientBuildCa() {
   }
 }
 
-/* Writes the generated override below the store's docker/ dir (removed by `clear`).
+/* Writes the generated override below the store's docker/ dir (removed by `reset`).
  * `up` calls this after the store dir + workdir + mounts are provisioned, so every source
  * path exists; `box.host.compose_volumes_path`'s parent is created here so the nested write
  * never depends on an incidental earlier mkdir (store-artifact-layout §cutover 1). */

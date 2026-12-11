@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
-import {clear} from '#runner/actions/clear.js'
+import {reset} from '#runner/actions/reset.js'
 import {down, isRunning} from '#runner/wrappers/docker.js'
 import {setEnabled} from '#runner/util/renderer.js'
 import {configPath, workdirPath, storeDir} from '#runner/resolvers/host.js'
@@ -21,10 +21,10 @@ vi.mock('#runner/wrappers/docker.js', async (importOriginal) => {
   }
 })
 
-// Point the canonical store at a temp dir so clear() never deletes the real $HOME.
+// Point the canonical store at a temp dir so reset() never deletes the real $HOME.
 let store
 beforeEach(async () => {
-  store = await mkdtemp(join(tmpdir(), 'slopbox-clear-store-'))
+  store = await mkdtemp(join(tmpdir(), 'slopbox-reset-store-'))
   process.env.SLOPBOX_STORE = store
 })
 afterEach(async () => {
@@ -34,7 +34,7 @@ afterEach(async () => {
 
 // Builds a repo-mode box whose canonical store bytes (config + workdir) lives under the temp store.
 async function tempBox() {
-  const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
+  const dir = await mkdtemp(join(tmpdir(), 'slopbox-reset-'))
   await mkdir(workdirPath(dir), {recursive: true})
   await mkdir(join(configPath(dir), '..'), {recursive: true})
   await writeFile(configPath(dir), 'workdir:\n  mode: repo\n')
@@ -42,7 +42,7 @@ async function tempBox() {
   return dir
 }
 
-describe('clear', () => {
+describe('reset', () => {
   beforeEach(() => {
     setEnabled(false)
     down.mockClear()
@@ -55,20 +55,20 @@ describe('clear', () => {
     const dir = await tempBox()
 
     try {
-      await expect(clear('everything', {path: dir})).rejects.toThrow('unknown clear scope')
+      await expect(reset('everything', {path: dir})).rejects.toThrow('unknown reset scope')
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
   })
 
   it('rejects when the box path is not a directory', async () => {
-    await expect(clear(undefined, {path: '/definitely/not/here'})).rejects.toThrow('no directory at')
+    await expect(reset(undefined, {path: '/definitely/not/here'})).rejects.toThrow('no directory at')
   })
 
-  it('bare clear stops the stack and removes the box store (and its symlink view)', async () => {
+  it('bare reset stops the stack and removes the box store (and its symlink view)', async () => {
     const dir = await tempBox()
 
-    await clear(undefined, {path: dir})
+    await reset(undefined, {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
     expect(existsSync(storeDir(dir))).toBe(false)
@@ -77,11 +77,11 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('bare clear removes the store even when nothing is running', async () => {
+  it('bare reset removes the store even when nothing is running', async () => {
     const dir = await tempBox()
     isRunning.mockResolvedValue(false)
 
-    await clear(undefined, {path: dir})
+    await reset(undefined, {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(storeDir(dir))).toBe(false)
@@ -89,10 +89,10 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear docker only stops the stack and keeps the box store intact', async () => {
+  it('reset docker only stops the stack and keeps the box store intact', async () => {
     const dir = await tempBox()
 
-    await clear('docker', {path: dir})
+    await reset('docker', {path: dir})
 
     expect(down).toHaveBeenCalledTimes(1)
     expect(existsSync(configPath(dir))).toBe(true)
@@ -101,11 +101,11 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear docker is a no-op when the agent is not running', async () => {
+  it('reset docker is a no-op when the agent is not running', async () => {
     const dir = await tempBox()
     isRunning.mockResolvedValue(false)
 
-    await clear('docker', {path: dir})
+    await reset('docker', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(configPath(dir))).toBe(true)
@@ -113,10 +113,10 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear workdir removes only the workdir and keeps the rest of the store', async () => {
+  it('reset workdir removes only the workdir and keeps the rest of the store', async () => {
     const dir = await tempBox()
 
-    await clear('workdir', {path: dir})
+    await reset('workdir', {path: dir})
 
     expect(down).not.toHaveBeenCalled()
     expect(existsSync(workdirPath(dir))).toBe(false)
@@ -125,13 +125,13 @@ describe('clear', () => {
     await rm(dir, {recursive: true, force: true})
   })
 
-  it('clear workdir is a no-op when the workdir does not exist', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'slopbox-clear-'))
+  it('reset workdir is a no-op when the workdir does not exist', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slopbox-reset-'))
     await mkdir(join(configPath(dir), '..'), {recursive: true})
     await writeFile(configPath(dir), 'workdir:\n  mode: dir\n')
 
     try {
-      await clear('workdir', {path: dir})
+      await reset('workdir', {path: dir})
       expect(existsSync(configPath(dir))).toBe(true)
     } finally {
       await rm(dir, {recursive: true, force: true})

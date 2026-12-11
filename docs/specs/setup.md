@@ -1,19 +1,19 @@
-# `slopbox auth` implementation specification
+# `slopbox setup` implementation specification
 
 **Status:** implemented.
 
-This document specifies the engineering behavior of `slopbox auth`.
-The [credential security guide](slopbox-auth-security.md) explains the
+This document specifies the engineering behavior of `slopbox setup`.
+The [credential security guide](../credential-security.md) explains the
 tradeoffs for users.
 
 ## 1. Command and boundaries
 
-`slopbox auth` starts a short-lived, trusted dsh Web setup container. It mounts
+`slopbox setup` starts a short-lived, trusted dsh Web setup container. It mounts
 the **entire host dsh home** read-write, publishes an authenticated UI only on
 host loopback, and preserves that host home when the container stops.
 
 ```text
-slopbox auth
+slopbox setup
   → prepare ~/.dsh if needed
   → build the agent image containing the pinned dsh version
   → start dsh Web directly, without the agent entrypoint
@@ -59,8 +59,8 @@ Dsh's setup output includes both:
 
 - `.credentials.yaml`: the real dsh-managed credential document; and
 - `profiles/**`: provider blocks, `apiKeyEnv` references, endpoints, and other
-  configuration consumed by [`readAgentCredentialRefs`](../runner/agent/credentials.js)
-  and [`seedDshHome`](../runner/agent/dsh.js).
+  configuration consumed by [`readAgentCredentialRefs`](../../runner/agent/credentials.js)
+  and [`seedDshHome`](../../runner/agent/dsh.js).
 
 A credentials-file-only mount would miss required profile writes and interact
 poorly with dsh's atomic file replacement. Slopbox must not generate or merge
@@ -69,7 +69,7 @@ these files itself.
 ### Existing runtime secret behavior
 
 Auth does not alter the box runtime pipeline. On `up`,
-[`sealBoxSecrets`](../runner/lib/secrets.js) currently seals the **whole parsed
+[`sealBoxSecrets`](../../runner/lib/secrets.js) currently seals the **whole parsed
 master credential document** plus the resolved `api_proxy` table. The guard
 decrypts that payload in memory, although the shipped guard currently consumes
 only `api_proxy` when making requests.
@@ -81,14 +81,14 @@ its own tests; it is not part of implementing auth.
 ## 3. Public CLI and user experience
 
 ```sh
-slopbox auth
+slopbox setup
 ```
 
-Register `auth` as a global command in general help, alongside rather than
+Register `setup` as a global command in general help, alongside rather than
 under the box-scoped verbs. A successful run has this shape:
 
 ```text
-$ slopbox auth
+$ slopbox setup
 
 preparing dsh configuration at /home/alice/.dsh
 waiting for dsh to print its URL ...
@@ -131,7 +131,7 @@ documentation must not instruct people to pre-create either root.
 
 ### 4.2 Build the image
 
-Build directly from [`docker/agent/Dockerfile`](../docker/agent/Dockerfile) using
+Build directly from [`docker/agent/Dockerfile`](../../docker/agent/Dockerfile) using
 its existing `docker/agent/` context and pinned `DSH_VERSION`. Use a stable local
 setup tag and run the build every time, relying on Docker's cache to make repeat
 runs inexpensive. Do not invoke the normal Compose stack or require a Compose
@@ -191,7 +191,7 @@ container creation enters the cleanup path.
 
 ### 4.4 Discover the token without changing `up`
 
-Reuse `extractToken` from [`runner/agent/dsh.js`](../runner/agent/dsh.js).
+Reuse `extractToken` from [`runner/agent/dsh.js`](../../runner/agent/dsh.js).
 Introduce a generic poller backed by injected log-reading and optional lifecycle
 callbacks:
 
@@ -316,8 +316,8 @@ tasks. The v1 Web profile is used for its settings UI only.
 | Area | Responsibility |
 |---|---|
 | `bin/slopbox.js`, `runner/actions/index.js` | Register and export the global command. |
-| `runner/actions/auth.js` | Thin lifecycle orchestration and cleanup. |
-| `runner/actions/reports/auth.js` | URL, instructions, warnings, and user-safe errors. |
+| `runner/actions/setup.js` | Thin lifecycle orchestration and cleanup. |
+| `runner/actions/reports/setup.js` | URL, instructions, warnings, and user-safe errors. |
 | `runner/agent/home.js` | Shared master-home resolution and preparation. |
 | `runner/agent/dsh.js` | Token extraction plus generic polling and compatibility wrapper. |
 | `runner/wrappers/docker.js` | Thin build/run/log/port/inspect/stop/remove helpers, with policy kept outside. |

@@ -169,22 +169,22 @@ working directory; every verb that takes a path takes it as `--path`:
 slopbox up            # start the agent (resume if one already exists)
 slopbox down          # tear down the agent
 slopbox status        # show the session, mode, mounted scope, and config
-slopbox clear [scope] # remove the agent and all of the slopbox store for the box
+slopbox reset [scope] # remove the agent and all of the slopbox store for the box
                       #   scope: 'docker', 'workdir', or omit for everything
 slopbox list          # list all boxes on this machine
-slopbox auth          # temp dsh setup UI to configure providers and credentials
+slopbox setup          # temp dsh setup UI to configure providers and credentials
 ```
 
-`slopbox auth` starts a short-lived, trusted dsh Web container (non-root, loopback-only)
+`slopbox setup` starts a short-lived, trusted dsh Web container (non-root, loopback-only)
 that mounts your host dsh home so you can configure providers and API keys through
 **Settings → Models**. Press Ctrl-C when done; the container is removed and your dsh
-configuration persists. See the [`slopbox auth` specification](docs/slopbox-auth-spec.md)
-and the [credential security guide](docs/slopbox-auth-security.md) for details.
+configuration persists. See the [`slopbox setup` specification](docs/specs/setup.md)
+and the [credential security guide](docs/credential-security.md) for details.
 
 To tail the agent's output, run `slopbox up --logs` (follows after the URL prints), or use
 the `docker compose logs -f ...` command that `slopbox up` prints for your box.
 
-`slopbox up` and `slopbox auth` print the agent/setup URL to stdout as a blue, clickable link
+`slopbox up` and `slopbox setup` print the agent/setup URL to stdout as a blue, clickable link
 (plain URL bytes when piped, for scripts) and, on a local interactive terminal, also open it in
 your browser automatically. Pass `--no-open` to skip the browser popup (and `SLOPBOX_OPEN=1` /
 `=0` to force the behavior in automation).
@@ -203,9 +203,9 @@ slopbox list -a         # include stopped boxes too
 slopbox list -q         # one box name per line, for scripts
 ```
 
-### `clear` — remove a box for good
+### `reset` — remove a box for good
 
-`slopbox clear` tears a box down so it's like `slopbox` was never here. It's
+`slopbox reset` tears a box down so it's like `slopbox` was never here. It's
 the "delete my box" verb (there is deliberately no `rm`, which reads like
 "delete this directory" and is too easy to fire off by mistake).
 
@@ -214,18 +214,18 @@ directory, or `--path <path>` — including the `.slopbox` directory: Docker
 stack, agent workdir, and config alike:
 
 ```sh
-slopbox clear                # remove the box and all of its slopbox store
-slopbox clear --path /data   # target a box other than the current directory
+slopbox reset                # remove the box and all of its slopbox store
+slopbox reset --path /data   # target a box other than the current directory
 ```
 
 For a more surgical cleanup, name a scope instead of deleting everything:
 
 ```sh
-slopbox clear docker  # stop and remove only the Docker stack
-slopbox clear workdir # delete only the box's workdir (repo/dir input under ~/.slopbox/projects/<name>/workdir)
+slopbox reset docker  # stop and remove only the Docker stack
+slopbox reset workdir # delete only the box's workdir (repo/dir input under ~/.slopbox/projects/<name>/workdir)
 ```
 
-`clear docker` and `clear workdir` leave the rest of the box — including your
+`reset docker` and `reset workdir` leave the rest of the box — including your
 config (`slopbox.yaml` and `.slopbox/config/local.yaml`) — untouched, so you can clean up
 one part without losing your configuration.
 
@@ -233,7 +233,7 @@ one part without losing your configuration.
 
 A box is keyed by the path you gave. Run `slopbox up --path /data` again and you
 get the *same* agent back, resumed — not a new one. `slopbox list` shows
-every box on the machine; `slopbox clear` removes one for good.
+every box on the machine; `slopbox reset` removes one for good.
 
 The path is normalized before it is used as the key, so `--path /data` and
 `--path /var/../data` refer to the same box.
@@ -305,7 +305,7 @@ network:
       ports: [11434]      # local model listening on a Docker-reachable interface
     - host: registry.npmjs.org
       ports: [443]        # no credential/header rewrite; subdomains are not inherited
-  # See docs/guard-services/network-allowlist.md and docs/guard-services/egress.md.
+  # See docs/network-allowlist.md and docs/guard-egress.md.
 
 # network:                # optional — override the auto-derived subnet (planned)
 #   subnet: 10.50.0.0/24  #   pin the box's internal network to avoid a conflict
@@ -318,7 +318,7 @@ mounts:                   # optional — additional paths exposed to the agent
 
 # Declare upstream LLM services whose real credentials the guard swaps in
 # transparently (the agent holds `fake`; the guard replaces it with the
-# real key). See docs/guard-services/README.md.
+# real key). See docs/guard.md.
 api_proxy:
   deepinfra:
     endpoint: https://api.deepinfra.com
@@ -374,7 +374,7 @@ separate, trusted broker rather than being handed directly to the agent.
 
 How the broker keeps your keys out of the agent's hands — the guard's MITM
 credential swap, the DNS/egress chokepoint, and the fail-closed secret handling —
-is covered in [docs/guard-services/README.md](docs/guard-services/README.md).
+is covered in [docs/guard.md](docs/guard.md).
 
 ---
 
@@ -388,7 +388,7 @@ and on the roadmap — not something you should have to discover in a pinch:
   `curl | sh`) is planned; today you install with `npm i -g slopbox`.
 - **Auth methods beyond `header`.** The credential swap rewrites the `Authorization`
   header. `sigv4`, `Proxy-Authorization`, and body-carried credentials are not yet
-  swapped — see [docs/guard-services/README.md](docs/guard-services/README.md).
+  swapped — see [docs/guard.md](docs/guard.md).
 - **Cert rotation.** Each box's CA is long-lived and not yet rotated.
 - **`network.subnet` override** — the per-box subnet is auto-derived; pinning an
   explicit subnet is planned (see the networking note above).
@@ -399,7 +399,7 @@ and on the roadmap — not something you should have to discover in a pinch:
   Docker-in-Docker daemon), and the "all egress through the guard" boundary is the
   designed invariant, not yet a fully verified one: inner-container flow attribution
   and host-LAN reachability hardening are open items — see
-  [docs/guard-services/egress.md](docs/guard-services/egress.md).
+  [docs/guard-egress.md](docs/guard-egress.md).
 
 If one of these is a dealbreaker for you, open an issue rather than assuming the
 worst — several are deliberately small, and the design docs already spell out the
@@ -418,6 +418,6 @@ npm start        # node bin/slopbox.js up
 
 The codebase is layered with enforced boundaries (`eslint-plugin-boundaries`) and
 a no-import-cycles rule — see [eslint/boundaries.js](eslint/boundaries.js). Everything
-the guard does is covered under [docs/guard-services/](docs/guard-services/).
+the guard does is covered under [docs/](docs/).
 
 MIT © 2026 [`Slop Carleton`](mailto:slopbox@techpines.com)

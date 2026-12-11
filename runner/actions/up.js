@@ -74,9 +74,10 @@ export async function up({path = '.', mode, logs = false, open = true} = {}) {
   // Reap the backstop before optional host-browser work; warn if it was never consumed.
   if (await secrets.reapSecretsKey(box)) report.leftoverSecretsKey(box)
 
-  /* Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort; a
-     failed open never fails the command, and it is suppressed when following logs owns focus. */
-  if (open && !logs && browser.shouldAutoOpen()) await browser.openUrl(url)
+  /* Open in the host browser: interactive local TTY, unless `--no-open`. npm-style: prompt the
+     user to press ENTER (best-effort; a failed open never fails the command) and suppress it
+     when following logs owns focus. */
+  if (open && !logs && browser.shouldAutoOpen()) await browser.promptToOpen(url)
 
   if (!logs) return
   const {code, signal} = await docker.followLogs({...opts, service: box.agent.service})

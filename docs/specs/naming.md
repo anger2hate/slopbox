@@ -23,10 +23,10 @@ collision-safe, so it belongs where persistence and discoverability live.
 box up
 box down
 box status
-box clear
+box reset
 box list
-box auth
-box git <args...>          # git, run inside the box's workdir (see slopbox-git-spec.md)
+box setup
+box git <args...>          # git, run inside the box's workdir (see git.md)
 ```
 
 `box git status` is why the command is short: it is invoked reflexively, like a

@@ -54,3 +54,54 @@ export async function openUrl(url, {opener = null} = {}) {
     return false
   }
 }
+
+/*
+ * npm-style interactive open: show "Press ENTER to open in the browser..." (behind the same
+ * green spinner glyph the rest of the CLI uses) and wait for the user. ENTER opens; Esc (or
+ * Ctrl-C/Ctrl-D) dismisses the prompt and skips the browser; and after `idleMs` of no input the
+ * prompt times out and also skips the browser. Only an interactive local stdin sees the prompt
+ * and the wait; a non-TTY stdin (script/CI/SSH) opens directly and never blocks silently.
+ */
+export async function promptToOpen(url, {opener = null, stdin = process.stdin, idleMs = 15000} = {}) {
+  if (!stdin.isTTY) return openUrl(url, {opener})
+
+  const spinner = renderer.startSpinner('Press ENTER to open in the browser...')
+  if (!spinner) return openUrl(url, {opener}) // silent/non-TTY stderr: don't wait unseen
+
+  const outcome = await waitForDecision(stdin, idleMs)
+  renderer.stopSpinner()
+  if (outcome !== 'enter') return false
+  return openUrl(url, {opener})
+}
+
+/* Resolve the prompt to 'enter' | 'cancel' | 'timeout'. Raw mode gives us each keystroke as
+   bytes: ENTER (`\r`/`\n`) opens, Esc (`\x1b`), Ctrl-C (`\x03`), or stream end dismiss. An idle
+   timer caps the wait so the prompt can never hang a run. Raw mode is restored before resolving. */
+async function waitForDecision(stdin, idleMs) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (outcome) => {
+      if (settled) return
+      settled = true
+      clearTimeout(idleTimer)
+      if (typeof stdin.setRawMode === 'function') stdin.setRawMode(false)
+      stdin.off('data', onData)
+      stdin.off('end', onEnd)
+      stdin.pause()
+      resolve(outcome)
+    }
+    const onData = (chunk) => {
+      const bytes = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
+      if (/[\r\n]/.test(bytes)) finish('enter')
+      else if (bytes.includes('\u001b')) finish('cancel')
+      else if (bytes.includes('\u0003')) finish('cancel')
+    }
+    const onEnd = () => finish('cancel')
+    const idleTimer = setTimeout(() => finish('timeout'), idleMs)
+
+    if (typeof stdin.setRawMode === 'function') stdin.setRawMode(true)
+    stdin.on('data', onData)
+    stdin.on('end', onEnd)
+    stdin.resume()
+  })
+}

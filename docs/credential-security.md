@@ -1,8 +1,8 @@
 # Credential security and Docker VM sharing
 
-This guide explains the security choices behind the `slopbox auth`
+This guide explains the security choices behind the `slopbox setup`
 setup flow and accompanies that command. Engineering behavior and failure
-handling live in the separate [`slopbox auth` specification](slopbox-auth-spec.md).
+handling live in the separate [`slopbox setup` specification](specs/setup.md).
 
 ## The short version
 
@@ -14,7 +14,7 @@ Give the Docker VM access to:
   ~/.dsh       dsh configuration and credentials
 
 Then run:
-  slopbox auth   # configure providers; rerun to make changes
+  slopbox setup   # configure providers; rerun to make changes
   slopbox up     # normal development in a guarded box
 ```
 
@@ -47,7 +47,7 @@ Two details matter:
 1. The credential filename is **`.credentials.yaml`**, including the leading
    dot.
 2. Provider setup needs more than that file. Dsh also writes provider
-   configuration under `profiles/`, which is why `slopbox auth` mounts the whole
+   configuration under `profiles/`, which is why `slopbox setup` mounts the whole
    home rather than just one credential file.
 
 Although provider API keys may be the most obvious secrets, `.credentials.yaml`
@@ -59,9 +59,9 @@ Dsh gives the local credential file owner-only permissions. Your normal host
 user must also own the directory and file so that future setup and key rotation
 continue to work.
 
-## What `slopbox auth` does
+## What `slopbox setup` does
 
-`slopbox auth` starts a temporary dsh setup container whose purpose is to let
+`slopbox setup` starts a temporary dsh setup container whose purpose is to let
 dsh manage its own configuration safely:
 
 - The entire host `~/.dsh` is mounted read-write into that setup container.
@@ -103,7 +103,7 @@ that currently contains the whole parsed master document plus resolved service
 keys because it is the trusted component that authenticates requests on the
 agent's behalf.
 
-See the [guard security guide](guard-services/README.md) for the request-broker
+See the [guard security guide](guard.md) for the request-broker
 and sealed-secret details.
 
 ## Persistent master-home sharing: the actual risk
@@ -154,7 +154,7 @@ credential confidentiality against a fully compromised VM with a running guard.
 
 | Approach | Master `~/.dsh` persistently shared with the VM? | Main benefit | Main cost |
 |---|---:|---|---|
-| **Recommended: `slopbox auth` with a persistent share** | Yes | Simplest setup and rotation; automatic dsh-version matching | A VM compromise could expose the master dsh home |
+| **Recommended: `slopbox setup` with a persistent share** | Yes | Simplest setup and rotation; automatic dsh-version matching | A VM compromise could expose the master dsh home |
 | **Temporary VM share** | Only while configuring | Uses the same easy setup UI without leaving the master-home share enabled | Requires provider-specific changes and may require a VM restart |
 | **One-off host-native dsh** | No VM share required | Dsh manages both files and profiles directly on the host | Requires host Node/npm and running a full dsh process outside the setup container |
 | **Manual host-file editing** | No VM share required | No setup UI or additional dsh process is required | You must preserve dsh schemas, provider references, ownership, and permissions yourself |
@@ -167,7 +167,7 @@ If you like the setup UI but do not want to leave the directory available to
 the VM:
 
 1. Use your Colima or Docker Desktop controls to make `~/.dsh` available.
-2. Run `slopbox auth` and save your provider configuration.
+2. Run `slopbox setup` and save your provider configuration.
 3. Stop the setup command.
 4. Use the same provider controls to remove or narrow the share.
 
@@ -251,7 +251,7 @@ formats itself.
 The normal flow is:
 
 ```sh
-slopbox auth
+slopbox setup
 # Save the new or changed credential in Settings → Models.
 # Press Ctrl-C.
 

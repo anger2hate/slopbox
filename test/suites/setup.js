@@ -13,7 +13,7 @@ import {
   AUTH_IMAGE_TAG
 } from '#runner/agent/home.js'
 import {pollDshToken, waitForToken} from '#runner/agent/dsh.js'
-import {auth, runArgsFor} from '#runner/actions/auth.js'
+import {setup, runArgsFor} from '#runner/actions/setup.js'
 import {setOutput, setError} from '#runner/util/renderer.js'
 
 vi.mock('#runner/wrappers/docker.js', () => ({
@@ -226,7 +226,7 @@ describe('runArgsFor (docker arguments)', () => {
   })
 })
 
-describe('auth lifecycle and cleanup', () => {
+describe('setup lifecycle and cleanup', () => {
   let lines
   let errors
   let root
@@ -265,7 +265,7 @@ describe('auth lifecycle and cleanup', () => {
   it('runs the happy path, prints the loopback URL, and stops on interrupt', async () => {
     const timer = setTimeout(() => process.emit('SIGINT'), 60)
     try {
-      await auth()
+      await setup()
     } finally {
       clearTimeout(timer)
     }
@@ -282,7 +282,7 @@ describe('auth lifecycle and cleanup', () => {
 
     const timer = setTimeout(() => process.emit('SIGINT'), 60)
     try {
-      await expect(auth()).rejects.toThrow(/failed to remove/)
+      await expect(setup()).rejects.toThrow(/failed to remove/)
     } finally {
       clearTimeout(timer)
     }
@@ -293,7 +293,7 @@ describe('auth lifecycle and cleanup', () => {
     docker.containerLogs.mockResolvedValue('booting...')
     const timer = setTimeout(() => process.emit('SIGINT'), 30)
     try {
-      await auth()
+      await setup()
     } finally {
       clearTimeout(timer)
     }
@@ -312,7 +312,7 @@ describe('auth lifecycle and cleanup', () => {
       Config: {Labels: authLabels(canonical)}
     }]))
 
-    const outcome = auth()
+    const outcome = setup()
     await expect(outcome).rejects.toThrow(/already running/)
     await expect(outcome).rejects.toThrow(/docker rm -f/)
     expect(docker.build).not.toHaveBeenCalled()
@@ -322,8 +322,8 @@ describe('auth lifecycle and cleanup', () => {
     docker.inspect.mockReset()
     docker.inspect.mockResolvedValue(JSON.stringify([{State: {Running: true}, Config: {Labels: {}}}]))
 
-    const outcome = auth()
-    await expect(outcome).rejects.toThrow(/not a slopbox auth setup/)
+    const outcome = setup()
+    await expect(outcome).rejects.toThrow(/not a slopbox setup/)
     await expect(outcome).rejects.not.toThrow(/docker rm -f/)
     expect(docker.build).not.toHaveBeenCalled()
   })
@@ -332,14 +332,14 @@ describe('auth lifecycle and cleanup', () => {
     // First inspect is the duplicate check (not found); the poll then hits a daemon failure.
     inspectSequence([NO_SUCH, DAEMON_DOWN])
 
-    await expect(auth()).rejects.toThrow(/could not inspect/)
+    await expect(setup()).rejects.toThrow(/could not inspect/)
   })
 
   it('throws and stops on early container exit before the URL prints, with diagnostics', async () => {
     docker.containerLogs.mockResolvedValue('booting...\nsome boot error')
     inspectSequence([NO_SUCH, EXITED])
 
-    const outcome = auth()
+    const outcome = setup()
     await expect(outcome).rejects.toThrow(/exited before printing its URL/)
     await expect(outcome).rejects.toThrow(/some boot error/)
     expect(docker.stop).toHaveBeenCalled()
@@ -354,7 +354,7 @@ describe('auth lifecycle and cleanup', () => {
     })
     docker.containerLogs.mockResolvedValue('booting...')
 
-    await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow(/timed out/)
+    await expect(setup({timeoutMs: 10, intervalMs: 2})).rejects.toThrow(/timed out/)
     expect(docker.stop).toHaveBeenCalled()
   })
 
@@ -364,7 +364,7 @@ describe('auth lifecycle and cleanup', () => {
     await writeFile(join(home, 'keep.txt'), 'keep')
     docker.containerLogs.mockResolvedValue('booting...')
 
-    await expect(auth({timeoutMs: 10, intervalMs: 2})).rejects.toThrow()
+    await expect(setup({timeoutMs: 10, intervalMs: 2})).rejects.toThrow()
     expect(existsSync(join(home, 'keep.txt'))).toBe(true)
   })
 })
