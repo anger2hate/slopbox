@@ -186,7 +186,7 @@ slopbox setup container. Run this from an empty scratch directory and use it
 only for configuration:
 
 ```sh
-npx --yes @deepseek-ai/dsh@0.2.0-rc.2 --profile web
+npx --yes @deepseek-ai/dsh@0.2.2-rc.5 --profile web
 ```
 
 Then:

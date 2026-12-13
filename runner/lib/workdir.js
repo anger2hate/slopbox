@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs'
 import {mkdir, rm} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {clone} from '#runner/wrappers/git.js'
+import {clone, copyOriginIdentity} from '#runner/wrappers/git.js'
 import {copyTree} from '#runner/util/fs.js'
 
 /*
@@ -27,6 +27,13 @@ const SKIP_ENTRIES = new Set(['.slopbox'])
 
 const ignoreSlopbox = (entry) => SKIP_ENTRIES.has(entry)
 
+// Clone src into dest and carry over the origin's author identity (see copyOriginIdentity).
+async function cloneRepo({src, dest}) {
+  await clone(src, dest)
+  await copyOriginIdentity(src, dest)
+  return dest
+}
+
 // Ensure a persistent repo clone (resumed if present); read-only repos regenerate instead.
 async function ensureRepoPersistent({src, dest}) {
   if (existsSync(join(dest, '.git'))) return dest
@@ -36,8 +43,7 @@ async function ensureRepoPersistent({src, dest}) {
     )
   }
 
-  await clone(src, dest)
-  return dest
+  return await cloneRepo({src, dest})
 }
 
 /* The generic per-mount provisioner. Given a resolved target it returns the provisioned path:
@@ -57,8 +63,7 @@ export async function ensureContent({src, dest, mode, readOnly}) {
     if (!readOnly) return await ensureRepoPersistent({src, dest})
     // read-only repo: fresh snapshot on each up.
     await rm(dest, {recursive: true, force: true})
-    await clone(src, dest)
-    return dest
+    return await cloneRepo({src, dest})
   }
 
   // dir mode.

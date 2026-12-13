@@ -352,7 +352,8 @@ your directory (regenerated on each `slopbox up`). The `workdir` directory:
 - is **git-ignored** in *your* repository (add `.slopbox` to `.gitignore` — no
   trailing slash, which would miss the symlink),
 - in repo mode has its **own** `.git`, so the agent works on a genuine clone with
-  its own history,
+  its own history — and inherits your repo's author identity (`user.name`,
+  `user.email`) plus signing/line-ending settings so its commits look like yours,
 - is the thing the agent actually mounts and edits (read-only in dir mode).
 
 In dir mode the agent's write target is the same `workdir/` directory, mounted

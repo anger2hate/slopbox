@@ -1,7 +1,17 @@
 
 FROM node:22.23.4-slim
 
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+
+# Enable corepack and prepare pnpm
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
 ARG DSH_VERSION=0.2.0-rc.2
+
+# Install dsh.
+RUN pnpm install -g @deepseek-ai/dsh@${DSH_VERSION} \
+ && pnpm cache clean
 
 # Docker-in-Docker opt-in (agent.dind, consumed by the entrypoint's dockerd gate).
 # Off by default: the docker daemon is only installed when DIND=true is passed as a
@@ -45,10 +55,6 @@ RUN if [ "${DIND}" = "true" ]; then \
       && rm get-docker.sh \
       && rm -rf /var/lib/apt/lists/*; \
     fi
-
-# Install dsh.
-RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
- && npm cache clean --force
 
 # Install the entrypoint's own dependencies (the `yaml`/`dotenv` parsers the credential-placement
 # service uses; versions match the runner's).

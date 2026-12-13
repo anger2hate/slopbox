@@ -125,11 +125,16 @@ passthrough arm accepts arbitrary git arguments.
 ## 5. Relationship to the agent's own origin
 
 This spec does **not** change what the agent sees. The repo-mode clone is
-produced by a bare `git clone src dest` (see `runner/wrappers/git.js`), which
-copies `origin` from the host source path — a path the agent cannot reach, so
-its own `git push` will always fail. That confusion is a separate, orthogonal
-DX issue (stripping or redirecting the clone's `origin`) and is out of scope
-here.
+produced by `git clone src dest` followed by an author-identity carry (see
+`runner/wrappers/git.js` `copyOriginIdentity`), which copies a small allowlist
+of author/signing config from the origin repo's effective config into the
+clone's local config: `user.name`, `user.email`, `user.signingkey`,
+`commit.gpgsign`, `tag.gpgsign`, `core.autocrlf`, and `core.fileMode`. `git
+clone` alone copies `origin` from the host source path
+— a path the agent cannot reach, so its own `git push` will always fail — and
+deliberately omits author identity, so without the carry the clone would commit
+as the container default rather than the author. Stripping or redirecting the
+clone's `origin` is a separate, orthogonal DX issue and is out of scope here.
 
 `slopbox git` is therefore one-directional: it gives the *host* a window into
 the agent's clone. It does not give the agent a reachable remote.

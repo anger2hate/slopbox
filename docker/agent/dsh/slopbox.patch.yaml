@@ -1,7 +1,10 @@
 
+# `host` is the concrete bind address (dsh ≥ 0.2.1 rejects 0.0.0.0). The baked
+# loopback value is the correct default for `slopbox setup`'s loopback-only auth
+# container; the agent entrypoint rewrites it to the agent's own sandbox_net IP.
 - id: webserver
   config:
-    host: 0.0.0.0
+    host: 127.0.0.1
     port: 3080
     compression: gzip
     compressionLevel: 1

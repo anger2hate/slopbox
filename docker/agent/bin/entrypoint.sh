@@ -34,4 +34,15 @@ if [ -f /root/.slopbox/agent/manifest.json ]; then
 fi
 
 PATCH=/usr/local/etc/slopbox.patch.yaml
+
+# dsh ≥ 0.2.1 rejects a wildcard `webserver.host` (0.0.0.0) at load; it must be one
+# concrete address of a local interface. The baked patch defaults to loopback (for
+# `slopbox setup`'s loopback-only container); here the agent serves over sandbox_net,
+# so bind its own static IP there — the guard relays the host UI to it.
+if [ -n "${SLOPBOX_AGENT_IP:-}" ]; then
+  RUNTIME_PATCH=/tmp/slopbox.patch.yaml
+  sed "s/host: 127.0.0.1/host: ${SLOPBOX_AGENT_IP}/" "${PATCH}" > "${RUNTIME_PATCH}"
+  PATCH=${RUNTIME_PATCH}
+fi
+
 exec dsh --profile web --patch "${PATCH}" --no-open "$@"
