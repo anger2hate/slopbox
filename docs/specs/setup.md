@@ -156,7 +156,7 @@ Start a detached container directly with `docker run`:
 docker run --rm --detach --init \
   --name <deterministic-per-master-name> \
   --label <slopbox-auth-labels> \
-  --entrypoint dsh \
+  --entrypoint /usr/local/bin/setup-entrypoint.sh \
   --user <host-uid>:<host-gid> \
   --workdir /tmp \
   --env DSH_HOME=/dsh-home \
@@ -165,17 +165,14 @@ docker run --rm --detach --init \
   --publish 127.0.0.1::3080 \
   --cap-drop ALL \
   --security-opt no-new-privileges \
-  <setup-image> \
-  --profile web \
-  --patch /usr/local/etc/slopbox.patch.yaml \
-  --no-open
+  <setup-image>
 ```
 
 The normative requirements are:
 
 | Concern | Requirement |
 |---|---|
-| Process | Invoke `dsh --profile web` directly with the existing listen patch and `--no-open`; never run the DinD/agent entrypoint. |
+| Process | Run the setup entrypoint (`/usr/local/bin/setup-entrypoint.sh`), a minimal variant of the agent entrypoint that skips guard/DinD/CA/credentials but still binds dsh to a concrete reachable address before `exec dsh --profile web --patch … --no-open`. Never run the DinD/agent entrypoint. |
 | Home | Mount the whole master home read-write at `/dsh-home`; set `DSH_HOME=/dsh-home` and a writable non-project `HOME`. |
 | Ownership | Use host UID/GID mapping on POSIX hosts so subsequent non-root auth and `up` runs can manage the files. |
 | Exposure | Publish port 3080 to an ephemeral `127.0.0.1` port only. Never publish on all host interfaces. |
@@ -184,8 +181,10 @@ The normative requirements are:
 | Network | Permit ordinary outbound setup traffic for dsh/provider behavior; no guard participates. |
 | Lifecycle | Use `--init`, `--rm`, a deterministic per-master name, and identifying labels. |
 
-The Web patch may listen broadly **inside** the container; the loopback-only
-host publish is the external boundary.
+The Web patch binds a concrete address inside the container (the setup entrypoint
+rewrites the baked loopback default to the container's own primary IPv4), because
+Docker's port publish DNATs host traffic to that interface; the loopback-only host
+publish remains the external boundary.
 
 After launch, query `docker port` for the actual host address. Any failure after
 container creation enters the cleanup path.

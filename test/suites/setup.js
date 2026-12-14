@@ -184,18 +184,21 @@ describe('runArgsFor (docker arguments)', () => {
     expect(args).toContain('--name')
     expect(args).toContain('slopbox-auth-abc123')
     expect(args).toContain('--entrypoint')
-    expect(args).toContain('dsh')
+    expect(args).toContain('/usr/local/bin/setup-entrypoint.sh')
     expect(args).toContain('--workdir')
     expect(args).toContain('/tmp')
     expect(args).toContain(AUTH_IMAGE_TAG)
-    expect(args).toContain('--profile')
-    expect(args).toContain('web')
-    expect(args).toContain('--no-open')
 
     expect(args).toContain('--volume')
     expect(args).toContain(`${HOME}:/dsh-home`)
     expect(args).toContain('--env')
     expect(args).toContain('DSH_HOME=/dsh-home')
+
+    // The setup entrypoint owns the dsh flags (`--profile web --patch … --no-open`), so the
+    // run args carry only container/runtime facts — no dsh args leak onto the command line.
+    expect(args).not.toContain('--profile')
+    expect(args).not.toContain('--patch')
+    expect(args).not.toContain('--no-open')
 
     // Run as root (image default): no --user, no cap/privilege restrictions.
     expect(args).not.toContain('--user')

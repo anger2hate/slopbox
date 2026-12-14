@@ -18,8 +18,7 @@ import {UserError} from '#runner/util/user-error.js'
 const AGENT_DOCKERFILE = fileURLToPath(new URL('../../docker/agent/Dockerfile', import.meta.url))
 const AGENT_CONTEXT = fileURLToPath(new URL('../../docker/agent/', import.meta.url))
 
-// The container-resident dsh Web listen patch + exposed port (already in the image).
-const CONTAINER_PATCH = '/usr/local/etc/slopbox.patch.yaml'
+// The container-resident exposed dsh Web port (the listen patch lives in the image).
 const WEB_PORT = 3080
 
 // Container-side mount point for the whole master home and a writable, non-project HOME.
@@ -159,15 +158,12 @@ export function runArgsFor(master, name, labels) {
     '--init',
     '--name', name,
     ...labelArgs,
-    '--entrypoint', 'dsh',
+    '--entrypoint', '/usr/local/bin/setup-entrypoint.sh',
     '--workdir', CONTAINER_WORKDIR,
     '--env', `DSH_HOME=${CONTAINER_HOME}`,
     '--volume', `${master}:${CONTAINER_HOME}`,
     '--publish', `127.0.0.1::${WEB_PORT}`,
-    home.AUTH_IMAGE_TAG,
-    '--profile', 'web',
-    '--patch', CONTAINER_PATCH,
-    '--no-open'
+    home.AUTH_IMAGE_TAG
   ]
 }
 

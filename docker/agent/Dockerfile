@@ -84,6 +84,7 @@ COPY bashrc /root/.bashrc
 EXPOSE 3080
 
 COPY bin/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY bin/setup-entrypoint.sh /usr/local/bin/setup-entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/setup-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
