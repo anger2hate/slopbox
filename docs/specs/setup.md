@@ -90,18 +90,17 @@ under the box-scoped verbs. A successful run has this shape:
 ```text
 $ slopbox setup
 
-preparing dsh configuration at /home/alice/.dsh
-waiting for dsh to print its URL ...
-
-  setup UI : http://127.0.0.1:52184/?token=abc123
+  ✓ master home /home/alice/.dsh
+  ✓ setup web url http://127.0.0.1:52184/?token=abc123
+  ✓ setup UI ready (4.12s)
 
 Open Settings → Models to configure a provider and API key.
 Use this instance for setup only, not for agent tasks.
 Press Ctrl-C when finished.
 
 ^C
-  setup container stopped and removed
-  dsh configuration remains at /home/alice/.dsh
+  ✓ setup container stopped and removed
+  ✓ dsh configuration remains at /home/alice/.dsh
 
   next: cd ~/repo && slopbox up
   note: rerun `slopbox up` in each existing box after changing credentials

@@ -32,6 +32,7 @@ const INTERRUPTED = Symbol('interrupted')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function setup({timeoutMs, intervalMs, open = true} = {}) {
+  const startedAt = performance.now()
   const canonical = await home.prepareMasterHome()
   report.preparing(canonical)
 
@@ -57,21 +58,26 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
     await assertNoExistingAuth(name, labels)
     throwInterruptedIf(controller.signal)
 
-    report.building()
-    await docker.build({tag: home.AUTH_IMAGE_TAG, file: AGENT_DOCKERFILE, context: AGENT_CONTEXT})
+    await report.building((onOutput) =>
+      docker.build({
+        tag: home.AUTH_IMAGE_TAG,
+        file: AGENT_DOCKERFILE,
+        context: AGENT_CONTEXT,
+        onOutput
+      })
+    )
     throwInterruptedIf(controller.signal)
 
-    report.starting()
     await docker.runDetached({args: runArgsFor(canonical, name, labels)})
     started = true
 
-    const result = await dsh.pollDshToken({
+    const result = await report.webUiStarting(() => dsh.pollDshToken({
       poll: async () => docker.containerLogs({name}),
       hasExited: async () => !(await containerRunning(name)),
       timeoutMs,
       intervalMs,
       signal: controller.signal
-    })
+    }))
 
     if (result.kind === 'interrupted') throw INTERRUPTED
     if (result.kind === 'stopped') {
@@ -94,7 +100,7 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
       throw new UserError('could not read the published setup port')
     }
     const url = dsh.webUrl(address, result.token)
-    report.ready(url)
+    report.ready(url, performance.now() - startedAt)
 
     /* Open in the host browser: interactive local TTY, unless `--no-open`. npm-style: prompt the
        user to press ENTER (best-effort; a failed open never fails the command), matching `up`. */
