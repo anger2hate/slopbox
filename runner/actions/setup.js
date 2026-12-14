@@ -96,8 +96,9 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
     const url = dsh.webUrl(address, result.token)
     report.ready(url)
 
-    // Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort.
-    if (open && browser.shouldAutoOpen()) await browser.openUrl(url)
+    /* Open in the host browser: interactive local TTY, unless `--no-open`. npm-style: prompt the
+       user to press ENTER (best-effort; a failed open never fails the command), matching `up`. */
+    if (open && browser.shouldAutoOpen()) await browser.promptToOpen(url)
 
     // Keep the CLI alive until Ctrl-C or an unexpected container exit.
     while (!controller.signal.aborted && (await containerRunning(name))) {
