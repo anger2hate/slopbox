@@ -34,6 +34,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 export async function setup({timeoutMs, intervalMs, open = true} = {}) {
   const startedAt = performance.now()
   const canonical = await home.prepareMasterHome()
+  report.section('provisioning')
   report.preparing(canonical)
 
   const name = home.authContainerName(canonical)
@@ -58,6 +59,7 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
     await assertNoExistingAuth(name, labels)
     throwInterruptedIf(controller.signal)
 
+    report.section('starting')
     await report.building((onOutput) =>
       docker.build({
         tag: home.AUTH_IMAGE_TAG,

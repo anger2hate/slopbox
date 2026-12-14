@@ -2,6 +2,11 @@ import * as renderer from '#runner/util/renderer.js'
 
 // Setup narration mirrors `up`: dim check lines, a green success frame, dim/path values.
 
+// A dim section heading, visually distinct from the check lines it groups (same as up.js).
+export function section(label) {
+  renderer.log.info(renderer.style.dim(label))
+}
+
 export function preparing(master) {
   renderer.log.info(`  ${renderer.style.dim('✓')} master home ${renderer.style.path(master)}`)
 }

@@ -90,7 +90,9 @@ under the box-scoped verbs. A successful run has this shape:
 ```text
 $ slopbox setup
 
+provisioning
   ✓ master home /home/alice/.dsh
+starting
   ✓ setup web url http://127.0.0.1:52184/?token=abc123
   ✓ setup UI ready (4.12s)
 
