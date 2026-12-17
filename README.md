@@ -1,63 +1,67 @@
-# slopbox
-
 <div align="center">
-  <p><strong>Keep the slop in the box.</strong></p>
-  <p>Security and autonomy for local coding agents.</p>
-  <p>
-    <a href="https://slopbox.tech">Website</a> ·
-    <a href="https://slopbox.tech/docs">Documentation</a> ·
-    <a href="#quick-start">Quick start</a>
-  </p>
+# slopbox
+**Keep the slop in the box.** · *Assume a hostile runtime for local coding agents. Security + autonomy in one command.*
+[Website](https://slopbox.tech) · [Documentation](https://slopbox.tech/docs) · [Quick start](#quick-start)
 </div>
 
-`slopbox` gives a dsh coding agent a dedicated Docker workspace, scoped to the folder
-you choose. Let the agent work autonomously without handing it the rest of your
-projects or your real API keys.
+> **Preview release.** Slopbox is young and opinionated — most importantly, it
+> does **not** run on Docker Desktop. See
+> [Requirements & limitations](https://slopbox.tech/docs/getting-started#requirements--limitations).
+
+---
+
+## What is Slopbox?
+Slopbox is an on-demand isolation layer for AI coding agents. Point it at a
+directory and it mounts that folder into an isolated Docker container with a
+sandboxed agent that can read, reason about, and edit it — without exposing the
+rest of your machine, your SSH keys, or your API keys.
+
+Unlike an all-access agent running on your laptop, Slopbox assumes the agent is
+**hostile by default**: the agent touches only the folder you give it, and every
+real credential is held by a separate trusted broker it can never see.
 
 ## Quick start
 
-> **Prerequisites:** Node.js with `npx`, plus Docker installed and running.
-
+**Prerequisites:** a supported Docker runtime (native Linux Docker Engine, or
+Colima — **not** Docker Desktop), plus `git`, `openssl`, and Node.js with `npx`.
 ```bash
-# Configure your model providers and credentials.
+# Add your model endpoints and credentials.
 npx slopbox setup
-
-# Start an agent for your repository.
+# Head to your repo and start an isolated agent.
 cd ~/your-repo
 npx slopbox up
 ```
 
-`up` prints the local agent UI URL and opens it in your browser when running
-interactively. Run the same command again to resume the existing box.
+`slopbox up` provisions a managed workdir and prints the local agent UI URL, opening it
+in your browser when run interactively. Run the same command again to resume the
+existing box.
 
-## Why slopbox?
-
-| | |
+## Why Slopbox?
+| Feature | Description |
 | --- | --- |
-| **Scoped workspaces** | Expose the folder you choose—not your whole home directory. |
-| **Container isolation** | Run the agent in a dedicated Docker environment. |
-| **Protected credentials** | Keep real model-provider keys with a separate, trusted guard instead of sending them to the agent. |
-| **Controlled networking** | Route agent traffic through a guard, with general egress disabled by default. |
-| **No Docker authoring** | Let slopbox generate the container configuration, networks, and mounts for you. |
+| **Scoped workspaces** | Expose the folder you choose — not your whole home directory. |
+| **Hostile-by-default agent** | The agent can't reach your SSH keys, API keys, or the host. |
+| **Protected credentials** | Real keys live with a separate trusted guard; the agent only sees placeholders. |
+| **Default-deny networking** | Agent traffic routes through the guard, with general egress off by default. |
+| **No Docker authoring** | Slopbox generates the Dockerfile, network, and mounts for you. |
 
 ## Everyday commands
-
 | Command | Purpose |
 | --- | --- |
-| `npx slopbox status` | Show the session, workspace, and configuration. |
-| `npx slopbox logs --follow` | Follow the running agent's output. |
-| `npx slopbox shell` | Open a shell inside the agent container. |
-| `npx slopbox down` | Stop the agent. |
+| `npx slopbox status` | Show a box's effective configuration and running state. |
+| `npx slopbox logs --follow` | Follow the agent's output. |
+| `npx slopbox shell` | Open a shell in the agent container. |
+| `npx slopbox git <args>` | Run git in the box's managed workdir. |
+| `npx slopbox down` | Stop the box, preserving its store. |
 | `npx slopbox list` | List the boxes on this machine. |
-| `npx slopbox reset` | Remove the current box and its slopbox store. |
-
-Run `npx slopbox --help` or `npx slopbox <command> --help` for all options.
+| `npx slopbox reset` | Delete the current box's store (destructive — no confirmation). |
+Run `npx slopbox --help` or `npx slopbox <command> --help` for every option.
 
 ## Documentation
-
-This README is just the overview. **The full guides live at
-[slopbox.tech/docs](https://slopbox.tech/docs)**, including configuration,
-workspace modes, credential security, and networking.
+The full guides — configuration, workspace
+modes, credential security, networking, and the CLI reference — live at
+[slopbox.tech/docs](https://slopbox.tech/docs). Start with
+[Getting Started](https://slopbox.tech/docs/getting-started).
 
 ## Development
 
@@ -68,5 +72,4 @@ npm run lint
 ```
 
 ## License
-
 [MIT](LICENSE) © 2026 Brad Carleton
