@@ -88,8 +88,9 @@ export function resolveGuard() {
 }
 
 /* Reads the merged config's `api_proxy:` table from the box and resolves each entry to
-   {name, hostname, ...} plus the resolved real key, pairing each with its `secrets:`
-   entry by key. Returns [] when no layer or `api_proxy:` is absent. */
+   {name, hostname, ...} plus the resolved real key. Each entry pairs with its credential
+   spec by key: an inline `api_proxy.<name>.secret` wins, else the matching top-level
+   `secrets:<name>` entry. Returns [] when no layer or `api_proxy:` is absent. */
 export async function resolveApiProxy(box) {
   const boxPath = typeof box === 'string' ? box : box?.path
   const config = await readMergedConfig(configPath(box), rootConfigPath(box))
@@ -100,7 +101,9 @@ export async function resolveApiProxy(box) {
   // box is the absolute box root, so relative `host.path` values resolve against it.
   const out = []
   for (const [name, raw] of Object.entries(entries)) {
-    const secret = (secrets && typeof secrets === 'object') ? secrets?.[name] : undefined
+    const registry = (secrets && typeof secrets === 'object') ? secrets?.[name] : undefined
+    // Inline spec wins over the shared registry; both support the full credential shape.
+    const secret = raw?.secret ?? registry
     const resolved = await resolveService(name, raw, secret, boxPath)
     if (resolved.hostname && resolved.endpoint) out.push(resolved)
   }

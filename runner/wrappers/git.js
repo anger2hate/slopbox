@@ -85,6 +85,48 @@ export async function gitRemoteUrl(repoPath, name) {
   }
 }
 
+// Read a config key as `git` sees it at cwd (local+global+system+includes); null when absent.
+export async function gitConfigGet(repoPath, key) {
+  try {
+    return await runGit(['config', '--get', key], {cwd: repoPath})
+  } catch {
+    return null
+  }
+}
+
+// Set a key in a repo's *local* config (into `.git/config`), never the global one.
+export function gitConfigSetLocal(repoPath, key, value) {
+  return runGit(['config', '--local', key, value], {cwd: repoPath})
+}
+
+/* Identity/config keys carried from a repo's origin into a freshly-cloned workdir. `git clone`
+   copies `remote.origin.url` and core settings, but deliberately does NOT carry author identity
+   (`user.name`/`user.email`) or local signing config — so the agent's clone would otherwise
+   commit as the container default, not the author. This is a conservative allowlist: identity
+   plus the safe bits an author expects to "just work", with everything secret-bearing
+   (remotes, hooks, url.*rewrites, proxies, credential refs, and command strings like
+   `core.sshCommand` that could embed a key path) excluded on purpose. */
+const IDENTITY_KEYS = [
+  'user.name',
+  'user.email',
+  'user.signingkey',
+  'commit.gpgsign',
+  'tag.gpgsign',
+  'core.autocrlf',
+  'core.fileMode'
+]
+
+/* After `clone(src, dest)`, copy the origin repo's allowlisted author/config into the clone's
+   local config. Idempotent and best-effort per key: a missing key in origin is skipped, and a
+   failure to read one key never aborts the copy of the rest. */
+export async function copyOriginIdentity(src, dest) {
+  for (const key of IDENTITY_KEYS) {
+    const value = await gitConfigGet(src, key)
+    if (value === null || value === '') continue
+    await gitConfigSetLocal(dest, key, value)
+  }
+}
+
 // Run a `git remote ...` subcommand in the host repo (used by the agent-remote wiring).
 export function gitRemoteCommand(repoPath, args) {
   return runGit(['remote', ...args], {cwd: repoPath})

@@ -138,7 +138,7 @@ export function isAllowedNetworkDomain(domain, entries = []) {
 /* Start the DNS forwarder. `allowlist` is the api_proxy hostname set; `networkAllowlist`
    contributes exact network hostnames. In 'off' mode lookups for non-allowed domains are
    REFUSED, closing the DNS exfiltration channel. */
-export function startDnsServer({allowlist = [], networkAllowlist = [], egressMode = 'on'} = {}) {
+export function startDnsServer({allowlist = [], networkAllowlist = [], egressMode = 'off'} = {}) {
   const server = dns2.createServer({
     udp: true,
     tcp: true,

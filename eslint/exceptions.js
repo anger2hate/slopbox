@@ -41,4 +41,10 @@ export default [
       // Nested package: cross-folder imports legitimately use ../ (no #agent/* self-alias inside).
       'no-restricted-imports': 'off'
     }
+  }, {
+    // Branding client half runs in the DSH browser module loader (window + loader `require`).
+    files: ['docker/agent/dsh/slopbox-branding/*.js'],
+    languageOptions: {
+      globals: {window: 'readonly', document: 'readonly'}
+    }
   }]

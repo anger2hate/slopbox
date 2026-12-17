@@ -202,6 +202,49 @@ describe('ensureWorkdir', () => {
     }
   })
 
+  it('carries the origin repo\'s author identity into the cloned workdir (repo mode)', async () => {
+    const dir = await tempDir()
+
+    try {
+      await writeFile(join(dir, 'hello.txt'), 'hi\n')
+      await git(['init'], dir)
+      await git(['config', 'user.name', 'Ada Lovelace'], dir)
+      await git(['config', 'user.email', 'ada@example.com'], dir)
+      await git(['add', 'hello.txt'], dir)
+      await git(['commit', '-m', 'init'], dir)
+
+      const workdir = await ensureWorkdir({config: {mode: 'repo', read_only: false}, host: {path: dir, workdir_path: workdirPath(dir)}})
+
+      // The clone inherits the origin author instead of the container/global default.
+      expect(await git(['config', '--get', 'user.name'], workdir)).toBe('Ada Lovelace')
+      expect(await git(['config', '--get', 'user.email'], workdir)).toBe('ada@example.com')
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('does not fail when the origin repo has no author identity set', async () => {
+    const dir = await tempDir()
+
+    try {
+      await writeFile(join(dir, 'hello.txt'), 'hi\n')
+      await git(['init'], dir)
+      await git(['add', 'hello.txt'], dir)
+      await git(['commit', '-m', 'init'], dir)
+
+      // Origin has no local user.name/email; the clone must still succeed with none copied.
+      const workdir = await ensureWorkdir({config: {mode: 'repo', read_only: false}, host: {path: dir, workdir_path: workdirPath(dir)}})
+      expect(existsSync(join(workdir, '.git'))).toBe(true)
+      // `git config --get` exits non-zero when the key is absent, so read it tolerantly.
+      const name = await new Promise((resolve) => {
+        execFile('git', ['config', '--get', 'user.name'], {cwd: workdir}, () => resolve(false))
+      })
+      expect(name).toBe(false)
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
   it('one-way syncs a dir-mode box into workdir/ (no git, regenerates each up)', async () => {
     const dir = await tempDir()
 

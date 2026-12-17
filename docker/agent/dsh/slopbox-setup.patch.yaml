@@ -1,0 +1,31 @@
+# Setup-only overlay for `slopbox setup`. Applied by setup-entrypoint.sh after
+# the profile layer and the baked slopbox.patch.yaml; normal boxes never see it.
+
+# 1. Enable the setup kiosk bundle (its own patch inserts the row disabled).
+- id: slopbox-setup
+  name: '@slopbox/dsh-setup'
+  disabled: false
+
+# 2. Suppress DSH's built-in first-run onboarding so Settings > Models is the
+#    first surface the user sees: acknowledge the versioned welcome notice and
+#    turn off the conditional DeepSeek credential step.
+- id: ui-settings-general
+  name: '@deepseek-ai/dsh-client-ui-settings-general'
+  config:
+    welcomeNoticeVersion: '2026-09-28.1'
+
+- id: ui-settings-models
+  name: '@deepseek-ai/dsh-client-ui-settings-models'
+  config:
+    credentialOnboarding: false
+
+# 3. Give first-use default-workspace creation a real directory. The setup
+#    container has no system Documents folder (and no `xdg-user-dir`), so the
+#    Host's Documents lookup fails and the client shows an "Unable to create
+#    default workspace" toast. Pointing the override inside the mounted master
+#    home makes initialization succeed silently; boxes seed their own
+#    workspace.json and never run this path.
+- id: workspace-controller
+  name: '@deepseek-ai/dsh-api-workspace-controller'
+  config:
+    documentsDirectory: /dsh-home/documents

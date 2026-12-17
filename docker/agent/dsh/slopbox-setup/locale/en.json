@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Slopbox setup",
+    "description": "Shows only the Slopbox wordmark in the sidebar and opens Settings > Models automatically during slopbox setup."
+  }
+}

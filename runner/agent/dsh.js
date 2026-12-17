@@ -86,7 +86,7 @@ export async function pollDshToken({
   }
 }
 
-// Return the box's agent dsh home, <box>/.slopbox/.dsh (in-container /root/.dsh).
+// Return the box's agent dsh home, <box>/.slopbox/.dsh (in-container /root/.slopbox/dsh/default).
 export function boxDshHome(box) {
   return join(box.host.store_path, '.dsh')
 }
@@ -142,7 +142,7 @@ async function seedWorkspace(box, workdir) {
  *
  * Takes the resolved `box` facts object (path + workdir ride on it), not raw primitives.
  * The shared "master" dsh home the profiles copy from resolves here — DSH_HOME_MASTER,
- * defaulting to ~/.dsh — and is none of the caller's business.
+ * defaulting to ~/.slopbox/dsh/default — and is none of the caller's business.
  */
 export async function seedDshHome(box) {
   const {workdir} = box.agent

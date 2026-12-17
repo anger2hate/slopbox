@@ -81,8 +81,8 @@ function fileArgs(files) {
  */
 
 // Build the setup image: `docker build -t <tag> -f <file> <context>` (cached every run).
-export function build({tag, file, context, env = process.env} = {}) {
-  return run(['build', '--tag', tag, '--file', file, context], {capture: false, env})
+export function build({tag, file, context, env = process.env, onOutput} = {}) {
+  return run(['build', '--tag', tag, '--file', file, context], {capture: false, env, onOutput})
 }
 
 // Run a detached --rm container; captures id; `args` is the run tail sans the rm/detach flags.

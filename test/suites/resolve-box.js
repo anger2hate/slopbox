@@ -92,7 +92,7 @@ describe('resolveBox', () => {
       expect(box.agent.port).toBe(3080)
       expect(box.ui_relay.publish_service).toBe('guard')
       expect(box.network.subnet).toMatch(/^10\./)
-      expect(box.network.egress).toBe('on')
+      expect(box.network.egress).toBe('off')
       expect(box.runtime.running).toBe(false)
       expect(box.runtime.address).toBeNull()
       expect(box.config.raw).toBeNull()
@@ -118,6 +118,37 @@ describe('resolveBox', () => {
       expect(box.config.raw.workdir.mode).toBe('dir')
       expect(box.status.config_exists).toBe(true)
       expect(box.api_proxy[0]).toMatchObject({name: 'deepinfra', endpoint: 'https://api.deepinfra.com'})
+    } finally {
+      await rm(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('accepts an inline api_proxy secret without a secrets: registry', async () => {
+    const dir = await tempDir()
+    await writeConfig(
+      dir,
+      [
+        'api_proxy:',
+        '  slack:',
+        '    endpoint: https://slack.com',
+        '    auth: header',
+        '    secret:',
+        '      type: env',
+        '      path: ./.env',
+        '      name: SLACK_API_KEY'
+      ].join('\n')
+    )
+
+    try {
+      const box = await resolveBox({path: dir})
+
+      expect(box.api_proxy).toHaveLength(1)
+      expect(box.api_proxy[0]).toMatchObject({
+        name: 'slack',
+        endpoint: 'https://slack.com',
+        hostname: 'slack.com',
+        host: {type: 'env', path: './.env', name: 'SLACK_API_KEY'}
+      })
     } finally {
       await rm(dir, {recursive: true, force: true})
     }
@@ -247,7 +278,7 @@ describe('resolveBox', () => {
     }
   })
 
-  it('materializes egress from network.egress (default "on")', async () => {
+  it('materializes egress from network.egress (default "off")', async () => {
     const dir = await tempDir()
     await writeConfig(dir, 'network:\n  egress: off\n')
 

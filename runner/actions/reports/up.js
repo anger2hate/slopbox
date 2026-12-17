@@ -36,8 +36,8 @@ export function section(label) {
 
 /* Each probe reflects the stack's real post-up state — parallel to down.js's
    `resourceRemoved` checks — rather than claiming success from the docker invocation alone. */
-export function sandboxNetworkStarted(started) {
-  resourceStarted('sandbox', 'network', started)
+export function networkStarted(network, started) {
+  resourceStarted(network, 'network', started)
 }
 
 export function agentStarted(started) {

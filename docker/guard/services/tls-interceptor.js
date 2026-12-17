@@ -40,7 +40,7 @@ const HTTP_SERVER_PORT = Number(process.env.HTTP_SERVER_PORT || 8080) // 80  RED
 let hostLookup = new Map() // canonicalized hostname -> {name, hostname, key, fake}
 let networkLookup = new Map() // exact canonicalized hostname -> allowed TCP port set
 let signer = null // CA signer that mints per-SNI leaf certs (null until CA material arrives)
-let egressMode = 'on' // 'on' | 'off' — when 'off', non-allowlisted hosts are refused (no raw pipe out the guard's egress)
+let egressMode = 'off' // 'on' | 'off' — 'off' (default) refuses non-allowlisted hosts (no raw pipe out the guard's egress)
 
 /* The single authority-canonicalization rule shared by api_proxy map construction, lookups,
    SNI selection, network matching, and HTTP authority comparison: lowercase and remove one
@@ -487,10 +487,10 @@ function servePlainHttp(httpPort) {
 }
 
 // Start interception with separate credential-swap and no-rewrite network policy tables.
-export function startInterceptor({services, ca, egressMode: mode = 'on', networkAllowlist = []}) {
+export function startInterceptor({services, ca, egressMode: mode = 'off', networkAllowlist = []}) {
   hostLookup = buildHostLookup(services)
   networkLookup = buildNetworkLookup(networkAllowlist)
-  egressMode = mode === 'off' ? 'off' : 'on'
+  egressMode = mode === 'on' ? 'on' : 'off'
 
   // Log the resolved allowlist at startup so a missing/malformed service surfaces immediately.
   const entries = [...hostLookup.entries()].map(([hostname, s]) => ({hostname, name: s.name, hasKey: typeof s.key === 'string' && s.key.length > 0}))

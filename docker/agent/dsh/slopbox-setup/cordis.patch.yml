@@ -1,0 +1,7 @@
+# Slopbox setup kiosk bundle. The row ships disabled so normal boxes — which
+# seed this profile via `slopbox up` — keep the standard DSH UI. Only
+# setup-entrypoint.sh enables it, through a setup-only --patch overlay.
+- insert:
+    - id: slopbox-setup
+      name: '@slopbox/dsh-setup'
+      disabled: true

@@ -1,7 +1,17 @@
 
 FROM node:22.23.4-slim
 
-ARG DSH_VERSION=0.2.0-rc.2
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+
+# Enable corepack and prepare pnpm
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+ARG DSH_VERSION=0.2.2-rc.5
+
+# Install dsh.
+RUN pnpm install -g @deepseek-ai/dsh@${DSH_VERSION} \
+ && pnpm cache clean
 
 # Docker-in-Docker opt-in (agent.dind, consumed by the entrypoint's dockerd gate).
 # Off by default: the docker daemon is only installed when DIND=true is passed as a
@@ -46,10 +56,6 @@ RUN if [ "${DIND}" = "true" ]; then \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 
-# Install dsh.
-RUN npm install -g @deepseek-ai/dsh@${DSH_VERSION} \
- && npm cache clean --force
-
 # Install the entrypoint's own dependencies (the `yaml`/`dotenv` parsers the credential-placement
 # service uses; versions match the runner's).
 WORKDIR /usr/local/agent
@@ -58,8 +64,11 @@ RUN npm install --omit=dev
 COPY services/ ./services/
 COPY util/ ./util/
 
-# Run as root to allow docker in docker.
-ENV DSH_HOME=/root/.dsh
+# Run as root to allow docker in docker. DSH_HOME lives under /root/.slopbox/dsh/default
+# (not dsh's /root/.dsh) so an agent container's dsh home matches the host master-home
+# path slopbox resolves outside containers (~/.slopbox/dsh/default); this lets a nested
+# `slopbox setup` operate on the same home the agent itself uses.
+ENV DSH_HOME=/root/.slopbox/dsh/default
 
 # Disable session telemetry (any non-empty value opts out).
 ENV DSH_TELEMETRY_DISABLED=1
@@ -67,10 +76,33 @@ ENV DSH_TELEMETRY_DISABLED=1
 RUN mkdir -p ${DSH_HOME}/profiles/web \
  && chmod 700 ${DSH_HOME}
 
+# Slopbox branding: ship the DSH client bundle into the image and place the
+# wordmark asset where the bundle's `./assets/*` export resolves it. The
+# entrypoints install the bundle into the *effective* profile at runtime
+# (`/dsh-home` for setup, `/root/.slopbox/dsh/default` for the agent), because both are
+# bind-mounted over the image's own profile home.
+COPY dsh/slopbox-branding/ /usr/local/etc/slopbox/dsh-branding/
+COPY resources/slopbox-logo.png /usr/local/etc/slopbox/dsh-branding/lib/assets/slopbox-logo.png
+COPY resources/slopbox-logo-mark.png /usr/local/etc/slopbox/dsh-branding/lib/assets/slopbox-logo-mark.png
+COPY resources/slopbox-logo-name.png /usr/local/etc/slopbox/dsh-branding/lib/assets/slopbox-logo-name.png
+
+# Overwrite the shipped web favicon + browser title with Slopbox's. These are
+# baked into the frontend dist and compiled layout bundle (not reachable by a
+# plugin slot), so patch them at build time after the favicon assets land.
+COPY bin/apply-branding.sh /usr/local/bin/apply-branding.sh
+RUN chmod +x /usr/local/bin/apply-branding.sh \
+ && /usr/local/bin/apply-branding.sh
+
+# Slopbox setup kiosk: ship the DSH client bundle that strips the sidebar and
+# auto-opens Settings > Models during `slopbox setup`. Disabled by default so
+# seeded boxes keep the standard UI; setup-entrypoint.sh enables it.
+COPY dsh/slopbox-setup/ /usr/local/etc/slopbox/dsh-setup/
+
 ARG WORKDIR=/slopbox
 WORKDIR ${WORKDIR}
 
 COPY dsh/slopbox.patch.yaml /usr/local/etc/slopbox.patch.yaml
+COPY dsh/slopbox-setup.patch.yaml /usr/local/etc/slopbox-setup.patch.yaml
 
 # Interactive `slopbox shell` prompt (service@project cwd) — sourced by bash's ~/.bashrc.
 COPY bashrc /root/.bashrc
@@ -78,6 +110,7 @@ COPY bashrc /root/.bashrc
 EXPOSE 3080
 
 COPY bin/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY bin/setup-entrypoint.sh /usr/local/bin/setup-entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/setup-entrypoint.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

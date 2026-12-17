@@ -30,7 +30,7 @@ const dirBox = {
 describe('agentVolumes', () => {
   it('lists the four base agent mounts in compose short syntax', () => {
     expect(agentVolumes(dirBox)).toEqual([
-      '/store/projects/data-abc12345/.dsh:/root/.dsh',
+      '/store/projects/data-abc12345/.dsh:/root/.slopbox/dsh/default',
       '/store/projects/data-abc12345/ca/ca.crt:/root/.slopbox/ca/ca.crt:ro',
       '/store/projects/data-abc12345/workdir:/data:ro',
       '/store/projects/data-abc12345/agent/manifest.json:/root/.slopbox/agent/manifest.json:ro'

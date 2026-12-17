@@ -8,6 +8,59 @@ const modeProperty = {
   'enum': ['dir', 'repo']
 }
 
+// Credential spec shared by top-level `secrets:` and inline `api_proxy.<name>.secret`.
+const secretSpec = {
+  'type': 'object',
+  'additionalProperties': false,
+  'properties': {
+    'secret_transform': {
+      'description': 'How the agent-side fake is produced.',
+      'type': 'string',
+      'enum': ['default'],
+      'default': 'default'
+    },
+    // Compact-shared fields (applied to whichever side does not override them).
+    'type': {
+      'description': 'Credential file format: yaml | yml | json | env (flat KEY=value). Explicit when the filename is ambiguous; host and agent may differ.',
+      'type': 'string',
+      'enum': ['yaml', 'yml', 'json', 'env']
+    },
+    'path': {
+      'description': 'Path to the credential file (~ expanded).',
+      'type': 'string'
+    },
+    'name': {
+      'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY); for an env file, the bare variable name (DEEPINFRA_API_KEY).',
+      'type': 'string'
+    },
+    'host': {
+      'description': 'How the runner retrieves the REAL key (→ guard).',
+      'type': 'object',
+      'additionalProperties': false,
+      'properties': {
+        'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
+        'path': {'type': 'string'},
+        'name': {'type': 'string'}
+      }
+    },
+    'agent': {
+      'description': 'Where to write the generated fake (a slot, not a value).',
+      'type': 'object',
+      'additionalProperties': false,
+      'properties': {
+        'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
+        'path': {'type': 'string'},
+        'name': {'type': 'string'},
+        'fake': {
+          'description': 'A human-supplied literal fake for APIs that need a specific, non-random value.',
+          'type': 'string',
+          'minLength': 16
+        }
+      }
+    }
+  }
+}
+
 set('config-file', {
   'type': 'object',
   'additionalProperties': false,
@@ -68,7 +121,7 @@ set('config-file', {
           'description': 'Whether the agent may reach the network at all. off blocks everything except the guard and declared exceptions.',
           'type': 'string',
           'enum': ['on', 'off'],
-          'default': 'on'
+          'default': 'off'
         },
         'allowlist': {
           'description': 'Exact host:port exceptions enforced only when egress is off.',
@@ -92,57 +145,7 @@ set('config-file', {
     },
     'secrets': {
       'type': 'object',
-      'additionalProperties': {
-        'type': 'object',
-        'additionalProperties': false,
-        'properties': {
-          'secret_transform': {
-            'description': 'How the agent-side fake is produced.',
-            'type': 'string',
-            'enum': ['default'],
-            'default': 'default'
-          },
-          // Compact-shared fields (applied to whichever side does not override them).
-          'type': {
-            'description': 'Credential file format: yaml | yml | json | env (flat KEY=value). Explicit when the filename is ambiguous; host and agent may differ.',
-            'type': 'string',
-            'enum': ['yaml', 'yml', 'json', 'env']
-          },
-          'path': {
-            'description': 'Path to the credential file (~ expanded).',
-            'type': 'string'
-          },
-          'name': {
-            'description': 'Dotted path into the credential object (e.g. refs.DEEPINFRA_API_KEY); for an env file, the bare variable name (DEEPINFRA_API_KEY).',
-            'type': 'string'
-          },
-          'host': {
-            'description': 'How the runner retrieves the REAL key (→ guard).',
-            'type': 'object',
-            'additionalProperties': false,
-            'properties': {
-              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
-              'path': {'type': 'string'},
-              'name': {'type': 'string'}
-            }
-          },
-          'agent': {
-            'description': 'Where to write the generated fake (a slot, not a value).',
-            'type': 'object',
-            'additionalProperties': false,
-            'properties': {
-              'type': {'type': 'string', 'enum': ['yaml', 'yml', 'json', 'env']},
-              'path': {'type': 'string'},
-              'name': {'type': 'string'},
-              'fake': {
-                'description': 'A human-supplied literal fake for APIs that need a specific, non-random value.',
-                'type': 'string',
-                'minLength': 16
-              }
-            }
-          }
-        }
-      }
+      'additionalProperties': secretSpec
     },
     'api_proxy': {
       'type': 'object',
@@ -160,7 +163,9 @@ set('config-file', {
             'type': 'string',
             'enum': ['header'],
             'default': 'header'
-          }
+          },
+          // Inline credential spec; wins over a matching top-level `secrets:` entry.
+          'secret': secretSpec
         }
       }
     }

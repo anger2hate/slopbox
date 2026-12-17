@@ -333,6 +333,53 @@ describe('sealBoxSecrets', () => {
     }
   })
 
+  it('resolves an inline api_proxy secret and seals real key + generated fake', async () => {
+    const box = await tempDir()
+    const master = await tempDir()
+
+    try {
+      vi.stubEnv('DSH_HOME_MASTER', master)
+
+      // local.yaml: api_proxy with an inline secret (host + agent halves, full parity).
+      await mkdir(join(configPath(box), '..'), {recursive: true})
+      await writeFile(configPath(box), stringify({
+        api_proxy: {
+          deepinfra: {
+            endpoint: 'https://api.deepinfra.com',
+            secret: {
+              secret_transform: 'default',
+              host: {type: 'yaml', path: join(box, '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'},
+              agent: {type: 'yaml', path: join(box, '.slopbox', '.dsh', '.credentials.yaml'), name: 'refs.DEEPINFRA_API_KEY'}
+            }
+          }
+        }
+      }))
+      await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+
+      const resolved = await resolveTestBox(box)
+
+      expect(resolved.api_proxy).toHaveLength(1)
+      const service = resolved.api_proxy[0]
+      expect(service.key).toBe('real-deepinfra-key')
+      expect(service.hostname).toBe('api.deepinfra.com')
+      expect(service.host.name).toBe('refs.DEEPINFRA_API_KEY')
+      expect(service.agent.name).toBe('refs.DEEPINFRA_API_KEY')
+      expect(service.secret_transform).toBe('default')
+      expect(service.fake).toBeNull()
+
+      const seeded = await seedAgentConfig(resolved)
+      expect(seeded.fakes.get('deepinfra')).toBeTruthy()
+
+      const result = await sealBoxSecrets(resolved, seeded)
+      const decoded = JSON.parse(unseal(result.secretsBlob, result.secretsKey))
+      expect(decoded.api_proxy[0].fake).toBe(seeded.fakes.get('deepinfra'))
+      expect(decoded.api_proxy[0].key).toBe('real-deepinfra-key')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+      await rm(master, {recursive: true, force: true})
+    }
+  })
+
   it('generates fakes into the canonical manifest (no host-side store write)', async () => {
     const box = await tempDir()
     const master = await tempDir()
@@ -451,10 +498,10 @@ describe('seedAgentConfig (fresh install)', () => {
       // Auto-derived: host half defaults to the master store; agent half names the apiKeyEnv slot.
       expect(manifest.secrets.deepinfra.agent.name).toBe('refs.DEEPINFRA_API_KEY')
       // agent.path is container-resolved (NOT a host path) — the entrypoint's placement source of truth.
-      expect(manifest.secrets.deepinfra.agent.path).toBe('~/.dsh/.credentials.yaml')
+      expect(manifest.secrets.deepinfra.agent.path).toBe('~/.slopbox/dsh/default/.credentials.yaml')
       expect(manifest.secrets.deepinfra.host).toEqual({
         type: 'yaml',
-        path: '~/.dsh/.credentials.yaml',
+        path: '~/.slopbox/dsh/default/.credentials.yaml',
         name: 'refs.DEEPINFRA_API_KEY'
       })
       expect(manifest.secrets.modal.agent.name).toBe('refs.MODAL_API_KEY')

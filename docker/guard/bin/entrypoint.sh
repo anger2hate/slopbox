@@ -62,13 +62,13 @@ log() {
   echo "egress: $*"
 }
 
-# Egress policy: 'on' (default) = today's default-allow-through-the-guard router; 'off' =
-# the agent may reach only the guard and api_proxy hosts (no internet, no LAN).
+# Egress policy: 'off' (default) = the agent may reach only the guard and api_proxy hosts
+# (no internet, no LAN); 'on' = default-allow-through-the-guard router.
 # `off` is a hard boundary sealed in FORWARD — api_proxy hosts ride the TLS interceptor
 # (guard re-dials their origins out egress_net, so those flows are the guard's own, never
 # forwarded), and the guard's DNS/80/443/UI listeners are destinations on the guard itself
 # (INPUT, never FORWARD). So a terminal FORWARD REJECT lets only the guard remain reachable.
-EGRESS_MODE=${SLOPBOX_EGRESS:-on}
+EGRESS_MODE=${SLOPBOX_EGRESS:-off}
 
 # ---- destination policy: block what an untrusted agent must never reach ----
 # These live in FORWARD — one clean place — instead of a user-space dialer.

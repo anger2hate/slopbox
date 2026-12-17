@@ -1,29 +1,46 @@
 import * as renderer from '#runner/util/renderer.js'
 
+// ---- Provisioning section ---------------------------------------------------------------
+
+// A dim section heading, visually distinct from the check lines it groups (mirrors up.js).
+export function section(label) {
+  renderer.log.info(renderer.style.dim(label))
+}
+
+// The "beginning" check: the canonical master home the setup container will bind.
 export function preparing(master) {
-  renderer.log.info(`preparing dsh configuration at ${renderer.style.path(master)}`)
+  renderer.log.info(`  ${renderer.style.dim('✓')} dsh config ${renderer.style.dim('ready')} at ${renderer.style.path(master)}`)
 }
 
-export function building() {
-  renderer.log.info('building the setup image ...')
+// ---- Starting section (post-docker probes, mirroring up.js) -----------------------------
+
+// The action owns the operation; this report owns its visible progress and child attribution.
+export function buildingImage(operation) {
+  return renderer.withSpinner('building the setup image', operation, {tool: 'docker', fallback: false})
 }
 
-export function starting() {
-  renderer.log.info('waiting for dsh to print its URL ...')
+export function startingAgent(operation) {
+  return renderer.withSpinner('waiting for dsh to print its URL', operation, {tool: 'agent'})
 }
 
-// The setup URL is the sole stdout deliverable, rendered as a clickable blue link (spec §4).
-export function ready(url) {
-  renderer.output.link(url)
+// The URL is the sole stdout deliverable, rendered as a clickable blue link (spec §4).
+export function ready(url, elapsedMs) {
+  renderer.log.info(`  ${renderer.style.dim('✓ setup')} web url ${renderer.style.link(url)}`)
+  renderer.log.info(renderer.style.green(`✓ slopbox setup up (${seconds(elapsedMs)})`))
+  renderer.log.info(' ')
   renderer.log.info('Open Settings → Models to configure a provider and API key.')
-  renderer.log.info('Use this instance for setup only, not for agent tasks.')
   renderer.log.info('Press Ctrl-C when finished.')
+  renderer.log.info(' ')
+}
+
+// Hundredths-of-a-second precision ("3.23s").
+function seconds(ms) {
+  return `${(ms / 1000).toFixed(2)}s`
 }
 
 // Successful intentional shutdown: the container is already gone (cleanup precedes this).
 export function stopped(master) {
   renderer.log.success('setup container stopped and removed')
-  renderer.log.info(`  dsh configuration remains at ${renderer.style.path(master)}`)
 }
 
 // An intentional Ctrl-C that arrived before the URL was ready (still cleaned up).
@@ -32,8 +49,6 @@ export function interrupted() {
 }
 
 export function nextSteps() {
-  renderer.log.info(`  next: cd ~/repo && ${renderer.style.cmd('slopbox up')}`)
-  renderer.log.info('  note: rerun `slopbox up` in each existing box after changing credentials')
 }
 
 export function postflight({hasProfiles, hasCredentials}) {

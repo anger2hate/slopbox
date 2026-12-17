@@ -52,7 +52,8 @@ export async function up({path = '.', mode, logs = false, open = true} = {}) {
   await report.startingAgent((onOutput) => docker.up({...opts, onOutput}))
 
   // Probe each piece so the checks reflect the stack's real post-up state (mirror of down.js).
-  report.sandboxNetworkStarted(await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
+  report.networkStarted('sandbox', await docker.networkExists({name: `${box.host.project}_sandbox_net`}))
+  report.networkStarted('egress', await docker.networkExists({name: `${box.host.project}_egress_net`}))
   report.agentStarted(await docker.isRunning({...opts, service: box.agent.service}))
   report.guardStarted(await docker.isRunning({...opts, service: GUARD_SERVICE}))
 

@@ -34,4 +34,40 @@ if [ -f /root/.slopbox/agent/manifest.json ]; then
 fi
 
 PATCH=/usr/local/etc/slopbox.patch.yaml
+
+# dsh ≥ 0.2.1 rejects a wildcard `webserver.host` (0.0.0.0) at load; it must be one
+# concrete address of a local interface. The baked patch defaults to loopback (for
+# `slopbox setup`'s loopback-only container); here the agent serves over sandbox_net,
+# so bind its own static IP there — the guard relays the host UI to it.
+if [ -n "${SLOPBOX_AGENT_IP:-}" ]; then
+  RUNTIME_PATCH=/tmp/slopbox.patch.yaml
+  sed "s/host: 127.0.0.1/host: ${SLOPBOX_AGENT_IP}/" "${PATCH}" > "${RUNTIME_PATCH}"
+  PATCH=${RUNTIME_PATCH}
+fi
+
+# Install the Slopbox branding bundle into the effective web profile.
+#
+# Readiness means the linked module *resolves on disk*, not that its name merely
+# appears in package.json. A profile seeded from the setup master home can list the
+# bundle (and its `link:` dependency) while profile seeding (runner copyTree) dropped
+# the cross-filesystem symlink, leaving a dangling name that `dsh` cannot load. So we
+# re-add whenever the module is missing; `dsh plugin add` re-links it idempotently.
+#
+# Best-effort: a transient pnpm/link failure never blocks dsh boot.
+BRANDING_PKG="@slopbox/dsh-branding"
+BRANDING_DIR="/usr/local/etc/slopbox/dsh-branding"
+BRANDING_LINK="${DSH_HOME}/profiles/web/node_modules/${BRANDING_PKG}"
+if [ ! -r "${BRANDING_LINK}/package.json" ]; then
+  dsh plugin --profile web add -w "${BRANDING_DIR}" >/dev/null 2>&1 || true
+fi
+
+# Install the setup kiosk bundle too, so the disabled row it inserts stays
+# resolvable in seeded boxes. It remains disabled here: only setup enables it.
+SETUP_PKG="@slopbox/dsh-setup"
+SETUP_DIR="/usr/local/etc/slopbox/dsh-setup"
+SETUP_LINK="${DSH_HOME}/profiles/web/node_modules/${SETUP_PKG}"
+if [ ! -r "${SETUP_LINK}/package.json" ]; then
+  dsh plugin --profile web add -w "${SETUP_DIR}" >/dev/null 2>&1 || true
+fi
+
 exec dsh --profile web --patch "${PATCH}" --no-open "$@"

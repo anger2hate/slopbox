@@ -29,7 +29,7 @@ export function agentVolumes(box) {
   })
 
   const binds = [
-    `${box.host.store_path}/.dsh:/root/.dsh`,
+    `${box.host.store_path}/.dsh:/root/.slopbox/dsh/default`,
     `${box.host.store_path}/ca/ca.crt:${AGENT_CA_CERT}:ro`,
     workdirBind,
     `${box.host.store_path}/${AGENT_MANIFEST_REL}:${AGENT_MANIFEST}:ro`,

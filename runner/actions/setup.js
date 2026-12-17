@@ -18,8 +18,7 @@ import {UserError} from '#runner/util/user-error.js'
 const AGENT_DOCKERFILE = fileURLToPath(new URL('../../docker/agent/Dockerfile', import.meta.url))
 const AGENT_CONTEXT = fileURLToPath(new URL('../../docker/agent/', import.meta.url))
 
-// The container-resident dsh Web listen patch + exposed port (already in the image).
-const CONTAINER_PATCH = '/usr/local/etc/slopbox.patch.yaml'
+// The container-resident exposed dsh Web port (the listen patch lives in the image).
 const WEB_PORT = 3080
 
 // Container-side mount point for the whole master home and a writable, non-project HOME.
@@ -32,7 +31,11 @@ const INTERRUPTED = Symbol('interrupted')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function setup({timeoutMs, intervalMs, open = true} = {}) {
+  const startedAt = performance.now()
   const canonical = await home.prepareMasterHome()
+
+  // Provisioning: the durable master home the setup container binds — settled before Docker.
+  report.section('provisioning')
   report.preparing(canonical)
 
   const name = home.authContainerName(canonical)
@@ -57,21 +60,25 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
     await assertNoExistingAuth(name, labels)
     throwInterruptedIf(controller.signal)
 
-    report.building()
-    await docker.build({tag: home.AUTH_IMAGE_TAG, file: AGENT_DOCKERFILE, context: AGENT_CONTEXT})
+    report.section('starting')
+    await report.buildingImage((onOutput) => docker.build({
+      tag: home.AUTH_IMAGE_TAG,
+      file: AGENT_DOCKERFILE,
+      context: AGENT_CONTEXT,
+      onOutput
+    }))
     throwInterruptedIf(controller.signal)
 
-    report.starting()
     await docker.runDetached({args: runArgsFor(canonical, name, labels)})
     started = true
 
-    const result = await dsh.pollDshToken({
+    const result = await report.startingAgent(() => dsh.pollDshToken({
       poll: async () => docker.containerLogs({name}),
       hasExited: async () => !(await containerRunning(name)),
       timeoutMs,
       intervalMs,
       signal: controller.signal
-    })
+    }))
 
     if (result.kind === 'interrupted') throw INTERRUPTED
     if (result.kind === 'stopped') {
@@ -94,10 +101,13 @@ export async function setup({timeoutMs, intervalMs, open = true} = {}) {
       throw new UserError('could not read the published setup port')
     }
     const url = dsh.webUrl(address, result.token)
-    report.ready(url)
+    report.ready(url, performance.now() - startedAt)
 
-    // Auto-open in the host browser: interactive local TTY, unless `--no-open`. Best-effort.
-    if (open && browser.shouldAutoOpen()) await browser.openUrl(url)
+    // Raw mode turns Ctrl-C into a byte; a prompt interrupt aborts like a real SIGINT.
+    if (open && browser.shouldAutoOpen()) {
+      await browser.promptToOpen(url, {idleMs: 0, onInterrupt: () => controller.abort()})
+      throwInterruptedIf(controller.signal)
+    }
 
     // Keep the CLI alive until Ctrl-C or an unexpected container exit.
     while (!controller.signal.aborted && (await containerRunning(name))) {
@@ -142,7 +152,7 @@ function throwInterruptedIf(signal) {
   if (signal?.aborted) throw INTERRUPTED
 }
 
-// Build the `docker run` argument list per spec §4.3: root, loopback-only, no DinD/socket.
+// Build the `docker run` args (spec §4.3); the setup entrypoint owns the dsh flags + bind.
 export function runArgsFor(master, name, labels) {
   const labelArgs = Object.entries(labels).flatMap(([key, value]) => ['--label', `${key}=${value}`])
 
@@ -150,15 +160,12 @@ export function runArgsFor(master, name, labels) {
     '--init',
     '--name', name,
     ...labelArgs,
-    '--entrypoint', 'dsh',
+    '--entrypoint', '/usr/local/bin/setup-entrypoint.sh',
     '--workdir', CONTAINER_WORKDIR,
     '--env', `DSH_HOME=${CONTAINER_HOME}`,
     '--volume', `${master}:${CONTAINER_HOME}`,
     '--publish', `127.0.0.1::${WEB_PORT}`,
-    home.AUTH_IMAGE_TAG,
-    '--profile', 'web',
-    '--patch', CONTAINER_PATCH,
-    '--no-open'
+    home.AUTH_IMAGE_TAG
   ]
 }
 
@@ -172,13 +179,25 @@ async function teardown(name) {
   try {
     await docker.remove({name})
   } catch (cause) {
-    if (!isNotFound(cause)) {
+    // "already in progress" and "not found" both mean the container is already going/gone.
+    if (!isAlreadyGone(cause)) {
       throw new UserError(`failed to remove setup container "${name}": ${cause.message}`)
     }
   }
-  if (await inspectOne(name)) {
+  // `rm --force` racing --rm auto-removal may leave the container visible briefly; wait.
+  if (await containerGone(name)) {
     throw new UserError(`setup container "${name}" still exists after cleanup`)
   }
+}
+
+/* Has a named container fully disappeared from inspect? Polls a short bounded window so a
+   still-in-flight `--rm` removal is not mistaken for a failed cleanup. */
+async function containerGone(name) {
+  for (let i = 0; i < 20; i++) {
+    if (!(await inspectOne(name))) return false
+    await sleep(50)
+  }
+  return true
 }
 
 // Inspect a named container: null when absent, raw object otherwise; failures become UserError.
@@ -203,6 +222,14 @@ async function containerRunning(name) {
 function isNotFound(error) {
   const msg = String(error?.message ?? error ?? '')
   return /no such (object|container)/i.test(msg) || /\bnot found\b/i.test(msg)
+}
+
+/* Absence or in-flight removal: both mean the container no longer needs our cleanup. `--rm`
+   auto-removal runs concurrently with an explicit `rm --force`, so the daemon may answer an
+   explicit remove with "already in progress" while it is, in fact, completing the removal. */
+function isAlreadyGone(error) {
+  const msg = String(error?.message ?? error ?? '')
+  return isNotFound(error) || /\balready in progress\b/i.test(msg)
 }
 
 // Fail fast on a name collision (auth-labelled duplicate/orphan vs unrelated container).

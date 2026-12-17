@@ -1,0 +1,9 @@
+# Slopbox branding bundle: sidebars/hero brand slots; applied after `dsh-web-app` (appended later).
+- insert:
+    - id: slopbox-branding
+      name: '@slopbox/dsh-branding'
+
+# Disable the shipped official occupant so the Slopbox mark is sole occupant in every build profile.
+- id: ui-brand-official
+  name: '@deepseek-ai/dsh-client-ui-brand-official'
+  disabled: true

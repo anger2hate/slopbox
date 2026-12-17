@@ -7,3 +7,4 @@ build
 slopbox.yaml
 .vscode
 exp
+.DS_Store

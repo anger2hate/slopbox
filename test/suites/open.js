@@ -157,6 +157,43 @@ describe('promptToOpen', () => {
     await promise
 
     expect(opened).toBe(false)
+    expect(stdin.setRawMode).toHaveBeenLastCalledWith(false)
+  })
+
+  it('invokes onInterrupt on Ctrl-C instead of opening', async () => {
+    const stdin = fakeStdin()
+    let opened = false
+    let interrupted = false
+    const promise = promptToOpen('http://x/?token=t', {
+      opener: async () => { opened = true },
+      onInterrupt: () => { interrupted = true },
+      stdin
+    })
+
+    stdin.emit('data', Buffer.from('\u0003'))
+    await promise
+
+    expect(opened).toBe(false)
+    expect(interrupted).toBe(true)
+    expect(stdin.setRawMode).toHaveBeenLastCalledWith(false)
+  })
+
+  it('dismisses without interrupting on Ctrl-D', async () => {
+    const stdin = fakeStdin()
+    let opened = false
+    let interrupted = false
+    const promise = promptToOpen('http://x/?token=t', {
+      opener: async () => { opened = true },
+      onInterrupt: () => { interrupted = true },
+      stdin
+    })
+
+    stdin.emit('data', Buffer.from('\u0004'))
+    await promise
+
+    expect(opened).toBe(false)
+    expect(interrupted).toBe(false)
+    expect(stdin.setRawMode).toHaveBeenLastCalledWith(false)
   })
 
   it('skips opening after the idle timeout', async () => {

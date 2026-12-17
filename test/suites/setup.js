@@ -14,6 +14,7 @@ import {
 } from '#runner/agent/home.js'
 import {pollDshToken, waitForToken} from '#runner/agent/dsh.js'
 import {setup, runArgsFor} from '#runner/actions/setup.js'
+import {shouldAutoOpen, promptToOpen} from '#runner/wrappers/open.js'
 import {setOutput, setError} from '#runner/util/renderer.js'
 
 vi.mock('#runner/wrappers/docker.js', () => ({
@@ -24,6 +25,11 @@ vi.mock('#runner/wrappers/docker.js', () => ({
   inspect: vi.fn(),
   stop: vi.fn(),
   remove: vi.fn()
+}))
+
+vi.mock('#runner/wrappers/open.js', () => ({
+  shouldAutoOpen: vi.fn(() => false),
+  promptToOpen: vi.fn()
 }))
 
 const HOME = '/tmp/master-home'
@@ -49,8 +55,8 @@ async function tempDir(prefix) {
 }
 
 describe('home resolution and preparation', () => {
-  it('defaults to ~/.dsh when DSH_HOME_MASTER is unset', () => {
-    expect(masterHome({})).toBe(join(homedir(), '.dsh'))
+  it('defaults to ~/.slopbox/dsh/default when DSH_HOME_MASTER is unset', () => {
+    expect(masterHome({})).toBe(join(homedir(), '.slopbox', 'dsh', 'default'))
   })
 
   it('prefers DSH_HOME_MASTER and ignores DSH_HOME', () => {
@@ -184,18 +190,20 @@ describe('runArgsFor (docker arguments)', () => {
     expect(args).toContain('--name')
     expect(args).toContain('slopbox-auth-abc123')
     expect(args).toContain('--entrypoint')
-    expect(args).toContain('dsh')
+    expect(args).toContain('/usr/local/bin/setup-entrypoint.sh')
     expect(args).toContain('--workdir')
     expect(args).toContain('/tmp')
     expect(args).toContain(AUTH_IMAGE_TAG)
-    expect(args).toContain('--profile')
-    expect(args).toContain('web')
-    expect(args).toContain('--no-open')
 
     expect(args).toContain('--volume')
     expect(args).toContain(`${HOME}:/dsh-home`)
     expect(args).toContain('--env')
     expect(args).toContain('DSH_HOME=/dsh-home')
+
+    // The setup entrypoint owns the dsh flags; run args carry runtime facts only.
+    expect(args).not.toContain('--profile')
+    expect(args).not.toContain('--patch')
+    expect(args).not.toContain('--no-open')
 
     // Run as root (image default): no --user, no cap/privilege restrictions.
     expect(args).not.toContain('--user')
@@ -262,21 +270,6 @@ describe('setup lifecycle and cleanup', () => {
     await rm(root, {recursive: true, force: true})
   })
 
-  it('runs the happy path, prints the loopback URL, and stops on interrupt', async () => {
-    const timer = setTimeout(() => process.emit('SIGINT'), 60)
-    try {
-      await setup()
-    } finally {
-      clearTimeout(timer)
-    }
-
-    expect(docker.build).toHaveBeenCalled()
-    expect(docker.runDetached).toHaveBeenCalled()
-    expect(docker.stop).toHaveBeenCalledWith({name: expect.stringMatching(/^slopbox-auth-/), timeout: 10})
-    expect(lines.join('\n')).toContain('http://127.0.0.1:52184/?token=tok456')
-    expect(errors.join('\n')).toContain('setup container stopped and removed')
-  })
-
   it('surfaces a cleanup failure on Ctrl-C instead of claiming removal', async () => {
     docker.remove.mockRejectedValue(new Error('permission denied'))
 
@@ -287,6 +280,22 @@ describe('setup lifecycle and cleanup', () => {
       clearTimeout(timer)
     }
     expect(lines.join('\n')).not.toContain('setup container stopped and removed')
+  })
+
+  it('treats an in-flight --rm removal as a successful cleanup', async () => {
+    // `docker rm --force` racing the daemon's --rm auto-removal: "already in progress".
+    docker.remove.mockRejectedValue(new Error('removal of container slopbox-auth-x is already in progress'))
+
+    const timer = setTimeout(() => process.emit('SIGINT'), 60)
+    try {
+      await setup()
+    } finally {
+      clearTimeout(timer)
+    }
+
+    expect(docker.remove).toHaveBeenCalled()
+    expect(errors.join('\n')).toContain('setup container stopped and removed')
+    expect(errors.join('\n')).not.toContain('failed to remove')
   })
 
   it('distinguishes an interrupted startup (Ctrl-C before URL) from a timeout', async () => {
@@ -300,6 +309,21 @@ describe('setup lifecycle and cleanup', () => {
     // Did not wait 90s and did not throw a timeout; printed the interrupted notice instead.
     expect(errors.join('\n')).toContain('setup interrupted')
     expect(lines.join('\n')).not.toContain('http://127.0.0.1')
+  })
+
+  it('aborts when Ctrl-C arrives during the browser-open prompt (onInterrupt)', async () => {
+    // Raw mode has swallowed the SIGINT as a byte; the prompt forwards it to the controller.
+    shouldAutoOpen.mockReturnValueOnce(true)
+    promptToOpen.mockImplementationOnce(async (_url, opts) => { opts.onInterrupt() })
+
+    await setup()
+
+    expect(promptToOpen).toHaveBeenCalledWith(
+      expect.stringContaining('http://127.0.0.1:52184/?token=tok456'),
+      expect.objectContaining({idleMs: 0, onInterrupt: expect.any(Function)})
+    )
+    expect(docker.stop).toHaveBeenCalledWith({name: expect.stringMatching(/^slopbox-auth-/), timeout: 10})
+    expect(errors.join('\n')).toContain('setup interrupted')
   })
 
   it('fails with safe recovery instructions on a duplicate setup container', async () => {

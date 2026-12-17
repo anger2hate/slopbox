@@ -57,12 +57,18 @@ export async function openUrl(url, {opener = null} = {}) {
 
 /*
  * npm-style interactive open: show "Press ENTER to open in the browser..." (behind the same
- * green spinner glyph the rest of the CLI uses) and wait for the user. ENTER opens; Esc (or
- * Ctrl-C/Ctrl-D) dismisses the prompt and skips the browser; and after `idleMs` of no input the
- * prompt times out and also skips the browser. Only an interactive local stdin sees the prompt
- * and the wait; a non-TTY stdin (script/CI/SSH) opens directly and never blocks silently.
+ * green spinner glyph the rest of the CLI uses) and wait for the user. ENTER opens; Esc or
+ * Ctrl-D dismisses the prompt and skips the browser; Ctrl-C resolves an `interrupt` outcome
+ * that the caller can use to abort its own run (raw mode has turned off signal generation, so
+ * Ctrl-C arrives here as a byte rather than a SIGINT). After `idleMs` of no input the prompt
+ * times out and skips the browser. `idleMs = 0` disables the idle timeout. Only an interactive
+ * local stdin sees the prompt and the wait; a non-TTY stdin (script/CI/SSH) opens directly and
+ * never blocks silently.
  */
-export async function promptToOpen(url, {opener = null, stdin = process.stdin, idleMs = 15000} = {}) {
+export async function promptToOpen(
+  url,
+  {opener = null, stdin = process.stdin, idleMs = 15000, onInterrupt = null} = {}
+) {
   if (!stdin.isTTY) return openUrl(url, {opener})
 
   const spinner = renderer.startSpinner('Press ENTER to open in the browser...')
@@ -70,13 +76,19 @@ export async function promptToOpen(url, {opener = null, stdin = process.stdin, i
 
   const outcome = await waitForDecision(stdin, idleMs)
   renderer.stopSpinner()
+  if (outcome === 'interrupt') {
+    onInterrupt?.()
+    return false
+  }
   if (outcome !== 'enter') return false
   return openUrl(url, {opener})
 }
 
-/* Resolve the prompt to 'enter' | 'cancel' | 'timeout'. Raw mode gives us each keystroke as
-   bytes: ENTER (`\r`/`\n`) opens, Esc (`\x1b`), Ctrl-C (`\x03`), or stream end dismiss. An idle
-   timer caps the wait so the prompt can never hang a run. Raw mode is restored before resolving. */
+/* Resolve the prompt to 'enter' | 'cancel' | 'interrupt' | 'timeout'. Raw mode gives us each
+   keystroke as a byte: ENTER (`\r`/`\n`) opens, Esc (`\x1b`) and Ctrl-D (`\x04`) cancel, and
+   Ctrl-C (`\x03`) resolves `interrupt` (it can no longer arrive as SIGINT while raw mode is on).
+   An idle timer caps the wait so the prompt can never hang a run. Raw mode is restored before
+   resolving. */
 async function waitForDecision(stdin, idleMs) {
   return new Promise((resolve) => {
     let settled = false
@@ -94,10 +106,11 @@ async function waitForDecision(stdin, idleMs) {
       const bytes = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
       if (/[\r\n]/.test(bytes)) finish('enter')
       else if (bytes.includes('\u001b')) finish('cancel')
-      else if (bytes.includes('\u0003')) finish('cancel')
+      else if (bytes.includes('\u0004')) finish('cancel')
+      else if (bytes.includes('\u0003')) finish('interrupt')
     }
     const onEnd = () => finish('cancel')
-    const idleTimer = setTimeout(() => finish('timeout'), idleMs)
+    const idleTimer = idleMs > 0 ? setTimeout(() => finish('timeout'), idleMs) : null
 
     if (typeof stdin.setRawMode === 'function') stdin.setRawMode(true)
     stdin.on('data', onData)

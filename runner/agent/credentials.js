@@ -32,7 +32,7 @@ export function agentManifestPath(box) {
 }
 
 // Default manifest agent.path: the container dsh credential store (~ expanded in-container).
-const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.dsh/.credentials.yaml'
+const DEFAULT_AGENT_CREDENTIAL_PATH = '~/.slopbox/dsh/default/.credentials.yaml'
 
 /*
  * Produces a fresh agent-side fake for one credential name: a new random 32-byte
@@ -104,7 +104,7 @@ export async function readAgentCredentialRefs(master = masterHome()) {
 function defaultHostSpec(apiKeyEnv) {
   return {
     type: 'yaml',
-    path: '~/.dsh/.credentials.yaml',
+    path: '~/.slopbox/dsh/default/.credentials.yaml',
     name: `refs.${apiKeyEnv}`
   }
 }
@@ -205,7 +205,8 @@ export function fakesForServices(byName, services) {
  * `agent` half it carries the `{type, path, name}` slot the fake must be written into, and
  * the generated `fake` value rides alongside it in the same entry — one file, one loop, no
  * separate fakes document to join on. The `path` defaults to the container-resolved
- * `~/.dsh/.credentials.yaml` (the file dsh resolves `apiKeyEnv` against in-container); a
+ * `~/.slopbox/dsh/default/.credentials.yaml` (the file dsh resolves `apiKeyEnv` against
+ * in-container — the $DSH_HOME set in the agent image); a
  * human may override it per service. It is JSON — a machine-owned contract whose
  * serialization and `.json` suffix agree (docs/store-artifact-layout.md). Returns the
  * object written so callers/tests can inspect it.
@@ -262,7 +263,8 @@ export async function writeAgentManifest(box, services, byName) {
  * (agent-only entries derived from cordis.patch.yml).
  *
  * Placement is deliberately NOT here: the runner only generates the fake and folds it into the
- * manifest; the entrypoint writes each fake into `dsh`'s resolved `$DSH_HOME/.credentials.yaml`.
+ * manifest; the entrypoint writes each fake into `dsh`'s resolved `$DSH_HOME/.credentials.yaml`
+ * (which itself resolves to `~/.slopbox/dsh/default/.credentials.yaml` in the agent image).
  */
 export async function seedAgentConfig(box) {
   const refs = await readAgentCredentialRefs()

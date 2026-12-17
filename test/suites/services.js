@@ -236,4 +236,79 @@ describe('resolveApiProxy', () => {
       await rm(box, {recursive: true, force: true})
     }
   })
+
+  it('resolves an inline api_proxy secret (compact type/path/name) with no secrets: registry', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        api_proxy: {
+          slack: {
+            endpoint: 'https://slack.com',
+            secret: {type: 'env', path: './.env', name: 'SLACK_API_KEY'}
+          }
+        }
+      })
+      await writeFile(join(box, '.env'), 'SLACK_API_KEY=real-slack-key\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.hostname).toBe('slack.com')
+      expect(service.key).toBe('real-slack-key')
+      expect(service.api_key_env).toBe('SLACK_API_KEY')
+      expect(service.host).toEqual({type: 'env', path: './.env', name: 'SLACK_API_KEY'})
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
+
+  it('supports the full registry shape inline (host/agent halves, secret_transform, manual fake)', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        api_proxy: {
+          deepinfra: {
+            endpoint: 'https://api.deepinfra.com',
+            secret: {
+              secret_transform: 'default',
+              host: {type: 'yaml', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'},
+              agent: {type: 'env', path: join(box, '.dsh', '.env'), name: 'DEEPINFRA_API_KEY', fake: 'literal-fake-00000000000000000000000000000000'}
+            }
+          }
+        }
+      })
+      await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-deepinfra-key\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.key).toBe('real-deepinfra-key')
+      expect(service.secret_transform).toBe('default')
+      expect(service.host.type).toBe('yaml')
+      expect(service.agent.type).toBe('env')
+      expect(service.fake).toBe('literal-fake-00000000000000000000000000000000')
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
+
+  it('prefers the inline secret over a matching secrets: registry entry', async () => {
+    const box = await tempDir()
+    try {
+      await writeConfig(box, {
+        secrets: {
+          deepinfra: {
+            host: {type: 'yaml', path: join(box, '.credentials'), name: 'refs.DEEPINFRA_API_KEY'}
+          }
+        },
+        api_proxy: {
+          deepinfra: {
+            endpoint: 'https://api.deepinfra.com',
+            secret: {type: 'env', path: join(box, '.env'), name: 'DEEPINFRA_API_KEY'}
+          }
+        }
+      })
+      await writeFile(join(box, '.credentials.yaml'), 'version: 1\nrefs:\n  DEEPINFRA_API_KEY: real-yaml-key\n')
+      await writeFile(join(box, '.env'), 'DEEPINFRA_API_KEY=real-env-key\n')
+      const [service] = await resolveApiProxy(box)
+      expect(service.key).toBe('real-env-key')
+      expect(service.host).toEqual({type: 'env', path: join(box, '.env'), name: 'DEEPINFRA_API_KEY'})
+    } finally {
+      await rm(box, {recursive: true, force: true})
+    }
+  })
 })

@@ -9,7 +9,7 @@ import {loadNetworkAllowlist} from './lib/network-policy.js'
 // Decrypted payload: master credentials + api_proxy table (real keys), held in memory only.
 const secrets = decryptSecrets()
 const apiProxy = secrets.api_proxy ?? []
-const egressMode = process.env.SLOPBOX_EGRESS === 'off' ? 'off' : 'on'
+const egressMode = process.env.SLOPBOX_EGRESS === 'on' ? 'on' : 'off'
 const networkAllowlist = loadNetworkAllowlist()
 
 /* The box's internal CA is NOT secret — it is generated on the host and reused across

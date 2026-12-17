@@ -49,13 +49,15 @@ export function agentIp(box) {
  * so it rides a plain env var to the guard rather than the sealed secret payload.
  * See docs/network-egress.md.
  *
- * - 'off' -> the agent may reach only the guard and `api_proxy` hosts.
- * - 'on'  (default, including when the key is absent) -> today's behavior.
+ * - 'off' (default, including when the key is absent) -> the agent may reach
+ *   only the guard and `api_proxy` hosts.
+ * - 'on'  -> unrestricted egress (today's opt-in legacy behavior).
  *
- * Pure: only 'off' tightens the boundary; absent or any other value is 'on'.
+ * Fail closed: only an explicit 'on' opens the boundary; absent or any other
+ * value is 'off'.
  */
 export function resolveEgress(config) {
-  return config?.network?.egress === 'off' ? 'off' : 'on'
+  return config?.network?.egress === 'on' ? 'on' : 'off'
 }
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
