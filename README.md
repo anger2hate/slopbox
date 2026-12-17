@@ -1,14 +1,15 @@
-<div align="center">
+
 # slopbox
-**Keep the slop in the box.** · *Assume a hostile runtime for local coding agents. Security + autonomy in one command.*
-[Website](https://slopbox.tech) · [Documentation](https://slopbox.tech/docs) · [Quick start](#quick-start)
-</div>
+
+> "Keep the slop in the box"
 
 > **Preview release.** Slopbox is young and opinionated — most importantly, it
 > does **not** run on Docker Desktop. See
 > [Requirements & limitations](https://slopbox.tech/docs/getting-started#requirements--limitations).
 
----
+* [Website](https://slopbox.tech) 
+* [Documentation](https://slopbox.tech/docs) 
+* [Quick start](#quick-start)
 
 ## What is Slopbox?
 Slopbox is an on-demand isolation layer for AI coding agents. Point it at a
@@ -27,6 +28,7 @@ Colima — **not** Docker Desktop), plus `git`, `openssl`, and Node.js with `npx
 ```bash
 # Add your model endpoints and credentials.
 npx slopbox setup
+
 # Head to your repo and start an isolated agent.
 cd ~/your-repo
 npx slopbox up
@@ -37,25 +39,11 @@ in your browser when run interactively. Run the same command again to resume the
 existing box.
 
 ## Why Slopbox?
-| Feature | Description |
-| --- | --- |
-| **Scoped workspaces** | Expose the folder you choose — not your whole home directory. |
-| **Hostile-by-default agent** | The agent can't reach your SSH keys, API keys, or the host. |
-| **Protected credentials** | Real keys live with a separate trusted guard; the agent only sees placeholders. |
-| **Default-deny networking** | Agent traffic routes through the guard, with general egress off by default. |
-| **No Docker authoring** | Slopbox generates the Dockerfile, network, and mounts for you. |
-
-## Everyday commands
-| Command | Purpose |
-| --- | --- |
-| `npx slopbox status` | Show a box's effective configuration and running state. |
-| `npx slopbox logs --follow` | Follow the agent's output. |
-| `npx slopbox shell` | Open a shell in the agent container. |
-| `npx slopbox git <args>` | Run git in the box's managed workdir. |
-| `npx slopbox down` | Stop the box, preserving its store. |
-| `npx slopbox list` | List the boxes on this machine. |
-| `npx slopbox reset` | Delete the current box's store (destructive — no confirmation). |
-Run `npx slopbox --help` or `npx slopbox <command> --help` for every option.
+* Expose the folder you choose — not your whole home directory.
+* The agent can never reach your SSH keys, API keys, or the host.
+* Real keys live with a separate trusted guard; the agent only sees placeholders.
+* Agent traffic routes through the guard, with general egress off by default.
+* Slopbox generates the Dockerfile, network, and mounts for you.
 
 ## Documentation
 The full guides — configuration, workspace
