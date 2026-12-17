@@ -13,13 +13,13 @@
 
 ## What is Slopbox?
 Slopbox is an on-demand isolation layer for AI coding agents. Point it at a
-directory and it mounts that folder into an isolated Docker container with a
+repo and it mounts a clone that repo into an isolated Docker container with a
 sandboxed agent that can read, reason about, and edit it — without exposing the
 rest of your machine, your SSH keys, or your API keys.
 
 Unlike an all-access agent running on your laptop, Slopbox assumes the agent is
 **hostile by default**: the agent touches only the folder you give it, and every
-real credential is held by a separate trusted broker it can never see.
+real credential is held by a separate trusted guard it can never see.
 
 ## Quick start
 
