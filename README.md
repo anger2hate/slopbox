@@ -1,7 +1,7 @@
 
 # slopbox
 
-> "Keep the slop in the box"
+"Keep the slop in the box"
 
 > **Preview release.** Slopbox is young and opinionated — most importantly, it
 > does **not** run on Docker Desktop. See
