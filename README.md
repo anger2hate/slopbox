@@ -1,8 +1,6 @@
 
 # slopbox
 
-"Keep the slop in the box"
-
 > **Preview release.** Slopbox is young and opinionated — most importantly, it
 > does **not** run on Docker Desktop. See
 > [Requirements & limitations](https://slopbox.tech/docs/getting-started#requirements--limitations).
